@@ -12,6 +12,7 @@
     </div>
 
     <button class="btn" :disabled="!complete" @click="submit">提交测评</button>
+    <p v-if="error" class="error">{{ error }}</p>
     <p v-if="result" class="result">
       测评结果：<b>{{ result.risk_label }}</b>（等级 {{ result.risk_level }}，得分 {{ score }}）
     </p>
@@ -33,18 +34,27 @@ const questions = [
 
 const answers = reactive({})
 const result = ref(null)
+const error = ref('')
 
+// 每题 4-20 分（选项1-5 × 4），总分 20-100，与后端 score_to_level 映射对齐
 const score = computed(() =>
-  Object.values(answers).reduce((s, v) => s + v * 20, 0),
+  Object.values(answers).reduce((s, v) => s + v * 4, 0),
 )
 const complete = computed(() => Object.keys(answers).length === questions.length)
 
 async function submit() {
-  const { data } = await api.post('/assessment', {
-    answers: { ...answers },
-    score: score.value,
-  })
-  result.value = data
+  error.value = ''
+  try {
+    const { data } = await api.post('/assessment', {
+      answers: { ...answers },
+      score: score.value,
+    })
+    result.value = data
+  } catch (e) {
+    error.value = e.response?.data?.detail
+      ? (typeof e.response.data.detail === 'string' ? e.response.data.detail : '提交参数有误，请检查作答')
+      : '网络异常，请重试'
+  }
 }
 </script>
 
@@ -57,4 +67,5 @@ async function submit() {
 .btn { background: #1a56db; color: #fff; border: 0; padding: 10px 28px; border-radius: 8px; cursor: pointer; }
 .btn:disabled { background: #b6c6e8; cursor: not-allowed; }
 .result { margin-top: 16px; color: #0a7d43; }
+.error { margin-top: 12px; color: #d33; font-size: 13px; }
 </style>
