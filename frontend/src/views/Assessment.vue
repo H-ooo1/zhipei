@@ -16,6 +16,13 @@
     <p v-if="result" class="result">
       测评结果：<b>{{ result.risk_label }}</b>（等级 {{ result.risk_level }}，得分 {{ score }}）
     </p>
+    <p v-if="modelResult" class="model-line">
+      🤖 AI 模型预测等级：<b>{{ modelResult.risk_label }}</b>
+      <span v-if="modelResult.model_level !== result.risk_level" class="model-diff">
+        （与问卷结果存在偏差，交易时将以模型修正后等级为准）
+      </span>
+      <span v-else>（与问卷结果一致）</span>
+    </p>
   </div>
 </template>
 
@@ -34,6 +41,7 @@ const questions = [
 
 const answers = reactive({})
 const result = ref(null)
+const modelResult = ref(null)
 const error = ref('')
 
 // 每题 4-20 分（选项1-5 × 4），总分 20-100，与后端 score_to_level 映射对齐
@@ -44,6 +52,7 @@ const complete = computed(() => Object.keys(answers).length === questions.length
 
 async function submit() {
   error.value = ''
+  modelResult.value = null
   try {
     const { data } = await api.post('/assessment', {
       answers: { ...answers },
@@ -54,6 +63,14 @@ async function submit() {
     error.value = e.response?.data?.detail
       ? (typeof e.response.data.detail === 'string' ? e.response.data.detail : '提交参数有误，请检查作答')
       : '网络异常，请重试'
+    return
+  }
+  // AI 模型预测（增强项）：失败静默，不影响问卷结果
+  try {
+    const { data: pred } = await api.post('/model/predict', { answers: { ...answers } })
+    modelResult.value = pred.available ? pred : null
+  } catch {
+    modelResult.value = null
   }
 }
 </script>
@@ -68,4 +85,6 @@ async function submit() {
 .btn:disabled { background: #b6c6e8; cursor: not-allowed; }
 .result { margin-top: 16px; color: #0a7d43; }
 .error { margin-top: 12px; color: #d33; font-size: 13px; }
+.model-line { margin-top: 10px; font-size: 14px; color: #1a56db; }
+.model-diff { color: #b8860b; font-size: 13px; }
 </style>

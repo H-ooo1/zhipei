@@ -17,3 +17,6 @@ dist/
 # 数据
 *.log
 *.sql.bak
+
+# 模型二进制（用 ml/train.py 重新生成）
+backend/ml/artifacts/model.pkl

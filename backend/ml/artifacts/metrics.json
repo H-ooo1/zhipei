@@ -1,0 +1,63 @@
+{
+  "model": "RandomForestClassifier(n_estimators=200)",
+  "features": [
+    "a1",
+    "a2",
+    "a3",
+    "a4",
+    "a5",
+    "trade_count",
+    "over_risk_count"
+  ],
+  "samples": 500,
+  "train_samples": 375,
+  "test_samples": 125,
+  "accuracy": 0.576,
+  "f1_macro": 0.4703,
+  "cv_accuracy_mean": 0.568,
+  "cv_accuracy_std": 0.0306,
+  "confusion_matrix_1_to_5": [
+    [
+      22,
+      2,
+      1,
+      0,
+      0
+    ],
+    [
+      12,
+      18,
+      5,
+      0,
+      0
+    ],
+    [
+      2,
+      11,
+      19,
+      6,
+      0
+    ],
+    [
+      0,
+      1,
+      9,
+      13,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      4,
+      0
+    ]
+  ],
+  "misclass_direction": {
+    "dangerous（保守型被判激进，等级抬高）": 14,
+    "conservative（激进型被判保守，等级压低）": 39,
+    "note": "危险方向错分会导致超风险交易被放行，是需要重点压低的一侧"
+  },
+  "data_source": "模拟生成数据（课程演示，非真实调研数据）",
+  "trained_at": "2026-11-07T23:12:12"
+}
