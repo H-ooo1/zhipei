@@ -14,15 +14,15 @@ from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-# 现场演示/评审环境下不能让用户干等：AI 超过 8 秒直接降级
-TIMEOUT_SECONDS = 8.0
+# glm-5.x 是思考型模型，实测 low 档全流程也要 15-25 秒；
+# 现场演示若嫌慢可调回 8 秒（会频繁走降级模板），或后续改成后台生成+前端轮询
+TIMEOUT_SECONDS = 30.0
 
+# 提示词务必简短：glm-5.x 对冗长指令会产生失控的长思考链，
+# 曾把 2048 输出预算全部耗在思考上导致正文为空
 SYSTEM_PROMPT = (
-    "你是证券公司的投资者适当性管理助手。根据给定的用户风险测评数据、交易行为和产品信息，"
-    "用中文生成一段 100-150 字的个性化适配说明。要求："
-    "1. 引用用户的具体测评或行为依据；2. 说明匹配或不适配的原因；"
-    "3. 包含明确的风险提示；4. 语气专业克制，不夸大不劝诱；"
-    "5. 不出现'稳赚不赔''保本'等承诺性表述。只输出说明正文。"
+    "你是投资者适当性管理助手。根据给定数据生成100-150字中文个性化适配说明："
+    "引用测评或行为依据说明原因，附风险提示，不用承诺性表述。只输出正文。"
 )
 
 
@@ -74,12 +74,18 @@ def generate_explanation(ctx: dict) -> tuple[str, str]:
             {"role": "user", "content": build_user_prompt(ctx)},
         ],
         "temperature": 0.7,
-        "max_tokens": 400,
+        # glm-5.x 思考链会消耗大量输出预算：2048 仍被吃光，4096 留足正文空间
+        "max_tokens": 4096,
+        # glm-5.x 系列始终思考且不可关闭：low 档控制思考开销，
+        # 思考内容走 delta.reasoning_content，不会被计入正文
+        "thinking": {"type": "enabled", "effort": "low"},
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
 
     try:
         text = ""
+        n_data = 0
+        finish_reason = None
         with httpx.Client(timeout=TIMEOUT_SECONDS) as client:
             with client.stream(
                 "POST",
@@ -91,17 +97,22 @@ def generate_explanation(ctx: dict) -> tuple[str, str]:
                 for line in resp.iter_lines():
                     if not line.startswith("data:"):
                         continue
+                    n_data += 1
                     data = line[5:].strip()
                     if data == "[DONE]":
                         break
                     import json
 
-                    delta = json.loads(data)["choices"][0].get("delta", {})
-                    text += delta.get("content") or ""
-        text = text.strip()
-        if not text:
-            return offline_template(ctx), "offline_template"
-        return text, "llm"
+                    chunk = json.loads(data)["choices"][0]
+                    finish_reason = chunk.get("finish_reason") or finish_reason
+                    text += chunk.get("delta", {}).get("content") or ""
+        if text.strip():
+            return text.strip(), "llm"
+        logger.warning(
+            "LLM 返回空正文(降级): data行数=%s finish_reason=%s 文本长度=%s",
+            n_data, finish_reason, len(text),
+        )
+        return offline_template(ctx), "offline_template"
     except Exception as exc:  # 超时/断网/额度不足/格式变化 → 降级
-        logger.warning("LLM explanation failed, fallback to offline template: %s", exc)
+        logger.warning("LLM 调用异常(降级): %s: %s", type(exc).__name__, exc)
         return offline_template(ctx), "offline_template"
