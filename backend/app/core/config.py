@@ -8,8 +8,9 @@ class Settings(BaseSettings):
     app_name: str = "智配·投资者风险适配与模拟交易系统"
     database_url: str = "mysql+pymysql://root:@localhost:3306/zhipei?charset=utf8mb4"
     llm_api_key: str = ""
-    llm_base_url: str = "https://open.deepseek.com/v1"
-    llm_model: str = "deepseek-chat"
+    llm_base_url: str = "https://open.bigmodel.cn/api/paas/v4"
+    llm_model: str = "glm-4-flash"
+    secret_key: str = ""  # JWT 签名密钥，生产环境必须配置
 
     class Config:
         env_file = ".env"

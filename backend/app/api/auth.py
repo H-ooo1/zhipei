@@ -1,0 +1,39 @@
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.security import create_token, hash_password, verify_password
+from app.models import User
+
+router = APIRouter(prefix="/api/auth", tags=["认证"])
+
+
+class AuthIn(BaseModel):
+    username: str = Field(min_length=3, max_length=50)
+    password: str = Field(min_length=6, max_length=64)
+
+
+@router.post("/register", summary="注册（用户名 + 密码）")
+def register(body: AuthIn, db: Session = Depends(get_db)):
+    exists = db.query(User).filter(User.username == body.username).first()
+    if exists:
+        raise HTTPException(400, "用户名已存在")
+    user = User(username=body.username, password_hash=hash_password(body.password))
+    db.add(user)
+    db.commit()
+    return {"user_id": user.id, "username": user.username, "token": create_token(user.id)}
+
+
+@router.post("/login", summary="登录，返回 Token")
+def login(body: AuthIn, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.username == body.username).first()
+    if not user or not verify_password(body.password, user.password_hash):
+        raise HTTPException(401, "用户名或密码错误")
+    return {
+        "user_id": user.id,
+        "username": user.username,
+        "nickname": user.nickname,
+        "is_reviewer": bool(user.is_reviewer),
+        "token": create_token(user.id),
+    }

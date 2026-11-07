@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models import AdaptationCheck, Order, Product, RiskAssessment, User, risk_label
 from app.services import llm_service
@@ -28,11 +29,6 @@ def list_products(db: Session = Depends(get_db)):
         for p in products
     ]
 
-QUESTIONNAIRE_WEIGHTS = {
-    # 五道题各 20 分：1-5 选项对应 20/40/60/80/100 中的该档
-    # score → 等级：<=40 C1, <=60 C2, <=75 C3, <=90 C4, 其余 C5
-}
-
 
 def score_to_level(score: int) -> int:
     if score <= 40:
@@ -47,18 +43,19 @@ def score_to_level(score: int) -> int:
 
 
 class AssessmentIn(BaseModel):
-    user_id: int
     answers: dict = Field(description="问卷原始作答，如 {'q1': 3, 'q2': 5}")
     score: int = Field(ge=0, le=100, description="前端计分或后端复算的总分")
 
 
-@router.post("/api/assessment", summary="提交风险测评，落库并返回等级")
-def submit_assessment(body: AssessmentIn, db: Session = Depends(get_db)):
-    if not db.get(User, body.user_id):
-        raise HTTPException(404, "用户不存在")
+@router.post("/api/assessment", summary="提交风险测评（需登录），落库并返回等级")
+def submit_assessment(
+    body: AssessmentIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     level = score_to_level(body.score)
     rec = RiskAssessment(
-        user_id=body.user_id,
+        user_id=user.id,
         answers=body.answers,
         score=body.score,
         risk_level=level,
@@ -70,13 +67,16 @@ def submit_assessment(body: AssessmentIn, db: Session = Depends(get_db)):
 
 
 class AdaptationIn(BaseModel):
-    user_id: int
     product_id: int
     amount: float = Field(gt=0, description="模拟买入金额")
 
 
-@router.post("/api/adaptation-check", summary="下单前适配性检查（主流程接口）")
-def adaptation_check(body: AdaptationIn, db: Session = Depends(get_db)):
+@router.post("/api/adaptation-check", summary="下单前适配性检查（主流程接口，需登录）")
+def adaptation_check(
+    body: AdaptationIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     product = db.get(Product, body.product_id)
     if not product:
         raise HTTPException(404, "产品不存在")
@@ -84,16 +84,16 @@ def adaptation_check(body: AdaptationIn, db: Session = Depends(get_db)):
     # 取该用户最近一次有效测评等级（含行为特征修正后的结果）
     latest = (
         db.query(RiskAssessment)
-        .filter(RiskAssessment.user_id == body.user_id)
+        .filter(RiskAssessment.user_id == user.id)
         .order_by(RiskAssessment.assessed_at.desc())
         .first()
     )
     if not latest:
-        raise HTTPException(400, "该用户尚未完成风险测评，请先完成问卷")
+        raise HTTPException(400, "您尚未完成风险测评，请先完成问卷")
 
     result = check_adaptation(latest.risk_level, product.risk_level)
 
-    order = Order(user_id=body.user_id, product_id=product.id, direction="buy",
+    order = Order(user_id=user.id, product_id=product.id, direction="buy",
                   amount=body.amount,
                   status="accepted" if result.decision == "allow" else
                          ("pending_review" if result.decision == "block" else "accepted"))
@@ -104,7 +104,7 @@ def adaptation_check(body: AdaptationIn, db: Session = Depends(get_db)):
     over_risk_attempts = (
         db.query(AdaptationCheck)
         .filter(
-            AdaptationCheck.user_id == body.user_id,
+            AdaptationCheck.user_id == user.id,
             AdaptationCheck.decision != "allow",
         )
         .count()
@@ -122,7 +122,7 @@ def adaptation_check(body: AdaptationIn, db: Session = Depends(get_db)):
     })
 
     check = AdaptationCheck(
-        user_id=body.user_id,
+        user_id=user.id,
         order_id=order.id,
         user_risk_level=latest.risk_level,
         product_risk_level=product.risk_level,
