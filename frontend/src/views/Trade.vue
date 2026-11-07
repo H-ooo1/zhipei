@@ -4,14 +4,16 @@
     <p class="tip">选择标的与金额，系统先做适当性检查：适配放行、超一级警示、超两级拦截并转人工复核。</p>
 
     <div class="form">
-      <select v-model.number="productId">
+      <select v-model.number="productId" :disabled="busy">
         <option v-for="p in products" :key="p.id" :value="p.id">
           {{ p.code }} {{ p.name }}（{{ p.risk_label }}）
         </option>
       </select>
-      <input v-model.number="amount" type="number" min="100" step="100" placeholder="金额（元）" />
-      <button class="btn" @click="placeOrder">提交</button>
+      <input v-model.number="amount" type="number" min="100" step="100" placeholder="金额（元）" :disabled="busy" />
+      <button class="btn" :disabled="busy" @click="placeOrder">{{ busy ? 'AI 分析中…(约20秒)' : '提交' }}</button>
     </div>
+
+    <p v-if="error" class="submit-error">{{ error }}</p>
 
     <div v-if="result" class="verdict" :class="result.decision">
       <p class="decision-line">
@@ -40,6 +42,8 @@ const products = ref([])
 const productId = ref(null)
 const amount = ref(1000)
 const result = ref(null)
+const busy = ref(false)
+const error = ref('')
 
 onMounted(async () => {
   const { data } = await api.get('/products')
@@ -48,11 +52,21 @@ onMounted(async () => {
 })
 
 async function placeOrder() {
-  const { data } = await api.post('/adaptation-check', {
-    product_id: productId.value,
-    amount: amount.value,
-  })
-  result.value = data
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  result.value = null
+  try {
+    const { data } = await api.post('/adaptation-check', {
+      product_id: productId.value,
+      amount: amount.value,
+    })
+    result.value = data
+  } catch (e) {
+    error.value = e.response?.data?.detail || '网络异常，请重试'
+  } finally {
+    busy.value = false
+  }
 }
 </script>
 
@@ -62,6 +76,8 @@ async function placeOrder() {
 .form { display: flex; gap: 12px; }
 .form select, .form input { padding: 8px 12px; border: 1px solid #dcdfe6; border-radius: 8px; }
 .btn { background: #1a56db; color: #fff; border: 0; padding: 8px 24px; border-radius: 8px; cursor: pointer; }
+.btn:disabled { background: #5a7fd6; cursor: wait; }
+.submit-error { margin-top: 14px; color: #d33; font-size: 13px; }
 .verdict { margin-top: 20px; padding: 16px; border-radius: 8px; }
 .verdict.allow { background: #f0f9eb; }
 .verdict.warn { background: #fdf6ec; }
