@@ -5,7 +5,8 @@ import Home from './views/Home.vue'
 import Assessment from './views/Assessment.vue'
 import Trade from './views/Trade.vue'
 import Login from './views/Login.vue'
-import { getToken } from './api'
+import Admin from './views/Admin.vue'
+import { getToken, getStoredUser } from './api'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -14,13 +15,18 @@ const router = createRouter({
     { path: '/login', component: Login },
     { path: '/assessment', component: Assessment, meta: { auth: true } },
     { path: '/trade', component: Trade, meta: { auth: true } },
+    { path: '/admin', component: Admin, meta: { auth: true, admin: true } },
   ],
 })
 
-// 路由守卫：未登录跳登录页
+// 路由守卫：未登录跳登录页；管理页还需复核员身份
 router.beforeEach((to) => {
   if (to.meta.auth && !getToken()) {
     return { path: '/login', query: { redirect: to.fullPath } }
+  }
+  if (to.meta.admin) {
+    const user = getStoredUser()
+    if (!user?.is_reviewer) return { path: '/' }
   }
 })
 

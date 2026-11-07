@@ -35,16 +35,27 @@ def create_token(user_id: int) -> str:
         "sub": str(user_id),
         "exp": datetime.now(timezone.utc) + timedelta(days=TOKEN_EXPIRE_DAYS),
     }
-    # SECRET 未配置时从进程随机生成（重启后所有 Token 失效，课程演示可接受；
-    # 生产部署应在 .env 配置 SECRET_KEY）
-    secret = get_settings().secret_key or os.urandom(32).hex()
-    return jwt.encode(payload, secret, algorithm="HS256")
+    return jwt.encode(payload, _get_secret(), algorithm="HS256")
 
 
 def decode_token(token: str) -> int | None:
     try:
-        secret = get_settings().secret_key or os.urandom(32).hex()
-        payload = jwt.decode(token, secret, algorithms=["HS256"])
+        payload = jwt.decode(token, _get_secret(), algorithms=["HS256"])
         return int(payload["sub"])
     except (jwt.PyJWTError, KeyError, ValueError):
         return None
+
+
+# 签发与校验必须用同一密钥：优先 .env 的 SECRET_KEY；
+# 未配置时退化为「进程内固定」的随机密钥（重启即全员掉线，演示可接受）
+_fallback_secret = ""
+
+
+def _get_secret() -> str:
+    global _fallback_secret
+    configured = get_settings().secret_key
+    if configured:
+        return configured
+    if not _fallback_secret:
+        _fallback_secret = os.urandom(32).hex()
+    return _fallback_secret

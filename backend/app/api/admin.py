@@ -1,0 +1,118 @@
+"""Web 管理端接口：人工复核队列 + 适配快照审计（仅复核员可访问）。"""
+
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user
+from app.core.database import get_db
+from app.models import AdaptationCheck, Order, Product, ReviewTask, User, risk_label
+
+router = APIRouter(prefix="/api/admin", tags=["管理端"])
+
+
+def require_reviewer(user: User = Depends(get_current_user)) -> User:
+    if not user.is_reviewer:
+        raise HTTPException(403, "需要复核员权限")
+    return user
+
+
+@router.get("/review-queue", summary="待人工复核队列")
+def review_queue(reviewer: User = Depends(require_reviewer), db: Session = Depends(get_db)):
+    rows = (
+        db.query(ReviewTask, AdaptationCheck, User, Order, Product)
+        .join(AdaptationCheck, ReviewTask.adaptation_check_id == AdaptationCheck.id)
+        .join(User, AdaptationCheck.user_id == User.id)
+        .join(Order, AdaptationCheck.order_id == Order.id)
+        .join(Product, Order.product_id == Product.id)
+        .filter(ReviewTask.status == "pending")
+        .order_by(ReviewTask.id.desc())
+        .all()
+    )
+    return [
+        {
+            "task_id": task.id,
+            "created_at": check.created_at.isoformat() if check.created_at else None,
+            "username": user.username,
+            "product": f"{product.code} {product.name}",
+            "user_risk": risk_label(check.user_risk_level),
+            "product_risk": risk_label(check.product_risk_level),
+            "decision": check.decision,
+            "rule_id": check.rule_id,
+            "reason": check.reason_text,
+            "ai_explanation": check.ai_explanation,
+            "ai_source": check.ai_source,
+        }
+        for task, check, user, order, product in rows
+    ]
+
+
+@router.get("/checks", summary="适配快照审计查询（最近 50 条）")
+def list_checks(reviewer: User = Depends(require_reviewer), db: Session = Depends(get_db)):
+    rows = (
+        db.query(AdaptationCheck, User, Order)
+        .join(User, AdaptationCheck.user_id == User.id)
+        .join(Order, AdaptationCheck.order_id == Order.id)
+        .order_by(AdaptationCheck.id.desc())
+        .limit(50)
+        .all()
+    )
+    results = []
+    for check, user, order in rows:
+        product = db.get(Product, order.product_id)
+        task = (
+            db.query(ReviewTask)
+            .filter(ReviewTask.adaptation_check_id == check.id)
+            .first()
+        )
+        results.append({
+            "check_id": check.id,
+            "created_at": check.created_at.isoformat() if check.created_at else None,
+            "username": user.username,
+            "product": f"{product.code} {product.name}" if product else "未知",
+            "user_risk": risk_label(check.user_risk_level),
+            "product_risk": risk_label(check.product_risk_level),
+            "decision": check.decision,
+            "rule_id": check.rule_id,
+            "reason": check.reason_text,
+            "ai_explanation": check.ai_explanation,
+            "ai_source": check.ai_source,
+            "order_status": order.status,
+            "review_status": task.status if task else None,
+        })
+    return results
+
+
+class ReviewDecision(BaseModel):
+    decision: str = Field(pattern="^(approved|rejected)$", description="approved=放行 / rejected=维持拦截")
+    note: str = Field(default="", max_length=500, description="复核意见")
+
+
+@router.post("/review-tasks/{task_id}/decision", summary="人工复核处置")
+def decide(
+    task_id: int,
+    body: ReviewDecision,
+    reviewer: User = Depends(require_reviewer),
+    db: Session = Depends(get_db),
+):
+    task = db.get(ReviewTask, task_id)
+    if not task:
+        raise HTTPException(404, "复核任务不存在")
+    if task.status != "pending":
+        raise HTTPException(400, "该任务已处置，不能重复操作")
+
+    task.status = body.decision
+    task.reviewer_id = reviewer.id
+    task.reviewer_note = body.note
+    task.reviewed_at = datetime.now()
+
+    check = db.get(AdaptationCheck, task.adaptation_check_id)
+    if check:
+        order = db.get(Order, check.order_id)
+        if order:
+            order.status = "accepted" if body.decision == "approved" else "rejected"
+
+    db.commit()
+    return {"task_id": task.id, "status": task.status, "reviewed_at": task.reviewed_at.isoformat()}

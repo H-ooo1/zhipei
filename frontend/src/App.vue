@@ -5,6 +5,7 @@
       <RouterLink to="/">首页</RouterLink>
       <RouterLink to="/assessment">风险测评</RouterLink>
       <RouterLink to="/trade">模拟交易</RouterLink>
+      <RouterLink v-if="user?.is_reviewer" to="/admin">管理端</RouterLink>
     </nav>
     <span class="spacer"></span>
     <span v-if="user" class="user">

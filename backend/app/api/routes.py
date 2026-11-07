@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models import AdaptationCheck, Order, Product, RiskAssessment, User, risk_label
+from app.models import AdaptationCheck, Order, Product, ReviewTask, RiskAssessment, User, risk_label
 from app.services import llm_service
 from app.services.rule_engine import check_adaptation
 
@@ -133,6 +133,11 @@ def adaptation_check(
         ai_source=ai_source,
     )
     db.add(check)
+    db.flush()
+
+    # 超两级拦截 → 自动生成人工复核任务（完整闭环：拦截→复核→处置）
+    if result.decision == "block":
+        db.add(ReviewTask(adaptation_check_id=check.id, status="pending"))
     db.commit()
     return {
         "order_id": order.id,
