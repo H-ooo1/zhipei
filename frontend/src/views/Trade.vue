@@ -34,10 +34,7 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
-import axios from 'axios'
-
-// TODO: 接登录后替换为真实 user_id
-const DEMO_USER_ID = 1
+import api from '../api'
 
 const products = ref([])
 const productId = ref(null)
@@ -45,14 +42,13 @@ const amount = ref(1000)
 const result = ref(null)
 
 onMounted(async () => {
-  const { data } = await axios.get('/api/products')
+  const { data } = await api.get('/products')
   products.value = data
   productId.value = data.length ? data[0].id : null
 })
 
 async function placeOrder() {
-  const { data } = await axios.post('/api/adaptation-check', {
-    user_id: DEMO_USER_ID,
+  const { data } = await api.post('/adaptation-check', {
     product_id: productId.value,
     amount: amount.value,
   })

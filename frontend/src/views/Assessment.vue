@@ -20,10 +20,8 @@
 
 <script setup>
 import { computed, reactive, ref } from 'vue'
-import axios from 'axios'
+import api from '../api'
 
-// TODO: 接登录后替换为真实 user_id
-const DEMO_USER_ID = 1
 
 const questions = [
   { title: '您的投资经验是？', options: ['没有经验', '买过货基/存款', '买过债券基金', '买过股票/混合基金', '有多年股票投资经验'] },
@@ -42,8 +40,7 @@ const score = computed(() =>
 const complete = computed(() => Object.keys(answers).length === questions.length)
 
 async function submit() {
-  const { data } = await axios.post('/api/assessment', {
-    user_id: DEMO_USER_ID,
+  const { data } = await api.post('/assessment', {
     answers: { ...answers },
     score: score.value,
   })

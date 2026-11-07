@@ -1,0 +1,71 @@
+<template>
+  <div class="card">
+    <h2>{{ mode === 'login' ? '登录' : '注册' }}</h2>
+    <p class="tip">仅用于课程演示系统，不涉及任何真实资金。</p>
+
+    <label>用户名（3-50 字符）</label>
+    <input v-model.trim="username" maxlength="50" placeholder="用户名" @keyup.enter="submit" />
+    <label>密码（至少 6 位）</label>
+    <input v-model="password" type="password" maxlength="64" placeholder="密码" @keyup.enter="submit" />
+
+    <p v-if="error" class="error">{{ error }}</p>
+    <button class="btn" :disabled="!valid || busy" @click="submit">
+      {{ busy ? '请稍候…' : mode === 'login' ? '登录' : '注册并登录' }}
+    </button>
+    <p class="switch">
+      {{ mode === 'login' ? '还没有账号？' : '已有账号？' }}
+      <a href="#" @click.prevent="toggle">{{ mode === 'login' ? '去注册' : '去登录' }}</a>
+    </p>
+  </div>
+</template>
+
+<script setup>
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import api, { saveSession } from '../api'
+
+const router = useRouter()
+const mode = ref('login')
+const username = ref('')
+const password = ref('')
+const error = ref('')
+const busy = ref(false)
+
+const valid = computed(() => username.value.length >= 3 && password.value.length >= 6)
+
+function toggle() {
+  mode.value = mode.value === 'login' ? 'register' : 'login'
+  error.value = ''
+}
+
+async function submit() {
+  if (!valid.value || busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const url = mode.value === 'login' ? '/auth/login' : '/auth/register'
+    const { data } = await api.post(url, {
+      username: username.value,
+      password: password.value,
+    })
+    saveSession(data)
+    router.push('/')
+  } catch (e) {
+    error.value = e.response?.data?.detail || '网络异常，请重试'
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<style scoped>
+.card { background: #fff; border-radius: 12px; padding: 32px; max-width: 420px; margin: 40px auto; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+.tip { color: #5e6d82; font-size: 13px; margin: 8px 0 16px; }
+label { display: block; font-size: 13px; color: #5e6d82; margin: 12px 0 4px; }
+input { width: 100%; padding: 10px 12px; border: 1px solid #dcdfe6; border-radius: 8px; box-sizing: border-box; }
+.btn { margin-top: 20px; width: 100%; background: #1a56db; color: #fff; border: 0; padding: 11px; border-radius: 8px; cursor: pointer; font-size: 15px; }
+.btn:disabled { background: #b6c6e8; cursor: not-allowed; }
+.error { color: #d33; font-size: 13px; margin-top: 12px; }
+.switch { margin-top: 16px; font-size: 13px; color: #5e6d82; }
+.switch a { color: #1a56db; }
+</style>

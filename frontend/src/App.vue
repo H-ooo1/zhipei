@@ -6,6 +6,12 @@
       <RouterLink to="/assessment">风险测评</RouterLink>
       <RouterLink to="/trade">模拟交易</RouterLink>
     </nav>
+    <span class="spacer"></span>
+    <span v-if="user" class="user">
+      {{ user.nickname || user.username }}
+      <a href="#" @click.prevent="logout">退出</a>
+    </span>
+    <RouterLink v-else to="/login" class="login-link">登录</RouterLink>
   </header>
   <main class="page">
     <RouterView />
@@ -13,7 +19,20 @@
 </template>
 
 <script setup>
-import { RouterLink, RouterView } from 'vue-router'
+import { RouterLink, RouterView, useRouter } from 'vue-router'
+import { ref } from 'vue'
+import { clearSession, getStoredUser } from './api'
+
+const router = useRouter()
+const user = ref(getStoredUser())
+// 监听登录成功后的跳转，刷新导航栏状态
+router.afterEach(() => { user.value = getStoredUser() })
+
+function logout() {
+  clearSession()
+  user.value = null
+  router.push('/login')
+}
 </script>
 
 <style>
@@ -24,5 +43,9 @@ body { font-family: 'Microsoft YaHei', system-ui, sans-serif; background: #f5f7f
 .nav nav { display: flex; gap: 16px; }
 .nav a { color: rgba(255,255,255,.85); text-decoration: none; font-size: 14px; }
 .nav a.router-link-active { color: #fff; font-weight: 600; }
+.spacer { flex: 1; }
+.user { font-size: 14px; }
+.user a { color: rgba(255,255,255,.85); margin-left: 8px; }
+.login-link { font-size: 14px; }
 .page { max-width: 1080px; margin: 24px auto; padding: 0 16px; }
 </style>
