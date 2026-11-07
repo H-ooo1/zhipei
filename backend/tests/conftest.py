@@ -1,0 +1,89 @@
+"""pytest 公共夹具：独立测试库 zhipei_test，不污染演示数据。"""
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import sessionmaker
+
+from app.core.config import get_settings
+from app.core.database import Base, get_db
+from app.main import app
+
+
+def _test_db_url() -> str:
+    return get_settings().database_url.replace("/zhipei?", "/zhipei_test?")
+
+
+@pytest.fixture(scope="session")
+def test_engine():
+    url = _test_db_url()
+    # 建库（root 有权限）
+    admin_url = url.rsplit("/", 1)[0]
+    admin = create_engine(admin_url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.execute(text("CREATE DATABASE IF NOT EXISTS zhipei_test CHARACTER SET utf8mb4"))
+    admin.dispose()
+
+    engine = create_engine(url, pool_pre_ping=True)
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def db_session(test_engine):
+    TestingSession = sessionmaker(bind=test_engine, expire_on_commit=False)
+    session = TestingSession()
+    yield session
+    session.rollback()
+    session.close()
+
+
+@pytest.fixture
+def client(db_session):
+    def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def user_token(client):
+    """注册一个普通用户并返回 (token, headers)。"""
+    import uuid
+
+    username = f"u{uuid.uuid4().hex[:8]}"
+    resp = client.post("/api/auth/register", json={"username": username, "password": "test123456"})
+    assert resp.status_code == 200
+    token = resp.json()["token"]
+    return token, {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def seed_products(db_session):
+    from app.models import Product
+
+    rows = [
+        Product(code="T1", name="测试货币基金", product_type="money_fund", risk_level=1,
+                commission_rate=0, management_fee_rate=0.002, latest_price=100),
+        Product(code="T3", name="测试混合基金", product_type="fund", risk_level=3,
+                commission_rate=0.0003, management_fee_rate=0.005, latest_price=2),
+        Product(code="T5", name="测试高波动股票", product_type="stock", risk_level=5,
+                commission_rate=0.0003, management_fee_rate=0, latest_price=50),
+    ]
+    # 幂等：已存在则复用（db_session 提交后的数据跨用例保留）
+    result = {}
+    for p in rows:
+        existing = db_session.query(Product).filter(Product.code == p.code).first()
+        if existing:
+            result[existing.risk_level] = existing.id
+        else:
+            db_session.add(p)
+            db_session.flush()
+            result[p.risk_level] = p.id
+    db_session.commit()
+    return result
