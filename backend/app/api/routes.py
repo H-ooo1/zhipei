@@ -4,9 +4,29 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models import AdaptationCheck, Order, Product, RiskAssessment, User, risk_label
+from app.services import llm_service
 from app.services.rule_engine import check_adaptation
 
 router = APIRouter()
+
+
+@router.get("/api/products", summary="可交易标的列表（模拟盘）")
+def list_products(db: Session = Depends(get_db)):
+    products = db.query(Product).order_by(Product.risk_level, Product.code).all()
+    return [
+        {
+            "id": p.id,
+            "code": p.code,
+            "name": p.name,
+            "product_type": p.product_type,
+            "risk_level": p.risk_level,
+            "risk_label": risk_label(p.risk_level),
+            "commission_rate": p.commission_rate,
+            "management_fee_rate": p.management_fee_rate,
+            "latest_price": p.latest_price,
+        }
+        for p in products
+    ]
 
 QUESTIONNAIRE_WEIGHTS = {
     # 五道题各 20 分：1-5 选项对应 20/40/60/80/100 中的该档
@@ -80,6 +100,27 @@ def adaptation_check(body: AdaptationIn, db: Session = Depends(get_db)):
     db.add(order)
     db.flush()
 
+    # AI 个性化解释（增强项）：引用测评依据与行为特征；失败自动降级离线模板
+    over_risk_attempts = (
+        db.query(AdaptationCheck)
+        .filter(
+            AdaptationCheck.user_id == body.user_id,
+            AdaptationCheck.decision != "allow",
+        )
+        .count()
+    )
+    explanation, ai_source = llm_service.generate_explanation({
+        "user_risk_level": latest.risk_level,
+        "score": latest.score,
+        "answers": latest.answers,
+        "over_risk_attempts": over_risk_attempts,
+        "product_name": product.name,
+        "product_code": product.code,
+        "product_risk_level": product.risk_level,
+        "decision": result.decision,
+        "rule_id": result.rule_id,
+    })
+
     check = AdaptationCheck(
         user_id=body.user_id,
         order_id=order.id,
@@ -88,8 +129,8 @@ def adaptation_check(body: AdaptationIn, db: Session = Depends(get_db)):
         decision=result.decision,
         rule_id=result.rule_id,
         reason_text=result.reason_text,
-        ai_explanation="",  # TODO: 调 LLM 生成个性化说明；超时/失败留空并记 ai_source=none（降级方案）
-        ai_source="none",
+        ai_explanation=explanation,
+        ai_source=ai_source,
     )
     db.add(check)
     db.commit()
@@ -99,6 +140,8 @@ def adaptation_check(body: AdaptationIn, db: Session = Depends(get_db)):
         "decision": result.decision,
         "rule_id": result.rule_id,
         "reason": result.reason_text,
+        "ai_explanation": explanation,
+        "ai_source": ai_source,
         "user_risk": risk_label(latest.risk_level),
         "product_risk": risk_label(product.risk_level),
     }

@@ -19,6 +19,15 @@
         <span class="rule">规则 {{ result.rule_id }} ｜ 您 {{ result.user_risk }} vs 产品 {{ result.product_risk }}</span>
       </p>
       <p class="reason">{{ result.reason }}</p>
+      <div v-if="result.ai_explanation" class="ai-box">
+        <p class="ai-title">
+          🤖 AI 个性化说明
+          <span class="badge" :class="result.ai_source">
+            {{ result.ai_source === 'llm' ? '大模型生成' : '离线模板（AI 不可用自动降级）' }}
+          </span>
+        </p>
+        <p class="ai-text">{{ result.ai_explanation }}</p>
+      </div>
     </div>
   </div>
 </template>
@@ -36,14 +45,9 @@ const amount = ref(1000)
 const result = ref(null)
 
 onMounted(async () => {
-  // TODO: 后端补 GET /api/products 后替换为接口数据
-  products.value = [
-    { id: 2, code: '511990', name: '华宝添益货币ETF', risk_label: 'R1' },
-    { id: 1, code: '510300', name: '沪深300ETF', risk_label: 'R3' },
-    { id: 3, code: '159915', name: '创业板ETF', risk_label: 'R4' },
-    { id: 7, code: '600519', name: '贵州茅台', risk_label: 'R5' },
-  ]
-  productId.value = 1
+  const { data } = await axios.get('/api/products')
+  products.value = data
+  productId.value = data.length ? data[0].id : null
 })
 
 async function placeOrder() {
@@ -69,4 +73,9 @@ async function placeOrder() {
 .decision-line { font-weight: 700; margin-bottom: 8px; }
 .rule { font-weight: 400; font-size: 13px; color: #5e6d82; margin-left: 8px; }
 .reason { font-size: 14px; line-height: 1.7; }
+.ai-box { margin-top: 12px; padding: 12px 14px; background: rgba(255,255,255,.7); border-left: 3px solid #1a56db; border-radius: 6px; }
+.ai-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+.badge { font-weight: 400; font-size: 12px; padding: 2px 8px; border-radius: 10px; margin-left: 8px; background: #e8f0fe; color: #1a56db; }
+.badge.offline_template { background: #fdf6ec; color: #b8860b; }
+.ai-text { font-size: 14px; line-height: 1.8; }
 </style>
