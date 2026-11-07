@@ -32,6 +32,32 @@
     </table>
 
     <p class="note">风险提示：以上为模拟盘数据，价格取自系统内模拟价，不构成任何投资建议。</p>
+
+    <h2 class="quant-title">产品风险画像（真实历史行情量化计算）</h2>
+    <p class="tip">
+      指标含义：年化收益=持有一年预期收益；年化波动=收益波动幅度（越大越刺激）；
+      最大回撤=历史最惨时从高点跌下来的幅度；夏普=每承担一单位风险换来的超额收益（越高越好）。
+    </p>
+    <p v-if="quantError" class="error">{{ quantError }}</p>
+    <table v-else-if="quant.length">
+      <thead>
+        <tr>
+          <th>产品</th><th>等级</th><th>年化收益</th><th>年化波动</th>
+          <th>最大回撤</th><th>夏普比率</th><th>数据源</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="q in quant" :key="q.id">
+          <td>{{ q.code }} {{ q.name }}</td>
+          <td><span class="tag">{{ q.risk_label }}</span></td>
+          <td :class="pctClass(q.annual_return)">{{ pct(q.annual_return) }}</td>
+          <td>{{ pct(q.annual_vol) }}</td>
+          <td class="down">{{ pct(-q.max_drawdown) }}</td>
+          <td :class="q.sharpe >= 1 ? 'up' : 'flat'">{{ q.sharpe }}</td>
+          <td class="src">{{ q.data_source.startsWith('akshare') ? '真实行情' : '模拟(降级)' }}</td>
+        </tr>
+      </tbody>
+    </table>
   </div>
 </template>
 
@@ -41,7 +67,15 @@ import api from '../api'
 
 const positions = ref([])
 const error = ref('')
+const quant = ref([])
+const quantError = ref('')
 
+function pct(v) {
+  return (v * 100).toFixed(1) + '%'
+}
+function pctClass(v) {
+  return v > 0 ? 'up' : v < 0 ? 'down' : 'flat'
+}
 function pnlClass(v) {
   return v > 0 ? 'up' : v < 0 ? 'down' : 'flat'
 }
@@ -52,6 +86,12 @@ onMounted(async () => {
     positions.value = data
   } catch (e) {
     error.value = e.response?.data?.detail || '加载失败，请刷新重试'
+  }
+  try {
+    const { data } = await api.get('/quant/overview')
+    quant.value = data
+  } catch {
+    quantError.value = '量化指标加载失败，请刷新重试'
   }
 })
 </script>
@@ -70,4 +110,6 @@ th { color: #5e6d82; font-weight: 600; }
 .flat { color: #8492a6; }
 .erosion { color: #b8860b; }
 .note { margin-top: 14px; font-size: 12px; color: #8492a6; }
+.quant-title { margin-top: 32px; }
+.src { color: #8492a6; font-size: 12px; }
 </style>

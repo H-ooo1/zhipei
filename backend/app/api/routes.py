@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models import AdaptationCheck, Order, Position, Product, ReviewTask, RiskAssessment, Trade, User, risk_label
-from app.services import llm_service
+from app.services import llm_service, quant
 from app.services.rule_engine import check_adaptation
 
 router = APIRouter()
@@ -25,6 +25,21 @@ def list_products(db: Session = Depends(get_db)):
             "commission_rate": p.commission_rate,
             "management_fee_rate": p.management_fee_rate,
             "latest_price": p.latest_price,
+        }
+        for p in products
+    ]
+
+
+@router.get("/api/quant/overview", summary="全部标的风险画像（真实历史行情计算，网络异常自动降级模拟数据）")
+def quant_overview(db: Session = Depends(get_db)):
+    products = db.query(Product).order_by(Product.risk_level, Product.code).all()
+    return [
+        {
+            "id": p.id,
+            "code": p.code,
+            "name": p.name,
+            "risk_label": risk_label(p.risk_level),
+            **quant.product_risk_profile(p.code, p.product_type),
         }
         for p in products
     ]
