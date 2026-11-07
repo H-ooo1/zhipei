@@ -74,6 +74,34 @@ CREATE TABLE IF NOT EXISTS adaptation_checks (
   INDEX idx_ac_decision (decision)
 ) ENGINE=InnoDB;
 
+-- 成交记录（含费用揭示字段）
+CREATE TABLE IF NOT EXISTS trades (
+  id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+  order_id   BIGINT NOT NULL,
+  user_id    BIGINT NOT NULL,
+  product_id BIGINT NOT NULL,
+  quantity   DOUBLE NOT NULL COMMENT '成交份额',
+  price      DOUBLE NOT NULL COMMENT '成交单价',
+  amount     DOUBLE NOT NULL COMMENT '本金(不含费)',
+  commission DOUBLE NOT NULL COMMENT '本次佣金',
+  traded_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_t_user (user_id),
+  INDEX idx_t_order (order_id)
+) ENGINE=InnoDB;
+
+-- 持仓（费用揭示核心表）
+CREATE TABLE IF NOT EXISTS positions (
+  id             BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id        BIGINT NOT NULL,
+  product_id     BIGINT NOT NULL,
+  quantity       DOUBLE NOT NULL DEFAULT 0 COMMENT '累计份额',
+  principal      DOUBLE NOT NULL DEFAULT 0 COMMENT '累计本金(不含佣金)',
+  commission_paid DOUBLE NOT NULL DEFAULT 0 COMMENT '累计佣金',
+  updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_p_user (user_id),
+  UNIQUE KEY uk_user_product (user_id, product_id)
+) ENGINE=InnoDB;
+
 -- 人工复核任务
 CREATE TABLE IF NOT EXISTS review_tasks (
   id                  BIGINT AUTO_INCREMENT PRIMARY KEY,

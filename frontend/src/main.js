@@ -6,6 +6,7 @@ import Assessment from './views/Assessment.vue'
 import Trade from './views/Trade.vue'
 import Login from './views/Login.vue'
 import Admin from './views/Admin.vue'
+import Positions from './views/Positions.vue'
 import { getToken, getStoredUser } from './api'
 
 const router = createRouter({
@@ -15,6 +16,7 @@ const router = createRouter({
     { path: '/login', component: Login },
     { path: '/assessment', component: Assessment, meta: { auth: true } },
     { path: '/trade', component: Trade, meta: { auth: true } },
+    { path: '/positions', component: Positions, meta: { auth: true } },
     { path: '/admin', component: Admin, meta: { auth: true, admin: true } },
   ],
 })

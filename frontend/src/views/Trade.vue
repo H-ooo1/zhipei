@@ -21,6 +21,9 @@
         <span class="rule">规则 {{ result.rule_id }} ｜ 您 {{ result.user_risk }} vs 产品 {{ result.product_risk }}</span>
       </p>
       <p class="reason">{{ result.reason }}</p>
+      <p v-if="result.commission > 0 || result.quantity > 0" class="fee">
+        💰 已成交：{{ result.quantity }} 份 ｜ 佣金 <b>¥{{ result.commission }}</b>（含费成本 ¥{{ (result.amount + result.commission).toFixed(2) }}，可在「我的持仓」查看含费盈亏）
+      </p>
       <div v-if="result.ai_explanation" class="ai-box">
         <p class="ai-title">
           🤖 AI 个性化说明
@@ -85,6 +88,7 @@ async function placeOrder() {
 .decision-line { font-weight: 700; margin-bottom: 8px; }
 .rule { font-weight: 400; font-size: 13px; color: #5e6d82; margin-left: 8px; }
 .reason { font-size: 14px; line-height: 1.7; }
+.fee { margin-top: 8px; font-size: 13px; color: #5e6d82; }
 .ai-box { margin-top: 12px; padding: 12px 14px; background: rgba(255,255,255,.7); border-left: 3px solid #1a56db; border-radius: 6px; }
 .ai-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
 .badge { font-weight: 400; font-size: 12px; padding: 2px 8px; border-radius: 10px; margin-left: 8px; background: #e8f0fe; color: #1a56db; }

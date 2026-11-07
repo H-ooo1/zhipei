@@ -91,6 +91,36 @@ class AdaptationCheck(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class Trade(Base):
+    """成交记录（模拟盘买入成交，含费用揭示字段）"""
+
+    __tablename__ = "trades"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    order_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    product_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    quantity: Mapped[float] = mapped_column(Float)  # 成交份额
+    price: Mapped[float] = mapped_column(Float)  # 成交单价
+    amount: Mapped[float] = mapped_column(Float)  # 本金（不含费）
+    commission: Mapped[float] = mapped_column(Float)  # 本次佣金
+    traded_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class Position(Base):
+    """持仓（费用揭示核心表：本金/佣金/份额分开记，前端算含费与不含费盈亏对比）"""
+
+    __tablename__ = "positions"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    product_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    quantity: Mapped[float] = mapped_column(Float, default=0)  # 累计份额
+    principal: Mapped[float] = mapped_column(Float, default=0)  # 累计本金（不含佣金）
+    commission_paid: Mapped[float] = mapped_column(Float, default=0)  # 累计佣金
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
 class ReviewTask(Base):
     """人工复核任务（管理端处理队列）"""
 

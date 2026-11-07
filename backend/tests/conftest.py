@@ -14,6 +14,17 @@ def _test_db_url() -> str:
     return get_settings().database_url.replace("/zhipei?", "/zhipei_test?")
 
 
+@pytest.fixture(autouse=True)
+def _no_llm(monkeypatch):
+    """测试中禁用大模型调用（走离线模板降级），套件提速且不消耗额度。"""
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("LLM_API_KEY", "")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 @pytest.fixture(scope="session")
 def test_engine():
     url = _test_db_url()

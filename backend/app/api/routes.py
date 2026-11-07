@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models import AdaptationCheck, Order, Product, ReviewTask, RiskAssessment, User, risk_label
+from app.models import AdaptationCheck, Order, Position, Product, ReviewTask, RiskAssessment, Trade, User, risk_label
 from app.services import llm_service
 from app.services.rule_engine import check_adaptation
 
@@ -135,6 +135,30 @@ def adaptation_check(
     db.add(check)
     db.flush()
 
+    # 放行/警示的订单立即成交（模拟盘），计算佣金并更新持仓（费用揭示）
+    commission = 0.0
+    quantity = 0.0
+    if result.decision in ("allow", "warn"):
+        order.status = "filled"
+        commission = round(body.amount * product.commission_rate, 2)
+        quantity = round(body.amount / product.latest_price, 4)
+        db.add(Trade(order_id=order.id, user_id=user.id, product_id=product.id,
+                     quantity=quantity, price=product.latest_price,
+                     amount=body.amount, commission=commission))
+
+        position = (db.query(Position)
+                    .filter(Position.user_id == user.id, Position.product_id == product.id)
+                    .first())
+        if position is None:
+            position = Position(user_id=user.id, product_id=product.id,
+                                quantity=quantity, principal=body.amount,
+                                commission_paid=commission)
+            db.add(position)
+        else:
+            position.quantity = round(position.quantity + quantity, 4)
+            position.principal = round(position.principal + body.amount, 2)
+            position.commission_paid = round(position.commission_paid + commission, 2)
+
     # 超两级拦截 → 自动生成人工复核任务（完整闭环：拦截→复核→处置）
     if result.decision == "block":
         db.add(ReviewTask(adaptation_check_id=check.id, status="pending"))
@@ -149,4 +173,37 @@ def adaptation_check(
         "ai_source": ai_source,
         "user_risk": risk_label(latest.risk_level),
         "product_risk": risk_label(product.risk_level),
+        # 费用揭示：本次成交的佣金与份额
+        "commission": commission,
+        "quantity": quantity,
+        "amount": body.amount,
     }
+
+
+@router.get("/api/positions", summary="我的持仓（费用揭示：含费/不含费盈亏对比）")
+def my_positions(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    positions = (
+        db.query(Position, Product)
+        .join(Product, Position.product_id == Product.id)
+        .filter(Position.user_id == user.id)
+        .all()
+    )
+    result = []
+    for pos, product in positions:
+        market_value = round(pos.quantity * product.latest_price, 2)
+        principal = round(pos.principal, 2)
+        commission = round(pos.commission_paid, 2)
+        result.append({
+            "position_id": pos.id,
+            "code": product.code,
+            "name": product.name,
+            "risk_label": risk_label(product.risk_level),
+            "quantity": pos.quantity,
+            "principal": principal,               # 累计本金（不含佣金）
+            "commission_paid": commission,        # 累计佣金
+            "latest_price": product.latest_price,
+            "market_value": market_value,         # 当前市值
+            "pnl_ex_fee": round(market_value - principal, 2),                 # 不含费盈亏
+            "pnl_in_fee": round(market_value - principal - commission, 2),    # 含费盈亏
+        })
+    return result
