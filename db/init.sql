@@ -1,0 +1,114 @@
+-- ============================================================
+-- 智配·投资者风险适配与模拟交易系统 - 数据库初始化脚本
+-- 用法: mysql -u root -p < db/init.sql
+-- ============================================================
+
+CREATE DATABASE IF NOT EXISTS zhipei DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE zhipei;
+
+-- 用户表
+CREATE TABLE IF NOT EXISTS users (
+  id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+  username      VARCHAR(50) NOT NULL UNIQUE,
+  password_hash VARCHAR(128) NOT NULL,
+  nickname      VARCHAR(50) NOT NULL DEFAULT '',
+  is_reviewer   INT NOT NULL DEFAULT 0 COMMENT '1=管理端复核人员',
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- 风险测评记录（全量留痕）
+CREATE TABLE IF NOT EXISTS risk_assessments (
+  id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id     BIGINT NOT NULL,
+  answers     JSON COMMENT '问卷原始作答',
+  score       INT NOT NULL,
+  risk_level  INT NOT NULL COMMENT '1-5，C1保守~C5激进',
+  source      VARCHAR(20) NOT NULL DEFAULT 'questionnaire' COMMENT 'questionnaire/behavior',
+  assessed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_ra_user (user_id)
+) ENGINE=InnoDB;
+
+-- 可交易标的（模拟盘）
+CREATE TABLE IF NOT EXISTS products (
+  id                  BIGINT AUTO_INCREMENT PRIMARY KEY,
+  code                VARCHAR(20) NOT NULL UNIQUE,
+  name                VARCHAR(100) NOT NULL,
+  product_type        VARCHAR(20) NOT NULL COMMENT 'stock/fund/bond_fund/money_fund',
+  risk_level          INT NOT NULL COMMENT '1-5',
+  commission_rate     DOUBLE NOT NULL DEFAULT 0.0003 COMMENT '佣金费率',
+  management_fee_rate DOUBLE NOT NULL DEFAULT 0 COMMENT '年化管理费',
+  latest_price        DOUBLE NOT NULL DEFAULT 1.0,
+  updated_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- 模拟交易订单
+CREATE TABLE IF NOT EXISTS orders (
+  id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id    BIGINT NOT NULL,
+  product_id BIGINT NOT NULL,
+  direction  ENUM('buy','sell') NOT NULL,
+  amount     DOUBLE NOT NULL,
+  status     ENUM('blocked','pending_review','accepted','rejected','filled') NOT NULL DEFAULT 'accepted',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_o_user (user_id),
+  INDEX idx_o_status (status)
+) ENGINE=InnoDB;
+
+-- 适配性检查快照（业务主轴留痕表）
+CREATE TABLE IF NOT EXISTS adaptation_checks (
+  id                 BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id            BIGINT NOT NULL,
+  order_id           BIGINT NOT NULL,
+  user_risk_level    INT NOT NULL,
+  product_risk_level INT NOT NULL,
+  decision           ENUM('allow','warn','block') NOT NULL,
+  rule_id            VARCHAR(30) NOT NULL COMMENT '命中规则编号',
+  reason_text        TEXT COMMENT '规则引擎判定依据',
+  ai_explanation     TEXT COMMENT 'AI 个性化说明（空=降级）',
+  ai_source          VARCHAR(20) NOT NULL DEFAULT 'none' COMMENT 'llm/offline_template/none',
+  created_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_ac_user (user_id),
+  INDEX idx_ac_order (order_id),
+  INDEX idx_ac_decision (decision)
+) ENGINE=InnoDB;
+
+-- 人工复核任务
+CREATE TABLE IF NOT EXISTS review_tasks (
+  id                  BIGINT AUTO_INCREMENT PRIMARY KEY,
+  adaptation_check_id BIGINT NOT NULL,
+  status              ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+  reviewer_id         BIGINT NOT NULL DEFAULT 0,
+  reviewer_note       VARCHAR(500) NOT NULL DEFAULT '',
+  reviewed_at         DATETIME NULL,
+  INDEX idx_rt_status (status)
+) ENGINE=InnoDB;
+
+-- 审计日志
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id    BIGINT NOT NULL,
+  action     VARCHAR(50) NOT NULL,
+  detail     JSON,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_al_user (user_id)
+) ENGINE=InnoDB;
+
+-- ============================================================
+-- 初始化数据：演示账号 + 标的池
+-- ============================================================
+
+-- 密码为占位哈希（sha256('demo1234') 演示值，接入注册功能后替换）
+INSERT INTO users (username, password_hash, nickname, is_reviewer) VALUES
+('demo_user',  'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', '演示用户', 0)
+ON DUPLICATE KEY UPDATE nickname=VALUES(nickname);
+
+INSERT INTO products (code, name, product_type, risk_level, commission_rate, management_fee_rate, latest_price) VALUES
+('510300', '沪深300ETF',        'fund',      3, 0.0003, 0.0050, 4.120),
+('511990', '华宝添益货币ETF',   'money_fund',1, 0.0000, 0.0028, 100.030),
+('159915', '创业板ETF',         'fund',      4, 0.0003, 0.0050, 2.350),
+('512880', '证券ETF',           'fund',      4, 0.0003, 0.0050, 1.050),
+('518880', '黄金ETF',           'fund',      3, 0.0003, 0.0050, 7.280),
+('000001', '平安银行',          'stock',     4, 0.0003, 0.0000, 11.620),
+('600519', '贵州茅台',          'stock',     5, 0.0003, 0.0000, 1520.000),
+('300750', '宁德时代',          'stock',     5, 0.0003, 0.0000, 268.500)
+ON DUPLICATE KEY UPDATE name=VALUES(name);

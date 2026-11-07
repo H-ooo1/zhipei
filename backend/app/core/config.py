@@ -1,0 +1,21 @@
+from functools import lru_cache
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    """配置：优先读环境变量，其次读 backend/.env"""
+
+    app_name: str = "智配·投资者风险适配与模拟交易系统"
+    database_url: str = "mysql+pymysql://root:@localhost:3306/zhipei?charset=utf8mb4"
+    llm_api_key: str = ""
+    llm_base_url: str = "https://open.deepseek.com/v1"
+    llm_model: str = "deepseek-chat"
+
+    class Config:
+        env_file = ".env"
+        env_file_encoding = "utf-8"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

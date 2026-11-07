@@ -1,0 +1,118 @@
+from datetime import datetime
+
+from sqlalchemy import BigInteger, DateTime, Enum, Float, Integer, JSON, String, Text, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.database import Base
+
+# 风险等级统一用 1-5 整数：
+# 1=保守型R1 2=稳健型R2 3=平衡型R3 4=成长型R4 5=激进型R5
+RISK_LEVELS = ("R1", "R2", "R3", "R4", "R5")
+
+
+def risk_label(level: int) -> str:
+    return RISK_LEVELS[level - 1] if 1 <= level <= 5 else "未知"
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(128))
+    nickname: Mapped[str] = mapped_column(String(50), default="")
+    is_reviewer: Mapped[int] = mapped_column(Integer, default=0)  # 1=管理端复核人员
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class RiskAssessment(Base):
+    """风险测评记录（问卷提交 → 等级结果，全量留痕）"""
+
+    __tablename__ = "risk_assessments"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    answers: Mapped[dict] = mapped_column(JSON)  # 问卷原始作答
+    score: Mapped[int] = mapped_column(Integer)  # 测评得分
+    risk_level: Mapped[int] = mapped_column(Integer)  # 1-5
+    source: Mapped[str] = mapped_column(String(20), default="questionnaire")  # questionnaire / behavior
+    assessed_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class Product(Base):
+    """可交易标的（模拟盘）"""
+
+    __tablename__ = "products"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(20), unique=True)  # 如 000001 / 510300
+    name: Mapped[str] = mapped_column(String(100))
+    product_type: Mapped[str] = mapped_column(String(20))  # stock / fund / bond_fund / money_fund
+    risk_level: Mapped[int] = mapped_column(Integer)  # 1-5
+    commission_rate: Mapped[float] = mapped_column(Float, default=0.0003)  # 佣金费率
+    management_fee_rate: Mapped[float] = mapped_column(Float, default=0.0)  # 年化管理费
+    latest_price: Mapped[float] = mapped_column(Float, default=1.0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class Order(Base):
+    """模拟交易订单"""
+
+    __tablename__ = "orders"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    product_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    direction: Mapped[str] = mapped_column(Enum("buy", "sell"))
+    amount: Mapped[float] = mapped_column(Float)  # 申报金额
+    status: Mapped[str] = mapped_column(
+        Enum("blocked", "pending_review", "accepted", "rejected", "filled"),
+        default="accepted",
+        index=True,
+    )  # blocked=适配拦截 pending_review=待人工复核
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class AdaptationCheck(Base):
+    """适配性检查快照（业务主轴留痕表：下单瞬间的完整判定证据）"""
+
+    __tablename__ = "adaptation_checks"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    order_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    user_risk_level: Mapped[int] = mapped_column(Integer)  # 用户当时风险等级
+    product_risk_level: Mapped[int] = mapped_column(Integer)  # 产品当时风险等级
+    decision: Mapped[str] = mapped_column(Enum("allow", "warn", "block"), index=True)
+    rule_id: Mapped[str] = mapped_column(String(30))  # 命中规则编号，如 R-MATCH-01
+    reason_text: Mapped[str] = mapped_column(Text)  # 规则引擎给出的判定依据
+    ai_explanation: Mapped[str] = mapped_column(Text, default="")  # AI 生成的个性化说明（可为空=降级）
+    ai_source: Mapped[str] = mapped_column(String(20), default="none")  # llm / offline_template / none
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class ReviewTask(Base):
+    """人工复核任务（管理端处理队列）"""
+
+    __tablename__ = "review_tasks"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    adaptation_check_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    status: Mapped[str] = mapped_column(
+        Enum("pending", "approved", "rejected"), default="pending", index=True
+    )
+    reviewer_id: Mapped[int] = mapped_column(BigInteger, default=0)
+    reviewer_note: Mapped[str] = mapped_column(String(500), default="")
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+
+
+class AuditLog(Base):
+    """审计日志"""
+
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    action: Mapped[str] = mapped_column(String(50))  # login / submit_assessment / place_order / review ...
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
