@@ -1,0 +1,100 @@
+"""自选列表 + 风险画像按需加载接口。
+
+设计：画像计算（逐只拉历史行情）只对「自选的 + 明确查看的」标的触发，
+全 A 股 5590 只不可能也不应该全量预计算。
+"""
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user
+from app.core.database import get_db
+from app.models import AuditLog, Product, User, WatchlistItem, risk_label
+from app.services import quant
+
+router = APIRouter(prefix="/api/watchlist", tags=["自选"])
+
+
+@router.get("", summary="我的自选列表")
+def my_watchlist(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = (db.query(WatchlistItem, Product)
+            .join(Product, WatchlistItem.product_id == Product.id)
+            .filter(WatchlistItem.user_id == user.id)
+            .order_by(WatchlistItem.id.desc())
+            .all())
+    return [
+        {
+            "product_id": p.id,
+            "code": p.code,
+            "name": p.name,
+            "product_type": p.product_type,
+            "risk_level": p.risk_level,
+            "risk_label": risk_label(p.risk_level),
+            "latest_price": p.latest_price,
+            "curated": bool(p.curated),
+        }
+        for _, p in rows
+    ]
+
+
+@router.post("/{product_id}", summary="加入自选")
+def add(product_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not db.get(Product, product_id):
+        raise HTTPException(404, "产品不存在")
+    exists = (db.query(WatchlistItem)
+              .filter(WatchlistItem.user_id == user.id, WatchlistItem.product_id == product_id)
+              .first())
+    if exists:
+        return {"added": False, "message": "已在自选中"}
+    db.add(WatchlistItem(user_id=user.id, product_id=product_id))
+    db.add(AuditLog(user_id=user.id, action="watchlist_add", detail={"product_id": product_id}))
+    db.commit()
+    return {"added": True}
+
+
+@router.delete("/{product_id}", summary="移出自选")
+def remove(product_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = (db.query(WatchlistItem)
+            .filter(WatchlistItem.user_id == user.id, WatchlistItem.product_id == product_id)
+            .first())
+    if not item:
+        raise HTTPException(404, "不在自选中")
+    db.delete(item)
+    db.add(AuditLog(user_id=user.id, action="watchlist_remove", detail={"product_id": product_id}))
+    db.commit()
+    return {"removed": True}
+
+
+quant_router = APIRouter(prefix="/api/quant", tags=["风险画像"])
+
+
+def _profile_payload(p: Product) -> dict:
+    profile = quant.product_risk_profile(p.code, p.product_type)
+    return {
+        "product_id": p.id,
+        "code": p.code,
+        "name": p.name,
+        "risk_label": risk_label(p.risk_level),
+        "latest_price": p.latest_price,
+        **profile,
+    }
+
+
+@quant_router.get("/profile/{product_id}", summary="单只标的风险画像（按需计算）")
+def single_profile(product_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    p = db.get(Product, product_id)
+    if not p:
+        raise HTTPException(404, "产品不存在")
+    return _profile_payload(p)
+
+
+class BatchIn(BaseModel):
+    ids: list[int] = Field(max_length=30, description="标的 id 列表，单次最多 30 只")
+
+
+@quant_router.post("/profiles", summary="批量风险画像（自选池，单次最多 30 只）")
+def batch_profiles(body: BatchIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    products = db.query(Product).filter(Product.id.in_(body.ids)).all()
+    by_id = {p.id: p for p in products}
+    return [_profile_payload(by_id[i]) for i in body.ids if i in by_id]

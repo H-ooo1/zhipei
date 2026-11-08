@@ -156,3 +156,13 @@ INSERT INTO products (code, name, product_type, risk_level, commission_rate, man
   ('300750', '宁德时代',        'stock',     5, 0.0003,  0,      196.40),
   ('688981', '中芯国际',        'stock',     5, 0.0003,  0,      88.50)
 ON DUPLICATE KEY UPDATE name = VALUES(name);
+
+-- 自选列表（风险画像按自选/搜索按需加载）
+CREATE TABLE IF NOT EXISTS watchlist_items (
+  id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id    BIGINT NOT NULL,
+  product_id BIGINT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_w_user (user_id),
+  UNIQUE KEY uk_user_product (user_id, product_id)
+) ENGINE=InnoDB;

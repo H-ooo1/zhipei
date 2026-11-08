@@ -43,25 +43,6 @@ def list_products(search: str = "", type: str = "", limit: int = 60,
     ]
 
 
-@router.get("/api/quant/overview", summary="精选池风险画像（真实历史行情计算，网络异常自动降级模拟数据）")
-def quant_overview(db: Session = Depends(get_db)):
-    # 只算精选池（curated=1）：全 A 股 5000+ 逐只拉历史不可行
-    products = (db.query(Product)
-                .filter(Product.curated == 1)
-                .order_by(Product.risk_level, Product.code)
-                .all())
-    return [
-        {
-            "id": p.id,
-            "code": p.code,
-            "name": p.name,
-            "risk_label": risk_label(p.risk_level),
-            **quant.product_risk_profile(p.code, p.product_type),
-        }
-        for p in products
-    ]
-
-
 def score_to_level(score: int) -> int:
     """10 级细分：得分 10-100 → C1-C10（每 10 分一档）。"""
     import math

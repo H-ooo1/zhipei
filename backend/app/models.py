@@ -151,6 +151,17 @@ class ReviewTask(Base):
     reviewed_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
 
 
+class WatchlistItem(Base):
+    """自选列表（用户 ↔ 标的，风险画像按自选/搜索按需加载）"""
+
+    __tablename__ = "watchlist_items"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    product_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 class AuditLog(Base):
     """审计日志"""
 
