@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 620" font-family="'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#5a6b8c"/>
+    </marker>
+  </defs>
+  <rect width="1000" height="620" fill="#f7f9fc"/>
+  <text x="500" y="42" text-anchor="middle" font-size="22" font-weight="bold" fill="#1f2d3d">智配系统 · 上下文图（System Context Diagram）</text>
+
+  <!-- actors -->
+  <rect x="40" y="150" width="170" height="90" rx="10" fill="#eef2fb" stroke="#1a56db" stroke-width="1.5"/>
+  <text x="125" y="188" text-anchor="middle" font-size="15" font-weight="bold" fill="#1a56db">模拟投资者</text>
+  <text x="125" y="212" text-anchor="middle" font-size="12" fill="#5e6d82">用户端：测评/交易/持仓</text>
+
+  <rect x="40" y="380" width="170" height="90" rx="10" fill="#eef2fb" stroke="#1a56db" stroke-width="1.5"/>
+  <text x="125" y="418" text-anchor="middle" font-size="15" font-weight="bold" fill="#1a56db">复核员</text>
+  <text x="125" y="442" text-anchor="middle" font-size="12" fill="#5e6d82">Web 管理端：人工复核</text>
+
+  <!-- system boundary -->
+  <rect x="330" y="105" width="360" height="420" rx="14" fill="#ffffff" stroke="#1a56db" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="510" y="140" text-anchor="middle" font-size="16" font-weight="bold" fill="#1a56db">智配 · 投资者风险适配与模拟交易系统</text>
+
+  <rect x="360" y="165" width="300" height="52" rx="8" fill="#f2f6ff" stroke="#93a8d9"/>
+  <text x="510" y="188" text-anchor="middle" font-size="13" fill="#1f2d3d">风险测评（问卷计分 + AI 模型预测）</text>
+  <text x="510" y="207" text-anchor="middle" font-size="11" fill="#5e6d82">适配性判定 / 留痕 / 模型修正等级</text>
+
+  <rect x="360" y="228" width="300" height="52" rx="8" fill="#f2f6ff" stroke="#93a8d9"/>
+  <text x="510" y="251" text-anchor="middle" font-size="13" fill="#1f2d3d">模拟交易与费用揭示（含费/不含费盈亏）</text>
+  <text x="510" y="270" text-anchor="middle" font-size="11" fill="#5e6d82">佣金计算 / 持仓 / 成交记录</text>
+
+  <rect x="360" y="291" width="300" height="52" rx="8" fill="#f2f6ff" stroke="#93a8d9"/>
+  <text x="510" y="314" text-anchor="middle" font-size="13" fill="#1f2d3d">适配规则引擎（拦截 / 警示 / 放行）</text>
+  <text x="510" y="333" text-anchor="middle" font-size="11" fill="#5e6d82">R-MATCH-01 / R-OVER-01 / R-OVER-02</text>
+
+  <rect x="360" y="354" width="300" height="52" rx="8" fill="#f2f6ff" stroke="#93a8d9"/>
+  <text x="510" y="377" text-anchor="middle" font-size="13" fill="#1f2d3d">AI 个性化解释 + 人工复核闭环</text>
+  <text x="510" y="396" text-anchor="middle" font-size="11" fill="#5e6d82">超两级拦截 → 复核队列 → 处置留痕</text>
+
+  <rect x="360" y="417" width="300" height="52" rx="8" fill="#f2f6ff" stroke="#93a8d9"/>
+  <text x="510" y="440" text-anchor="middle" font-size="13" fill="#1f2d3d">量化风险画像（年化/波动/回撤/夏普）</text>
+  <text x="510" y="459" text-anchor="middle" font-size="11" fill="#5e6d82">真实历史行情 + 降级模拟</text>
+
+  <!-- external systems -->
+  <rect x="790" y="150" width="170" height="90" rx="10" fill="#fff7e6" stroke="#d9a441" stroke-width="1.5"/>
+  <text x="875" y="188" text-anchor="middle" font-size="15" font-weight="bold" fill="#a3690a">智谱大模型 API</text>
+  <text x="875" y="212" text-anchor="middle" font-size="12" fill="#5e6d82">AI 解释生成 / 失败降级模板</text>
+
+  <rect x="790" y="380" width="170" height="90" rx="10" fill="#fff7e6" stroke="#d9a441" stroke-width="1.5"/>
+  <text x="875" y="418" text-anchor="middle" font-size="15" font-weight="bold" fill="#a3690a">AKShare 行情源</text>
+  <text x="875" y="442" text-anchor="middle" font-size="12" fill="#5e6d82">真实日线（前复权）</text>
+
+  <rect x="790" y="265" width="170" height="80" rx="10" fill="#eef8f0" stroke="#3f9e63" stroke-width="1.5"/>
+  <text x="875" y="298" text-anchor="middle" font-size="15" font-weight="bold" fill="#237a48">MySQL 8.4</text>
+  <text x="875" y="322" text-anchor="middle" font-size="12" fill="#5e6d82">9 张业务表（全部留痕）</text>
+
+  <!-- arrows -->
+  <line x1="210" y1="195" x2="322" y2="240" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr)" marker-start="url(#arr)"/>
+  <text x="255" y="205" font-size="11" fill="#5e6d82">HTTPS</text>
+  <line x1="210" y1="425" x2="322" y2="395" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr)" marker-start="url(#arr)"/>
+  <text x="245" y="425" font-size="11" fill="#5e6d82">HTTPS + JWT</text>
+  <line x1="690" y1="195" x2="782" y2="190" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="700" y="182" font-size="11" fill="#5e6d82">生成个性化说明</text>
+  <line x1="690" y1="435" x2="782" y2="425" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="700" y="422" font-size="11" fill="#5e6d82">日线数据</text>
+  <line x1="690" y1="305" x2="782" y2="305" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr)" marker-start="url(#arr)"/>
+  <text x="700" y="295" font-size="11" fill="#5e6d82">SQL</text>
+
+  <text x="500" y="580" text-anchor="middle" font-size="12" fill="#8492a6">说明：本系统为课程演示项目，无真实资金交易；外部依赖均有降级方案（AI→离线模板，行情→模拟数据）。</text>
+</svg>

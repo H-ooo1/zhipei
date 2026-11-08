@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 840" font-family="'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arr3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#5a6b8c"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="840" fill="#f7f9fc"/>
+  <text x="560" y="40" text-anchor="middle" font-size="22" font-weight="bold" fill="#1f2d3d">智配系统 · ER 图（MySQL 9 张业务表）</text>
+  <text x="560" y="64" text-anchor="middle" font-size="12" fill="#8492a6">PK 主键 · FK 逻辑外键（应用层维护） · ★ adaptation_checks 为业务主轴留痕表</text>
+
+  <!-- users -->
+  <rect x="40" y="100" width="230" height="150" rx="10" fill="#ffffff" stroke="#1a56db" stroke-width="1.5"/>
+  <rect x="40" y="100" width="230" height="30" rx="10" fill="#1a56db"/>
+  <text x="155" y="121" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">users 用户</text>
+  <text x="55" y="152" font-size="12" fill="#1f2d3d">PK id BIGINT</text>
+  <text x="55" y="172" font-size="12" fill="#1f2d3d">username UNIQUE / password_hash</text>
+  <text x="55" y="192" font-size="12" fill="#1f2d3d">nickname / is_reviewer（复核员）</text>
+  <text x="55" y="212" font-size="12" fill="#1f2d3d">created_at</text>
+  <text x="55" y="236" font-size="11" fill="#8492a6">PBKDF2 哈希，不存明文</text>
+
+  <!-- risk_assessments -->
+  <rect x="40" y="290" width="230" height="130" rx="10" fill="#ffffff" stroke="#1a56db" stroke-width="1.5"/>
+  <rect x="40" y="290" width="230" height="30" rx="10" fill="#1a56db"/>
+  <text x="155" y="311" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">risk_assessments 测评</text>
+  <text x="55" y="342" font-size="12" fill="#1f2d3d">PK id / FK user_id</text>
+  <text x="55" y="362" font-size="12" fill="#1f2d3d">answers JSON（原始作答）</text>
+  <text x="55" y="382" font-size="12" fill="#1f2d3d">score / risk_level(1-5) / source</text>
+  <text x="55" y="406" font-size="11" fill="#8492a6">全量留痕，适配判定取最近一次</text>
+
+  <!-- products -->
+  <rect x="850" y="100" width="230" height="150" rx="10" fill="#ffffff" stroke="#3f9e63" stroke-width="1.5"/>
+  <rect x="850" y="100" width="230" height="30" rx="10" fill="#3f9e63"/>
+  <text x="965" y="121" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">products 标的池</text>
+  <text x="865" y="152" font-size="12" fill="#1f2d3d">PK id / code UNIQUE</text>
+  <text x="865" y="172" font-size="12" fill="#1f2d3d">name / product_type</text>
+  <text x="865" y="192" font-size="12" fill="#1f2d3d">risk_level / commission_rate</text>
+  <text x="865" y="212" font-size="12" fill="#1f2d3d">management_fee_rate / latest_price</text>
+  <text x="865" y="236" font-size="11" fill="#8492a6">费率字段支撑费用揭示</text>
+
+  <!-- orders -->
+  <rect x="330" y="290" width="220" height="140" rx="10" fill="#ffffff" stroke="#1a56db" stroke-width="1.5"/>
+  <rect x="330" y="290" width="220" height="30" rx="10" fill="#1a56db"/>
+  <text x="440" y="311" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">orders 订单</text>
+  <text x="345" y="342" font-size="12" fill="#1f2d3d">PK id / FK user_id / FK product_id</text>
+  <text x="345" y="362" font-size="12" fill="#1f2d3d">direction(buy) / amount</text>
+  <text x="345" y="382" font-size="12" fill="#1f2d3d">status: accepted / pending_review</text>
+  <text x="345" y="402" font-size="12" fill="#1f2d3d">　　　filled / rejected</text>
+  <text x="345" y="422" font-size="11" fill="#8492a6">拦截单 → pending_review 待复核</text>
+
+  <!-- adaptation_checks ★ -->
+  <rect x="330" y="480" width="220" height="180" rx="10" fill="#fffde9" stroke="#b8860b" stroke-width="2"/>
+  <rect x="330" y="480" width="220" height="30" rx="10" fill="#b8860b"/>
+  <text x="440" y="501" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">adaptation_checks ★</text>
+  <text x="345" y="532" font-size="12" fill="#1f2d3d">PK id / FK user_id / FK order_id</text>
+  <text x="345" y="552" font-size="12" fill="#1f2d3d">user_risk_level / product_risk_level</text>
+  <text x="345" y="572" font-size="12" fill="#1f2d3d">decision(allow/warn/block)</text>
+  <text x="345" y="592" font-size="12" fill="#1f2d3d">rule_id / reason_text</text>
+  <text x="345" y="612" font-size="12" fill="#1f2d3d">ai_explanation / ai_source</text>
+  <text x="345" y="640" font-size="11" fill="#a3690a">业务主轴：下单瞬间完整判定证据</text>
+  <text x="345" y="656" font-size="11" fill="#a3690a">等级+规则+AI原文+处置，全程可回放</text>
+
+  <!-- review_tasks -->
+  <rect x="620" y="500" width="220" height="130" rx="10" fill="#ffffff" stroke="#d9534f" stroke-width="1.5"/>
+  <rect x="620" y="500" width="220" height="30" rx="10" fill="#d9534f"/>
+  <text x="730" y="521" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">review_tasks 复核任务</text>
+  <text x="635" y="552" font-size="12" fill="#1f2d3d">PK id / FK adaptation_check_id</text>
+  <text x="635" y="572" font-size="12" fill="#1f2d3d">status: pending/approved/rejected</text>
+  <text x="635" y="592" font-size="12" fill="#1f2d3d">reviewer_id / reviewer_note</text>
+  <text x="635" y="616" font-size="11" fill="#8492a6">拦截自动生成；处置同步订单状态</text>
+
+  <!-- trades -->
+  <rect x="330" y="700" width="220" height="120" rx="10" fill="#ffffff" stroke="#3f9e63" stroke-width="1.5"/>
+  <rect x="330" y="700" width="220" height="30" rx="10" fill="#3f9e63"/>
+  <text x="440" y="721" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">trades 成交记录</text>
+  <text x="345" y="752" font-size="12" fill="#1f2d3d">PK id / FK order_id / FK product_id</text>
+  <text x="345" y="772" font-size="12" fill="#1f2d3d">quantity / price / amount</text>
+  <text x="345" y="792" font-size="12" fill="#1f2d3d">commission（本次佣金）</text>
+
+  <!-- positions -->
+  <rect x="620" y="700" width="220" height="120" rx="10" fill="#ffffff" stroke="#3f9e63" stroke-width="1.5"/>
+  <rect x="620" y="700" width="220" height="30" rx="10" fill="#3f9e63"/>
+  <text x="730" y="721" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">positions 持仓</text>
+  <text x="635" y="752" font-size="12" fill="#1f2d3d">PK id / FK user_id / FK product_id</text>
+  <text x="635" y="772" font-size="12" fill="#1f2d3d">quantity / principal(不含佣)</text>
+  <text x="635" y="792" font-size="12" fill="#1f2d3d">commission_paid（UNIQUE 用户+产品）</text>
+
+  <!-- audit_logs -->
+  <rect x="850" y="290" width="230" height="120" rx="10" fill="#ffffff" stroke="#8492a6" stroke-width="1.5"/>
+  <rect x="850" y="290" width="230" height="30" rx="10" fill="#8492a6"/>
+  <text x="965" y="311" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">audit_logs 审计日志</text>
+  <text x="865" y="342" font-size="12" fill="#1f2d3d">PK id / FK user_id</text>
+  <text x="865" y="362" font-size="12" fill="#1f2d3d">action / detail JSON</text>
+  <text x="865" y="386" font-size="11" fill="#8492a6">关键动作全量记录</text>
+
+  <!-- relations -->
+  <line x1="155" y1="250" x2="155" y2="290" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr3)"/>
+  <text x="162" y="275" font-size="11" fill="#5e6d82">1 : N</text>
+  <line x1="270" y1="380" x2="330" y2="360" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr3)"/>
+  <text x="285" y="362" font-size="11" fill="#5e6d82">1 : N</text>
+  <line x1="550" y1="430" x2="460" y2="480" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr3)"/>
+  <text x="500" y="458" font-size="11" fill="#5e6d82">1 : 1</text>
+  <line x1="550" y1="620" x2="620" y2="575" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr3)"/>
+  <text x="570" y="608" font-size="11" fill="#5e6d82">1 : 0..1</text>
+  <line x1="440" y1="430" x2="440" y2="700" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr3)"/>
+  <text x="447" y="600" font-size="11" fill="#5e6d82">1 : 0..1（成交后）</text>
+  <line x1="550" y1="780" x2="620" y2="780" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr3)"/>
+  <text x="560" y="770" font-size="11" fill="#5e6d82">汇总为持仓</text>
+  <line x1="940" y1="250" x2="550" y2="290" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr3)"/>
+  <text x="730" y="262" font-size="11" fill="#5e6d82">1 : N（产品被下单）</text>
+  <line x1="270" y1="200" x2="850" y2="200" stroke="#5a6b8c" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arr3)"/>
+  <text x="545" y="192" font-size="11" fill="#5e6d82">1 : N（审计）</text>
+</svg>

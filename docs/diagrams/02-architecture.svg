@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 760" font-family="'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#5a6b8c"/>
+    </marker>
+  </defs>
+  <rect width="1080" height="760" fill="#f7f9fc"/>
+  <text x="540" y="40" text-anchor="middle" font-size="22" font-weight="bold" fill="#1f2d3d">智配系统 · 分层架构图（Architecture Diagram）</text>
+
+  <!-- 前端层 -->
+  <rect x="60" y="70" width="960" height="120" rx="12" fill="#eef2fb" stroke="#1a56db" stroke-width="1.5"/>
+  <text x="90" y="100" font-size="15" font-weight="bold" fill="#1a56db">前端层 · Vue 3 + Vite（http://localhost:5173）</text>
+  <rect x="90" y="115" width="180" height="55" rx="8" fill="#ffffff" stroke="#93a8d9"/>
+  <text x="180" y="138" text-anchor="middle" font-size="13" fill="#1f2d3d">用户端页面</text>
+  <text x="180" y="158" text-anchor="middle" font-size="11" fill="#5e6d82">测评 / 交易 / 持仓</text>
+  <rect x="300" y="115" width="180" height="55" rx="8" fill="#ffffff" stroke="#93a8d9"/>
+  <text x="390" y="138" text-anchor="middle" font-size="13" fill="#1f2d3d">管理端页面</text>
+  <text x="390" y="158" text-anchor="middle" font-size="11" fill="#5e6d82">复核队列 / 审计回放</text>
+  <rect x="510" y="115" width="200" height="55" rx="8" fill="#ffffff" stroke="#93a8d9"/>
+  <text x="610" y="138" text-anchor="middle" font-size="13" fill="#1f2d3d">api.js：axios 拦截器</text>
+  <text x="610" y="158" text-anchor="middle" font-size="11" fill="#5e6d82">自动携带 JWT / 401 跳登录</text>
+  <rect x="740" y="115" width="250" height="55" rx="8" fill="#ffffff" stroke="#93a8d9"/>
+  <text x="865" y="138" text-anchor="middle" font-size="13" fill="#1f2d3d">路由守卫（登录 / 复核员权限）</text>
+  <text x="865" y="158" text-anchor="middle" font-size="11" fill="#5e6d82">/assessment /trade /positions /admin</text>
+
+  <line x1="540" y1="190" x2="540" y2="230" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <text x="550" y="215" font-size="11" fill="#5e6d82">JSON over HTTP（Vite 代理 /api → :8000）</text>
+
+  <!-- 接口层 -->
+  <rect x="60" y="230" width="960" height="130" rx="12" fill="#eef2fb" stroke="#1a56db" stroke-width="1.5"/>
+  <text x="90" y="260" font-size="15" font-weight="bold" fill="#1a56db">接口层 · FastAPI（http://localhost:8000，/docs 自动文档）</text>
+  <rect x="90" y="275" width="205" height="60" rx="8" fill="#ffffff" stroke="#93a8d9"/>
+  <text x="192" y="300" text-anchor="middle" font-size="13" fill="#1f2d3d">auth.py 注册/登录</text>
+  <text x="192" y="320" text-anchor="middle" font-size="11" fill="#5e6d82">JWT 签发（7天有效）</text>
+  <rect x="325" y="275" width="205" height="60" rx="8" fill="#ffffff" stroke="#93a8d9"/>
+  <text x="427" y="300" text-anchor="middle" font-size="13" fill="#1f2d3d">routes.py 业务主接口</text>
+  <text x="427" y="320" text-anchor="middle" font-size="11" fill="#5e6d82">测评 / 适配检查 / 持仓 / 量化</text>
+  <rect x="560" y="275" width="205" height="60" rx="8" fill="#ffffff" stroke="#93a8d9"/>
+  <text x="662" y="300" text-anchor="middle" font-size="13" fill="#1f2d3d">admin.py 管理端</text>
+  <text x="662" y="320" text-anchor="middle" font-size="11" fill="#5e6d82">复核队列 / 处置 / 审计（403 门禁）</text>
+  <rect x="795" y="275" width="195" height="60" rx="8" fill="#ffffff" stroke="#93a8d9"/>
+  <text x="892" y="300" text-anchor="middle" font-size="13" fill="#1f2d3d">model_routes.py 模型</text>
+  <text x="892" y="320" text-anchor="middle" font-size="11" fill="#5e6d82">predict / metrics</text>
+  <text x="90" y="352" font-size="12" fill="#5e6d82">依赖注入：get_current_user（JWT 校验）→ require_reviewer（复核员门禁）</text>
+
+  <line x1="540" y1="360" x2="540" y2="400" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+  <!-- 服务层 -->
+  <rect x="60" y="400" width="960" height="150" rx="12" fill="#fdf6ec" stroke="#d9a441" stroke-width="1.5"/>
+  <text x="90" y="430" font-size="15" font-weight="bold" fill="#a3690a">服务层（业务核心，均为可降级设计）</text>
+  <rect x="90" y="445" width="215" height="80" rx="8" fill="#ffffff" stroke="#d9c08a"/>
+  <text x="197" y="470" text-anchor="middle" font-size="13" font-weight="bold" fill="#a3690a">rule_engine.py ★主轴</text>
+  <text x="197" y="490" text-anchor="middle" font-size="11" fill="#5e6d82">等级差判定矩阵</text>
+  <text x="197" y="508" text-anchor="middle" font-size="11" fill="#5e6d82">allow / warn / block + 规则编号</text>
+  <rect x="325" y="445" width="215" height="80" rx="8" fill="#ffffff" stroke="#d9c08a"/>
+  <text x="432" y="470" text-anchor="middle" font-size="13" fill="#1f2d3d">llm_service.py AI解释</text>
+  <text x="432" y="490" text-anchor="middle" font-size="11" fill="#5e6d82">智谱 GLM（OpenAI 兼容流式）</text>
+  <text x="432" y="508" text-anchor="middle" font-size="11" fill="#5e6d82">降级：离线模板 + ai_source 标注</text>
+  <rect x="560" y="445" width="215" height="80" rx="8" fill="#ffffff" stroke="#d9c08a"/>
+  <text x="667" y="470" text-anchor="middle" font-size="13" fill="#1f2d3d">risk_model.py 分类模型</text>
+  <text x="667" y="490" text-anchor="middle" font-size="11" fill="#5e6d82">随机森林（500样本）</text>
+  <text x="667" y="508" text-anchor="middle" font-size="11" fill="#5e6d82">predict / metrics 降级 None</text>
+  <rect x="795" y="445" width="215" height="80" rx="8" fill="#ffffff" stroke="#d9c08a"/>
+  <text x="902" y="470" text-anchor="middle" font-size="13" fill="#1f2d3d">quant.py 量化画像</text>
+  <text x="902" y="490" text-anchor="middle" font-size="11" fill="#5e6d82">AKShare 真实行情 + 1h 缓存</text>
+  <text x="902" y="508" text-anchor="middle" font-size="11" fill="#5e6d82">降级：确定性模拟行情</text>
+
+  <line x1="540" y1="550" x2="540" y2="590" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+  <!-- 数据层 -->
+  <rect x="60" y="590" width="960" height="130" rx="12" fill="#eef8f0" stroke="#3f9e63" stroke-width="1.5"/>
+  <text x="90" y="620" font-size="15" font-weight="bold" fill="#237a48">数据层 · SQLAlchemy 2.0 → MySQL 8.4（zhipei 库）</text>
+  <text x="90" y="650" font-size="13" fill="#1f2d3d">users · risk_assessments · products · orders · trades · positions · adaptation_checks ★ · review_tasks · audit_logs</text>
+  <text x="90" y="678" font-size="12" fill="#5e6d82">adaptation_checks 为业务主轴留痕表：等级快照 / 命中规则 / 规则理由 / AI 解释原文 / 复核结果，全程可回放</text>
+  <text x="90" y="702" font-size="12" fill="#5e6d82">测试隔离：pytest 使用独立 zhipei_test 库；演示重置：db/reset_demo.py（保留账号与标的池）</text>
+
+  <!-- 外部依赖 -->
+  <rect x="60" y="725" width="470" height="26" rx="6" fill="#fff7e6" stroke="#d9a441"/>
+  <text x="295" y="743" text-anchor="middle" font-size="12" fill="#a3690a">外部：智谱大模型 API（信封/流式） · AKShare（HTTP）</text>
+  <rect x="550" y="725" width="470" height="26" rx="6" fill="#eef2fb" stroke="#93a8d9"/>
+  <text x="785" y="743" text-anchor="middle" font-size="12" fill="#1a56db">安全：PBKDF2 密码哈希 · JWT · RBAC（复核员） · 参数校验（Pydantic）</text>
+</svg>
