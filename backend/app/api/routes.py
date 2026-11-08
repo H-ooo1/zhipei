@@ -307,3 +307,21 @@ def portfolio_summary(user: User = Depends(get_current_user), db: Session = Depe
         "realized_pnl": round(total_realized, 2),
         "total_pnl": round(total_market - total_principal - total_commission + total_realized, 2),
     }
+
+
+@router.get("/api/assessment/latest", summary="当前用户最近一次测评结果（无则返回 null）")
+def latest_assessment(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    latest = (
+        db.query(RiskAssessment)
+        .filter(RiskAssessment.user_id == user.id)
+        .order_by(RiskAssessment.assessed_at.desc())
+        .first()
+    )
+    if not latest:
+        return {"assessed": False}
+    return {
+        "assessed": True,
+        "risk_level": latest.risk_level,
+        "risk_label": risk_label(latest.risk_level),
+        "score": latest.score,
+    }

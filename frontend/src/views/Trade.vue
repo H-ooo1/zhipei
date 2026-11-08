@@ -1,116 +1,217 @@
 <template>
-  <div class="card">
-    <div class="tabs">
-      <button :class="{ active: side === 'buy' }" @click="side = 'buy'">买入</button>
-      <button :class="{ active: side === 'sell' }" @click="side = 'sell'">卖出</button>
-    </div>
-
-    <template v-if="side === 'buy'">
-      <h2>模拟买入（适配检查试验场）</h2>
-      <p class="tip">选择标的与金额，系统先做适当性检查：适配放行、超一级警示、超两级拦截并转人工复核。</p>
-
-      <div class="form">
-        <select v-model.number="productId" :disabled="busy">
-          <option v-for="p in products" :key="p.id" :value="p.id">
-            {{ p.code }} {{ p.name }}（{{ p.risk_label }}）
-          </option>
-        </select>
-        <input v-model.number="amount" type="number" min="100" step="100" placeholder="金额（元）" :disabled="busy" />
-        <button class="btn" :disabled="busy" @click="placeOrder">{{ busy ? 'AI 分析中…(约20秒)' : '提交' }}</button>
+  <div class="trade-layout">
+    <!-- 左：标的池 -->
+    <div class="card list-card">
+      <div class="list-head">
+        <h2>标的池</h2>
+        <span class="count">{{ filtered.length }} 只</span>
       </div>
-
-      <p v-if="error" class="submit-error">{{ error }}</p>
-
-      <div v-if="result" class="verdict" :class="result.decision">
-        <p class="decision-line">
-          判定：{{ { allow: '✅ 适配放行', warn: '⚠️ 超一级警示', block: '⛔ 拦截（转人工复核）' }[result.decision] }}
-          <span class="rule">规则 {{ result.rule_id }} ｜ 您 {{ result.user_risk }} vs 产品 {{ result.product_risk }}</span>
-        </p>
-        <p class="reason">{{ result.reason }}</p>
-        <p v-if="result.commission > 0 || result.quantity > 0" class="fee">
-          💰 已成交：{{ result.quantity }} 份 ｜ 佣金 <b>¥{{ result.commission }}</b>（含费成本 ¥{{ (result.amount + result.commission).toFixed(2) }}，可在「我的持仓」查看含费盈亏）
-        </p>
-        <div v-if="result.ai_explanation" class="ai-box">
-          <p class="ai-title">
-            🤖 AI 个性化说明
-            <span class="badge" :class="result.ai_source">
-              {{ result.ai_source === 'llm' ? '大模型生成' : '离线模板（AI 不可用自动降级）' }}
-            </span>
-          </p>
-          <p class="ai-text">{{ result.ai_explanation }}</p>
-        </div>
-      </div>
-    </template>
-
-    <template v-else>
-      <h2>卖出平仓</h2>
-      <p class="tip">卖出是降低风险敞口，不做适配检查；但佣金照收——买卖双边都有成本，这是费用揭示的教育点。</p>
-
-      <div class="form">
-        <select v-model.number="sellProductId" :disabled="busy">
-          <option v-for="p in myPositions" :key="p.position_id" :value="p.position_id">
-            {{ p.code }} {{ p.name }} ｜ 持有 {{ p.quantity }} 份
-          </option>
-        </select>
-        <input v-model.number="sellQty" type="number" min="0" step="1" placeholder="卖出份额" :disabled="busy" />
-        <button class="btn sell" :disabled="busy || !myPositions.length" @click="doSell">
-          {{ busy ? '处理中…' : '卖出' }}
+      <div class="chips">
+        <button v-for="c in categories" :key="c.key" :class="{ active: cat === c.key }" @click="cat = c.key">
+          {{ c.label }}
         </button>
       </div>
-
-      <p v-if="sellError" class="submit-error">{{ sellError }}</p>
-      <div v-if="sellResult" class="verdict allow">
-        <p class="decision-line">✅ {{ sellResult.message }}</p>
-        <p class="fee">卖出市值 ¥{{ sellResult.sell_amount }} ｜ 佣金 ¥{{ sellResult.commission }} ｜ 实现盈亏 <b :class="sellResult.realized_pnl >= 0 ? 'up' : 'down'">¥{{ sellResult.realized_pnl }}</b>，可在「我的持仓」资产总览查看累计实现盈亏</p>
+      <div class="plist">
+        <div v-for="p in filtered" :key="p.id" class="prow" :class="{ selected: p.id === selectedId }" @click="select(p)">
+          <div class="prow-main">
+            <b>{{ p.code }}</b> {{ p.name }}
+            <span class="badge" :class="'r' + p.risk_level">{{ p.risk_label }}</span>
+          </div>
+          <div class="prow-meta">
+            <span>¥{{ p.latest_price }}</span>
+            <span>佣金 {{ fmtRate(p.commission_rate) }}</span>
+            <span v-if="userLevel" class="hint" :class="hintOf(p).cls">{{ hintOf(p).text }}</span>
+          </div>
+        </div>
       </div>
-      <p v-if="!myPositions.length && !sellLoading" class="submit-error">暂无持仓，请先买入。</p>
-    </template>
+    </div>
+
+    <!-- 右：下单区 -->
+    <div class="right-col">
+      <div class="card order-card">
+        <div class="tabs">
+          <button :class="{ active: side === 'buy' }" @click="side = 'buy'">买入</button>
+          <button :class="{ active: side === 'sell' }" @click="side = 'sell'">卖出</button>
+        </div>
+
+        <template v-if="side === 'buy'">
+          <div v-if="selected" class="selected-info">
+            <b>{{ selected.code }} {{ selected.name }}</b>
+            <span class="badge" :class="'r' + selected.risk_level">{{ selected.risk_label }}</span>
+            <p class="price">最新价 ¥{{ selected.latest_price }} ｜ 佣金 {{ fmtRate(selected.commission_rate) }}</p>
+          </div>
+          <label>投入金额（元）</label>
+          <input v-model.number="amount" type="number" min="100" step="100" :disabled="busy" />
+          <div class="quick">
+            <button v-for="q in [500, 1000, 5000, 10000]" :key="q" @click="amount = q">¥{{ q }}</button>
+          </div>
+          <p class="estimate" v-if="selected && amount > 0">
+            预估份额 {{ (amount / selected.latest_price).toFixed(2) }} ｜ 预估佣金 ¥{{ (amount * selected.commission_rate).toFixed(2) }}
+          </p>
+          <button class="btn" :disabled="busy || !selected" @click="placeOrder">
+            {{ busy ? 'AI 分析中…(约20秒)' : '提交适配检查并买入' }}
+          </button>
+          <p v-if="error" class="submit-error">{{ error }}</p>
+
+          <div v-if="result" class="verdict" :class="result.decision">
+            <p class="decision-line">
+              判定：{{ { allow: '✅ 适配放行', warn: '⚠️ 超一级警示', block: '⛔ 拦截（转人工复核）' }[result.decision] }}
+              <span class="rule">规则 {{ result.rule_id }} ｜ 您 {{ result.user_risk }} vs 产品 {{ result.product_risk }}</span>
+            </p>
+            <p class="reason">{{ result.reason }}</p>
+            <p v-if="result.commission > 0 || result.quantity > 0" class="fee">
+              💰 已成交：{{ result.quantity }} 份 ｜ 佣金 <b>¥{{ result.commission }}</b>
+            </p>
+            <div v-if="result.ai_explanation" class="ai-box">
+              <p class="ai-title">
+                🤖 AI 个性化说明
+                <span class="badge" :class="result.ai_source">
+                  {{ result.ai_source === 'llm' ? '大模型生成' : '离线模板（AI 不可用自动降级）' }}
+                </span>
+              </p>
+              <p class="ai-text">{{ result.ai_explanation }}</p>
+            </div>
+          </div>
+        </template>
+
+        <template v-else>
+          <h2>卖出平仓</h2>
+          <p class="tip">卖出降低风险敞口，不做适配检查；佣金照收——买卖双边都有成本。</p>
+          <label>选择持仓</label>
+          <select v-model.number="sellPosId" :disabled="busy">
+            <option v-for="p in myPositions" :key="p.position_id" :value="p.position_id">
+              {{ p.code }} {{ p.name }} ｜ 持有 {{ p.quantity }} 份 ｜ 市值 ¥{{ p.market_value }}
+            </option>
+          </select>
+          <label>卖出份额</label>
+          <input v-model.number="sellQty" type="number" min="0" step="1" :disabled="busy" />
+          <button class="btn sell" :disabled="busy || !myPositions.length" @click="doSell">
+            {{ busy ? '处理中…' : '卖出' }}
+          </button>
+          <p v-if="sellError" class="submit-error">{{ sellError }}</p>
+          <p v-if="!myPositions.length && !sellLoading" class="submit-error">暂无持仓，请先买入。</p>
+          <div v-if="sellResult" class="verdict allow">
+            <p class="decision-line">✅ {{ sellResult.message }}</p>
+            <p class="fee">实现盈亏 <b :class="sellResult.realized_pnl >= 0 ? 'up' : 'down'">¥{{ sellResult.realized_pnl }}</b>，总览见「我的持仓」</p>
+          </div>
+        </template>
+      </div>
+
+      <div v-if="userLevel" class="card level-card">
+        <p>我的风险等级：<b>{{ userLevel.risk_label }}</b>（得分 {{ userLevel.score }}）</p>
+        <p class="sub">标的列表中的彩色提示为按规则引擎的适配预判，实际以提交检查为准。</p>
+      </div>
+      <div v-else class="card level-card">
+        <p>您还未完成风险测评，<RouterLink to="/assessment">去做测评</RouterLink> 后可查看每只标的的适配预判。</p>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import api from '../api'
 
-const side = ref('buy')
+const TYPE_LABELS = {
+  money_fund: '货币', bond_fund: '债券', fund: 'ETF基金',
+  commodity: '商品', stock: '股票',
+}
+
 const products = ref([])
-const productId = ref(null)
+const cat = ref('all')
+const selectedId = ref(null)
+const side = ref('buy')
 const amount = ref(1000)
 const result = ref(null)
 const busy = ref(false)
 const error = ref('')
 
+const userLevel = ref(null)          // {risk_level, risk_label, score} 或 null
 const myPositions = ref([])
-const sellProductId = ref(null)
+const sellPosId = ref(null)
 const sellQty = ref(null)
 const sellResult = ref(null)
 const sellError = ref('')
 const sellLoading = ref(false)
 
-onMounted(async () => {
-  const { data } = await api.get('/products')
-  products.value = data
-  productId.value = data.length ? data[0].id : null
+const categories = computed(() => {
+  const present = [...new Set(products.value.map((p) => p.product_type))]
+  const list = [{ key: 'all', label: '全部' }]
+  for (const t of present) list.push({ key: t, label: TYPE_LABELS[t] || t })
+  return list
 })
+
+const filtered = computed(() =>
+  (cat.value === 'all' ? products.value : products.value.filter((p) => p.product_type === cat.value))
+)
+
+const selected = computed(() => products.value.find((p) => p.id === selectedId.value) || null)
+
+function hintOf(p) {
+  if (!userLevel.value) return { text: '', cls: '' }
+  const gap = p.risk_level - userLevel.value.risk_level
+  if (gap <= 0) return { text: '可买', cls: 'ok' }
+  if (gap === 1) return { text: '警示', cls: 'warn' }
+  return { text: '将拦截', cls: 'block' }
+}
+
+function fmtRate(r) {
+  return (r * 10000).toFixed(1).replace(/\.0$/, '') + '‱'
+}
+
+function select(p) {
+  selectedId.value = p.id
+  result.value = null
+  error.value = ''
+}
+
+async function loadLevel() {
+  try {
+    const { data } = await api.get('/assessment/latest')
+    userLevel.value = data.assessed ? data : null
+  } catch {
+    userLevel.value = null
+  }
+}
 
 async function loadPositions() {
   sellLoading.value = true
   try {
     const { data } = await api.get('/positions')
     myPositions.value = data.filter((p) => p.quantity > 0)
-    sellProductId.value = myPositions.value.length ? myPositions.value[0].position_id : null
+    sellPosId.value = myPositions.value.length ? myPositions.value[0].position_id : null
   } finally {
     sellLoading.value = false
   }
 }
 
+async function placeOrder() {
+  if (busy.value || !selectedId.value) return
+  busy.value = true
+  error.value = ''
+  result.value = null
+  try {
+    const { data } = await api.post('/adaptation-check', {
+      product_id: selectedId.value,
+      amount: amount.value,
+    })
+    result.value = data
+    loadLevel()
+  } catch (e) {
+    error.value = e.response?.data?.detail || '网络异常，请重试'
+  } finally {
+    busy.value = false
+  }
+}
+
 async function doSell() {
-  if (busy.value || !sellProductId.value || !sellQty.value) return
+  if (busy.value || !sellPosId.value || !sellQty.value) return
   busy.value = true
   sellError.value = ''
   sellResult.value = null
   try {
-    const pos = myPositions.value.find((p) => p.position_id === sellProductId.value)
+    const pos = myPositions.value.find((p) => p.position_id === sellPosId.value)
     const { data } = await api.post('/orders/sell', {
       product_id: pos?.product_id,
       quantity: sellQty.value,
@@ -125,54 +226,76 @@ async function doSell() {
   }
 }
 
-// 切到卖出页签时才拉持仓
 watch(side, (v) => {
   if (v === 'sell' && !myPositions.value.length) loadPositions()
 })
 
-async function placeOrder() {  if (busy.value) return
-  busy.value = true
-  error.value = ''
-  result.value = null
-  try {
-    const { data } = await api.post('/adaptation-check', {
-      product_id: productId.value,
-      amount: amount.value,
-    })
-    result.value = data
-  } catch (e) {
-    error.value = e.response?.data?.detail || '网络异常，请重试'
-  } finally {
-    busy.value = false
-  }
-}
+onMounted(async () => {
+  const { data } = await api.get('/products')
+  products.value = data
+  selectedId.value = data.length ? data[0].id : null
+  loadLevel()
+})
 </script>
 
 <style scoped>
-.card { background: #fff; border-radius: 12px; padding: 32px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
-.tip { color: #5e6d82; font-size: 13px; margin: 8px 0 16px; }
-.form { display: flex; gap: 12px; }
-.form select, .form input { padding: 8px 12px; border: 1px solid #dcdfe6; border-radius: 8px; }
-.btn { background: #1a56db; color: #fff; border: 0; padding: 8px 24px; border-radius: 8px; cursor: pointer; }
+.trade-layout { display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; align-items: start; }
+@media (max-width: 900px) { .trade-layout { grid-template-columns: 1fr; } }
+.card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+.list-head { display: flex; align-items: baseline; gap: 10px; }
+.count { color: #8492a6; font-size: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
+.chips button { border: 1px solid #dcdfe6; background: #fff; color: #5e6d82; padding: 4px 14px; border-radius: 14px; cursor: pointer; font-size: 12px; }
+.chips button.active { background: #1a56db; border-color: #1a56db; color: #fff; }
+.plist { max-height: 520px; overflow-y: auto; display: grid; gap: 8px; }
+.prow { border: 1px solid #e4e8ef; border-radius: 10px; padding: 10px 12px; cursor: pointer; transition: border-color .15s; }
+.prow:hover { border-color: #1a56db; }
+.prow.selected { border-color: #1a56db; background: #f2f6ff; }
+.prow-main { font-size: 14px; }
+.badge { font-size: 11px; padding: 1px 8px; border-radius: 8px; margin-left: 6px; font-weight: 600; }
+.badge.r1 { background: #eef8f0; color: #237a48; }
+.badge.r2 { background: #e8f4fb; color: #1677a3; }
+.badge.r3 { background: #e8f0fe; color: #1a56db; }
+.badge.r4 { background: #fdf6ec; color: #b8860b; }
+.badge.r5 { background: #fef0f0; color: #d9534f; }
+.prow-meta { display: flex; gap: 12px; margin-top: 4px; font-size: 12px; color: #5e6d82; }
+.hint { font-weight: 600; }
+.hint.ok { color: #237a48; }
+.hint.warn { color: #b8860b; }
+.hint.block { color: #d9534f; }
+.selected-info b { font-size: 15px; }
+.selected-info .price { color: #5e6d82; font-size: 12px; margin: 4px 0 0; }
+label { display: block; font-size: 13px; color: #5e6d82; margin: 12px 0 4px; }
+input, select { width: 100%; padding: 9px 12px; border: 1px solid #dcdfe6; border-radius: 8px; box-sizing: border-box; }
+.quick { display: flex; gap: 8px; margin-top: 8px; }
+.quick button { flex: 1; border: 1px solid #dcdfe6; background: #fff; border-radius: 8px; padding: 5px 0; cursor: pointer; font-size: 12px; color: #5e6d82; }
+.estimate { font-size: 12px; color: #5e6d82; margin-top: 10px; }
+.btn { margin-top: 14px; width: 100%; background: #1a56db; color: #fff; border: 0; padding: 11px; border-radius: 8px; cursor: pointer; font-size: 15px; }
 .btn:disabled { background: #5a7fd6; cursor: wait; }
 .btn.sell { background: #d9534f; }
-.tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.submit-error { margin-top: 12px; color: #d33; font-size: 13px; }
+.verdict { margin-top: 16px; padding: 14px; border-radius: 10px; font-size: 14px; }
+.verdict.allow { background: #f0f9f1; border: 1px solid #b7dfc2; }
+.verdict.warn { background: #fdf6ec; border: 1px solid #ecd9b0; }
+.verdict.block { background: #fef0f0; border: 1px solid #f0c4c4; }
+.decision-line { font-weight: 700; }
+.rule { font-weight: 400; font-size: 12px; color: #5e6d82; margin-left: 8px; }
+.reason { font-size: 13px; line-height: 1.7; margin-top: 6px; }
+.fee { margin-top: 8px; font-size: 13px; color: #5e6d82; }
+.ai-box { margin-top: 12px; padding: 12px 14px; background: rgba(255,255,255,.75); border-left: 3px solid #1a56db; border-radius: 6px; }
+.ai-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+.badge.llm { background: #e8f0fe; color: #1a56db; }
+.badge.offline_template { background: #fdf6ec; color: #b8860b; }
+.ai-text { font-size: 13px; line-height: 1.8; }
+.tip { color: #5e6d82; font-size: 13px; margin: 8px 0 4px; line-height: 1.7; }
+.level-card { margin-top: 14px; font-size: 14px; }
+.level-card .sub { font-size: 12px; color: #8492a6; margin-top: 6px; }
+.level-card a { color: #1a56db; }
+.right-col { display: grid; gap: 0; }
+.tabs { display: flex; gap: 8px; margin-bottom: 14px; }
 .tabs button { border: 1px solid #dcdfe6; background: #fff; color: #5e6d82; padding: 7px 28px; border-radius: 8px; cursor: pointer; font-size: 14px; }
 .tabs button.active { background: #1a56db; border-color: #1a56db; color: #fff; font-weight: 600; }
+h2 { font-size: 17px; }
 .up { color: #d9534f; font-weight: 600; }
 .down { color: #21a05a; font-weight: 600; }
-.submit-error { margin-top: 14px; color: #d33; font-size: 13px; }
-.verdict { margin-top: 20px; padding: 16px; border-radius: 8px; }
-.verdict.allow { background: #f0f9eb; }
-.verdict.warn { background: #fdf6ec; }
-.verdict.block { background: #fef0f0; }
-.decision-line { font-weight: 700; margin-bottom: 8px; }
-.rule { font-weight: 400; font-size: 13px; color: #5e6d82; margin-left: 8px; }
-.reason { font-size: 14px; line-height: 1.7; }
-.fee { margin-top: 8px; font-size: 13px; color: #5e6d82; }
-.ai-box { margin-top: 12px; padding: 12px 14px; background: rgba(255,255,255,.7); border-left: 3px solid #1a56db; border-radius: 6px; }
-.ai-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
-.badge { font-weight: 400; font-size: 12px; padding: 2px 8px; border-radius: 10px; margin-left: 8px; background: #e8f0fe; color: #1a56db; }
-.badge.offline_template { background: #fdf6ec; color: #b8860b; }
-.ai-text { font-size: 14px; line-height: 1.8; }
 </style>
