@@ -120,6 +120,13 @@ def decide(
     return {"task_id": task.id, "status": task.status, "reviewed_at": task.reviewed_at.isoformat()}
 
 
+@router.post("/sync-stocks", summary="同步全 A 股股票池（5000+，幂等，行情源不可用时失败）")
+def sync_stocks_endpoint(reviewer: User = Depends(require_reviewer), db: Session = Depends(get_db)):
+    from app.services.stock_pool import sync_stocks
+
+    return sync_stocks(db)
+
+
 @router.get("/audit-logs", summary="审计日志查询（最近 100 条，全部用户关键动作）")
 def audit_logs(reviewer: User = Depends(require_reviewer), db: Session = Depends(get_db)):
     rows = (

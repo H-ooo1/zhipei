@@ -37,6 +37,11 @@ const questions = [
   { title: '投资资金预计使用期限？', options: ['1年内要用', '1-2年', '2-3年', '3-5年', '5年以上'] },
   { title: '您偏好哪类收益预期？', options: ['略高于存款', '年化3-5%', '年化5-10%', '年化10-20%', '越高越好，能承受波动'] },
   { title: '市场短期下跌20%，您会？', options: ['全部卖出', '卖出一半', '按兵不动', '小幅加仓', '大举加仓'] },
+  { title: '您的投资知识主要来自？', options: ['完全不了解', '朋友/自媒体推荐', '经常看财经资讯', '系统学习过投资课程', '有从业或多年实战经验'] },
+  { title: '这笔资金多久内没有动用需求？', options: ['随时要用', '半年内', '一年左右', '三年以上', '长期不用（5年+）'] },
+  { title: '您了解"最大回撤"的含义并能看懂历史走势图吗？', options: ['完全不了解', '听说过这个词', '知道大致意思', '能看懂回撤图', '能自己计算并据此决策'] },
+  { title: '您过去的自主投资结果如何？', options: ['没投过', '亏损较多', '小幅亏损或持平', '小幅盈利', '盈利较满意'] },
+  { title: '您计划拿年收入的多大比例做投资？', options: ['5%以内', '5-10%', '10-25%', '25-50%', '50%以上'] },
 ]
 
 const answers = reactive({})
@@ -44,9 +49,9 @@ const result = ref(null)
 const modelResult = ref(null)
 const error = ref('')
 
-// 每题 4-20 分（选项1-5 × 4），总分 20-100，与后端 score_to_level 映射对齐
+// 十题每题 2-10 分（选项值1-5 × 2），总分 20-100 → C1-C10 十档细分
 const score = computed(() =>
-  Object.values(answers).reduce((s, v) => s + v * 4, 0),
+  Object.values(answers).reduce((s, v) => s + v * 2, 0),
 )
 const complete = computed(() => Object.keys(answers).length === questions.length)
 

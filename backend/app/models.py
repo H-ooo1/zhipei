@@ -9,9 +9,20 @@ from app.core.database import Base
 # 1=保守型R1 2=稳健型R2 3=平衡型R3 4=成长型R4 5=激进型R5
 RISK_LEVELS = ("R1", "R2", "R3", "R4", "R5")
 
+# 用户 10 级细分等级的类型描述（C1-C10）
+USER_LEVEL_TYPES = ("极保守", "保守", "偏稳健", "稳健", "稳中求进",
+                    "平衡", "偏成长", "成长", "偏激进", "激进")
+
 
 def risk_label(level: int) -> str:
     return RISK_LEVELS[level - 1] if 1 <= level <= 5 else "未知"
+
+
+def user_level_label(level: int) -> str:
+    """用户细分等级标签，如 C7·偏成长。"""
+    if 1 <= level <= 10:
+        return f"C{level}·{USER_LEVEL_TYPES[level - 1]}"
+    return f"C{level}"
 
 
 class User(Base):
@@ -52,6 +63,7 @@ class Product(Base):
     commission_rate: Mapped[float] = mapped_column(Float, default=0.0003)  # 佣金费率
     management_fee_rate: Mapped[float] = mapped_column(Float, default=0.0)  # 年化管理费
     latest_price: Mapped[float] = mapped_column(Float, default=1.0)
+    curated: Mapped[int] = mapped_column(Integer, default=0)  # 1=精选池（默认展示/量化画像），0=A股全池
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
 

@@ -62,12 +62,12 @@ def test_tc22_assessment_score_out_of_range(client, user_token):
 
 
 def test_tc23_assessment_success(client, user_token):
-    """TC-23 正常：合法测评落库并返回等级。"""
+    """TC-23 正常：合法测评落库并返回细分等级 C8。"""
     _, headers = user_token
     resp = _assess(client, headers, 80)
     assert resp.status_code == 200
-    assert resp.json()["risk_level"] == 4
-    assert resp.json()["risk_label"] == "R4"
+    assert resp.json()["risk_level"] == 8
+    assert resp.json()["risk_label"].startswith("C8")
 
 
 # ---------- 适配检查主流程 ----------
@@ -95,9 +95,9 @@ def test_tc25_adaptation_allow_path(client, user_token, seed_products):
 
 
 def test_tc26_adaptation_warn_path(client, user_token, seed_products):
-    """TC-26 边界：C2 用户买 R3 产品 → 超一级警示，订单仍被接受但留痕。"""
+    """TC-26 边界：C4 用户买 R3 产品（门槛 C5）→ 差一级警示，留痕。"""
     _, headers = user_token
-    _assess(client, headers, 50)  # C2
+    _assess(client, headers, 40)  # C4
     resp = client.post("/api/adaptation-check", headers=headers,
                        json={"product_id": seed_products[3], "amount": 1000})
     assert resp.status_code == 200

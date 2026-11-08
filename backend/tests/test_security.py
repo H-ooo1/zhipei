@@ -9,11 +9,10 @@ from app.core.security import create_token, decode_token, hash_password, verify_
 @pytest.mark.parametrize(
     "score, expected_level",
     [
-        (0, 1), (20, 1), (40, 1),      # TC-10 C1 下界
-        (41, 2), (60, 2),              # TC-11 C2 边界
-        (61, 3), (75, 3),              # TC-12 C3 边界
-        (76, 4), (90, 4),              # TC-13 C4 边界
-        (91, 5), (100, 5),             # TC-14 C5 上界
+        (0, 1), (10, 1),              # TC-16 C1（含 0 分钳制）
+        (11, 2), (20, 2),             # TC-17 C2 边界
+        (55, 6),                      # TC-18 中段抽查
+        (91, 10), (100, 10),          # TC-19 C10 上界
     ],
 )
 def test_score_to_level_boundaries(score, expected_level):

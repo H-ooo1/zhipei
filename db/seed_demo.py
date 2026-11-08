@@ -39,25 +39,19 @@ AMOUNTS = [500, 1000, 2000, 3000, 5000]
 
 
 def make_answers(pref: int) -> dict:
-    """按偏好生成五题作答（0-4 索引），带轻微抖动。"""
+    """按偏好生成十题作答（0-4 索引），带轻微抖动。"""
     base = pref - 1
-    return {str(i): max(0, min(4, base + random.choice([-1, 0, 0, 1]))) for i in range(5)}
+    return {str(i): max(0, min(4, base + random.choice([-1, 0, 0, 1]))) for i in range(10)}
 
 
 def score_of(answers: dict) -> int:
-    return sum(v * 4 for v in answers.values())  # 与线上公式一致：总分 20-100
+    return sum(v * 10 for v in answers.values())  # 与线上公式一致：总分 10-100
 
 
 def level_of(score: int) -> int:
-    if score <= 40:
-        return 1
-    if score <= 60:
-        return 2
-    if score <= 75:
-        return 3
-    if score <= 90:
-        return 4
-    return 5
+    import math
+
+    return min(10, max(1, math.ceil(score / 10)))
 
 
 def seed_user(db, username, nickname, is_reviewer, pref, style):
@@ -78,8 +72,12 @@ def seed_user(db, username, nickname, is_reviewer, pref, style):
     products = db.execute(select(Product)).scalars().all()
     rng = random.Random(username)
 
-    for _ in range(rng.randint(3, 6)):
-        product = rng.choice(products)
+        for _ in range(rng.randint(3, 6)):
+            product = rng.choice(products)
+            # 演示数据的买卖配对偏好：保守用户多买低风险，激进用户敢碰高波动
+            candidates = [p for p in products
+                          if abs(p.risk_level * 2 - 1 - level) <= 6]
+            product = rng.choice(candidates or products)
         amount = rng.choice(AMOUNTS)
         result = check_adaptation(level, product.risk_level)
 

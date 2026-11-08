@@ -26,6 +26,35 @@ app.include_router(model_router)
 app.include_router(router)
 
 
+# 启动时后台线程检查 A 股全池：标的过少则自动同步（不阻塞服务启动）
+def _ensure_stock_pool():
+    import threading
+
+    def worker():
+        try:
+            from app.core.database import SessionLocal
+            from app.models import Product
+            from app.services.stock_pool import sync_stocks
+
+            db = SessionLocal()
+            try:
+                stock_count = db.query(Product).filter(Product.product_type == "stock").count()
+                if stock_count < 1000:
+                    result = sync_stocks(db)
+                    print(f"[启动] A股全池同步: {result}")
+            finally:
+                db.close()
+        except Exception as exc:  # 同步失败不影响启动
+            print(f"[启动] A股全池同步跳过: {exc}")
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
+@app.on_event("startup")
+def on_startup():
+    _ensure_stock_pool()
+
+
 @app.get("/api/health", summary="健康检查")
 def health():
     return {"status": "ok", "app": settings.app_name}

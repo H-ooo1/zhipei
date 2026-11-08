@@ -4,15 +4,17 @@
     <div class="card list-card">
       <div class="list-head">
         <h2>标的池</h2>
-        <span class="count">{{ filtered.length }} 只</span>
+        <span class="count">{{ searching ? '搜索结果' : `${filtered.length} 只精选` }}</span>
       </div>
-      <div class="chips">
+      <input class="search" v-model.trim="searchQ" maxlength="12"
+             placeholder="🔍 搜索代码或名称，可搜全 A 股 5000+（如 600519 / 茅台）" />
+      <div class="chips" v-if="!searching">
         <button v-for="c in categories" :key="c.key" :class="{ active: cat === c.key }" @click="cat = c.key">
           {{ c.label }}
         </button>
       </div>
       <div class="plist">
-        <div v-for="p in filtered" :key="p.id" class="prow" :class="{ selected: p.id === selectedId }" @click="select(p)">
+        <div v-for="p in displayList" :key="p.id" class="prow" :class="{ selected: p.id === selectedId }" @click="select(p)">
           <div class="prow-main">
             <b>{{ p.code }}</b> {{ p.name }}
             <span class="badge" :class="'r' + p.risk_level">{{ p.risk_label }}</span>
@@ -121,6 +123,10 @@ const TYPE_LABELS = {
 const products = ref([])
 const cat = ref('all')
 const selectedId = ref(null)
+const searchQ = ref('')
+const searchResults = ref([])
+const searching = ref(false)
+let searchTimer = null
 const side = ref('buy')
 const amount = ref(1000)
 const result = ref(null)
@@ -146,7 +152,30 @@ const filtered = computed(() =>
   (cat.value === 'all' ? products.value : products.value.filter((p) => p.product_type === cat.value))
 )
 
-const selected = computed(() => products.value.find((p) => p.id === selectedId.value) || null)
+const displayList = computed(() => (searching.value ? searchResults.value : filtered.value))
+
+// 搜索防抖：输入≥2字符搜全 A 股，清空回到精选池
+watch(searchQ, (v) => {
+  clearTimeout(searchTimer)
+  if (!v) {
+    searching.value = false
+    searchResults.value = []
+    return
+  }
+  if (v.length < 2) return
+  searchTimer = setTimeout(async () => {
+    try {
+      const { data } = await api.get('/products', { params: { search: v, limit: 50 } })
+      searchResults.value = data
+      searching.value = true
+    } catch { /* 保留原列表 */ }
+  }, 300)
+})
+
+const selected = computed(() => {
+  const pool = [...products.value, ...searchResults.value]
+  return pool.find((p) => p.id === selectedId.value) || null
+})
 
 function hintOf(p) {
   if (!userLevel.value) return { text: '', cls: '' }
@@ -164,6 +193,8 @@ function select(p) {
   selectedId.value = p.id
   result.value = null
   error.value = ''
+  // 非精选标的（全池股票）默认归入"全部"视图可见
+  if (!products.value.some((x) => x.id === p.id)) products.value.push(p)
 }
 
 async function loadLevel() {
@@ -245,6 +276,7 @@ onMounted(async () => {
 .list-head { display: flex; align-items: baseline; gap: 10px; }
 .count { color: #8492a6; font-size: 12px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
+.search { width: 100%; padding: 9px 12px; border: 1px solid #dcdfe6; border-radius: 8px; box-sizing: border-box; margin-top: 8px; font-size: 13px; }
 .chips button { border: 1px solid #dcdfe6; background: #fff; color: #5e6d82; padding: 4px 14px; border-radius: 14px; cursor: pointer; font-size: 12px; }
 .chips button.active { background: #1a56db; border-color: #1a56db; color: #fff; }
 .plist { max-height: 520px; overflow-y: auto; display: grid; gap: 8px; }

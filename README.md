@@ -22,7 +22,7 @@ zhipei/
 │   │   ├── services/ # 规则引擎★ / AI解释 / 分类模型 / 量化画像
 │   │   └── models.py # ORM 模型（9 张表）
 │   ├── ml/           # 风险分类模型（训练脚本 + 产物）
-│   ├── tests/        # pytest 测试套件（46 条，独立 zhipei_test 库）
+│   ├── tests/        # pytest 测试套件（48 条，独立 zhipei_test 库）
 │   ├── requirements.txt
 │   └── .env.example
 ├── db/
@@ -46,7 +46,7 @@ zhipei/
 - 审计日志（注册/登录/测评/买卖/复核全动作留痕，管理端可查）
 - 持仓页 + 产品风险画像（AKShare 真实行情：年化/波动/回撤/夏普 + 走势迷你图，降级模拟行情）
 - Web 管理端：人工复核队列、处置留痕、审计回放
-- 测试：pytest 46 条（规则矩阵/边界值/安全/异常路径/费用恒等式），`python -m pytest tests/ -v`
+- 测试：pytest 48 条（规则矩阵/边界值/安全/异常路径/费用恒等式），`python -m pytest tests/ -v`
 
 ## 环境搭建（首次）
 

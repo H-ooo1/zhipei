@@ -4,16 +4,28 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models import AdaptationCheck, AuditLog, Order, Position, Product, ReviewTask, RiskAssessment, Trade, User, risk_label
+from app.models import (AdaptationCheck, AuditLog, Order, Position, Product,
+                        ReviewTask, RiskAssessment, Trade, User, risk_label, user_level_label)
 from app.services import llm_service, quant
 from app.services.rule_engine import check_adaptation
 
 router = APIRouter()
 
 
-@router.get("/api/products", summary="可交易标的列表（模拟盘）")
-def list_products(db: Session = Depends(get_db)):
-    products = db.query(Product).order_by(Product.risk_level, Product.code).all()
+@router.get("/api/products", summary="标的列表（默认精选池；传 search 可搜全 A 股 5000+）")
+def list_products(search: str = "", type: str = "", limit: int = 60,
+                  db: Session = Depends(get_db)):
+    q = db.query(Product)
+    if search.strip():
+        kw = search.strip()
+        q = q.filter(Product.code.contains(kw) | Product.name.contains(kw))
+    else:
+        q = q.filter(Product.curated == 1)
+    if type:
+        q = q.filter(Product.product_type == type)
+    items = (q.order_by(Product.curated.desc(), Product.risk_level, Product.code)
+             .limit(max(1, min(limit, 200)))
+             .all())
     return [
         {
             "id": p.id,
@@ -25,14 +37,19 @@ def list_products(db: Session = Depends(get_db)):
             "commission_rate": p.commission_rate,
             "management_fee_rate": p.management_fee_rate,
             "latest_price": p.latest_price,
+            "curated": bool(p.curated),
         }
-        for p in products
+        for p in items
     ]
 
 
-@router.get("/api/quant/overview", summary="全部标的风险画像（真实历史行情计算，网络异常自动降级模拟数据）")
+@router.get("/api/quant/overview", summary="精选池风险画像（真实历史行情计算，网络异常自动降级模拟数据）")
 def quant_overview(db: Session = Depends(get_db)):
-    products = db.query(Product).order_by(Product.risk_level, Product.code).all()
+    # 只算精选池（curated=1）：全 A 股 5000+ 逐只拉历史不可行
+    products = (db.query(Product)
+                .filter(Product.curated == 1)
+                .order_by(Product.risk_level, Product.code)
+                .all())
     return [
         {
             "id": p.id,
@@ -46,15 +63,10 @@ def quant_overview(db: Session = Depends(get_db)):
 
 
 def score_to_level(score: int) -> int:
-    if score <= 40:
-        return 1
-    if score <= 60:
-        return 2
-    if score <= 75:
-        return 3
-    if score <= 90:
-        return 4
-    return 5
+    """10 级细分：得分 10-100 → C1-C10（每 10 分一档）。"""
+    import math
+
+    return min(10, max(1, math.ceil(score / 10)))
 
 
 class AssessmentIn(BaseModel):
@@ -81,7 +93,8 @@ def submit_assessment(
     db.add(AuditLog(user_id=user.id, action="submit_assessment",
                     detail={"score": body.score, "risk_level": level}))
     db.commit()
-    return {"assessment_id": rec.id, "risk_level": level, "risk_label": risk_label(level)}
+    return {"assessment_id": rec.id, "risk_level": level,
+            "risk_label": user_level_label(level)}
 
 
 class AdaptationIn(BaseModel):
@@ -109,7 +122,9 @@ def adaptation_check(
     if not latest:
         raise HTTPException(400, "您尚未完成风险测评，请先完成问卷")
 
-    result = check_adaptation(latest.risk_level, product.risk_level)
+    # 判定：产品 5 档折算到用户 10 级标尺（R5 → 有效门槛 C9），细分等级语义不变
+    result = check_adaptation(latest.risk_level, product.risk_level,
+                              product_label=risk_label(product.risk_level))
 
     order = Order(user_id=user.id, product_id=product.id, direction="buy",
                   amount=body.amount,
@@ -194,7 +209,7 @@ def adaptation_check(
         "reason": result.reason_text,
         "ai_explanation": explanation,
         "ai_source": ai_source,
-        "user_risk": risk_label(latest.risk_level),
+        "user_risk": user_level_label(latest.risk_level),
         "product_risk": risk_label(product.risk_level),
         # 费用揭示：本次成交的佣金与份额
         "commission": commission,

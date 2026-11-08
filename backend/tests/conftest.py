@@ -80,11 +80,11 @@ def seed_products(db_session):
 
     rows = [
         Product(code="T1", name="测试货币基金", product_type="money_fund", risk_level=1,
-                commission_rate=0, management_fee_rate=0.002, latest_price=100),
+                commission_rate=0, management_fee_rate=0.002, latest_price=100, curated=1),
         Product(code="T3", name="测试混合基金", product_type="fund", risk_level=3,
-                commission_rate=0.0003, management_fee_rate=0.005, latest_price=2),
+                commission_rate=0.0003, management_fee_rate=0.005, latest_price=2, curated=1),
         Product(code="T5", name="测试高波动股票", product_type="stock", risk_level=5,
-                commission_rate=0.0003, management_fee_rate=0, latest_price=50),
+                commission_rate=0.0003, management_fee_rate=0, latest_price=50, curated=1),
     ]
     # 幂等：已存在则复用（db_session 提交后的数据跨用例保留）
     result = {}
