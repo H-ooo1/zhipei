@@ -89,6 +89,29 @@ def single_profile(product_id: int, user: User = Depends(get_current_user), db: 
     return _profile_payload(p)
 
 
+@quant_router.get("/kline/{product_id}", summary="K线数据（日K/分时，OHLCV）")
+def kline(product_id: int, period: str = "daily",
+          user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if period not in ("daily", "minute"):
+        raise HTTPException(400, "period 仅支持 daily / minute")
+    p = db.get(Product, product_id)
+    if not p:
+        raise HTTPException(404, "产品不存在")
+    return quant.get_kline(p.code, p.product_type, period)
+
+
+@quant_router.get("/realtime/{product_id}", summary="实时行情快照（最新价/涨跌幅/量比/换手率/成交额）")
+def realtime(product_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    p = db.get(Product, product_id)
+    if not p:
+        raise HTTPException(404, "产品不存在")
+    quote = quant.realtime_quote(p.code, p.product_type)
+    if quote is None:
+        return {"available": False,
+                "message": "实时快照暂不可用（非交易时段或行情源异常），可参考K线图"}
+    return {"available": True, "code": p.code, "name": p.name, **quote}
+
+
 class BatchIn(BaseModel):
     ids: list[int] = Field(max_length=30, description="标的 id 列表，单次最多 30 只")
 

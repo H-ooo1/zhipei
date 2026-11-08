@@ -95,3 +95,141 @@ def product_risk_profile(code: str, product_type: str) -> dict:
     step = max(1, len(closes) // 60)
     spark = [round(c, 2) for c in closes[::step]][-60:]
     return {"data_source": source, "spark": spark, **indicators}
+
+
+# ==================== K线与实时行情（东财源） ====================
+
+KLINE_TTL = 600          # 日K缓存 10 分钟
+MINUTE_TTL = 60          # 分时缓存 1 分钟
+SPOT_TTL = 60            # 实时快照缓存 1 分钟（轮询折中）
+
+_kline_cache: dict[tuple, tuple[datetime, list[dict]]] = {}
+_spot_cache: dict[str, tuple[datetime, dict[str, dict]]] = {}
+
+
+def _kline_daily(code: str, product_type: str) -> list[dict] | None:
+    try:
+        import akshare as ak
+
+        end = datetime.now().strftime("%Y%m%d")
+        start = (datetime.now() - timedelta(days=200)).strftime("%Y%m%d")
+        if product_type == "stock":
+            df = ak.stock_zh_a_hist(symbol=code, period="daily",
+                                    start_date=start, end_date=end, adjust="qfq")
+        else:
+            df = ak.fund_etf_hist_em(symbol=code, period="daily",
+                                     start_date=start, end_date=end, adjust="qfq")
+        bars = [
+            {"date": str(r["日期"]), "open": float(r["开盘"]), "close": float(r["收盘"]),
+             "low": float(r["最低"]), "high": float(r["最高"]), "volume": float(r["成交量"])}
+            for _, r in df.iterrows()
+        ]
+        return bars[-120:] if len(bars) >= 10 else None
+    except Exception as exc:
+        logger.warning("日K拉取失败 %s: %s", code, exc)
+        return None
+
+
+def _kline_minute(code: str, product_type: str) -> list[dict] | None:
+    try:
+        import akshare as ak
+
+        if product_type == "stock":
+            df = ak.stock_zh_a_hist_min_em(symbol=code, period="1", adjust="")
+        else:
+            df = ak.fund_etf_hist_min_em(symbol=code, period="1", adjust="")
+        rows = [
+            {"date": str(r["时间"])[-5:] if "时间" in r else str(r.iloc[0])[-5:],
+             "close": float(r["收盘"]), "open": float(r["开盘"]),
+             "low": float(r["最低"]), "high": float(r["最高"]), "volume": float(r["成交量"])}
+            for _, r in df.iterrows()
+        ]
+        return rows[-240:] if len(rows) >= 10 else None
+    except Exception as exc:
+        logger.warning("分时拉取失败 %s: %s", code, exc)
+        return None
+
+
+def _synthetic_kline(code: str, n: int = 120) -> list[dict]:
+    """降级：确定性随机游走的 OHLC 日K。"""
+    import random
+
+    rng = random.Random(f"kline-{code}")
+    base = 100.0
+    bars = []
+    for i in range(n):
+        o = base
+        c = base * math.exp(rng.gauss(0.0002, 0.015))
+        hi = max(o, c) * (1 + abs(rng.gauss(0, 0.004)))
+        lo = min(o, c) * (1 - abs(rng.gauss(0, 0.004)))
+        vol = rng.uniform(5e5, 3e6)
+        bars.append({"date": f"D+{i}", "open": round(o, 3), "close": round(c, 3),
+                     "low": round(lo, 3), "high": round(hi, 3), "volume": round(vol)})
+        base = c
+    return bars
+
+
+def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
+    """K线数据（带缓存 + 降级）。"""
+    key = (code, period)
+    now = datetime.now()
+    ttl = KLINE_TTL if period == "daily" else MINUTE_TTL
+    hit = _kline_cache.get(key)
+    if hit and (now - hit[0]).total_seconds() < ttl:
+        return {"bars": hit[1], "data_source": "cache"}
+
+    bars = _kline_daily(code, product_type) if period == "daily" else _kline_minute(code, product_type)
+    source = "akshare（东方财富真实行情）"
+    if bars is None:
+        bars = _synthetic_kline(code, 120 if period == "daily" else 240)
+        source = "offline_sim（行情源不可用，降级为模拟K线）"
+    _kline_cache[key] = (now, bars)
+    return {"bars": bars, "data_source": source}
+
+
+def _fetch_spot(product_type: str) -> dict[str, dict] | None:
+    """全市场实时快照（东财），按产品类型分表缓存 1 分钟。"""
+    now = datetime.now()
+    key = "stock" if product_type == "stock" else "etf"
+    hit = _spot_cache.get(key)
+    if hit and (now - hit[0]).total_seconds() < SPOT_TTL:
+        return hit[1]
+    try:
+        import akshare as ak
+
+        df = ak.stock_zh_a_spot_em() if product_type == "stock" else ak.fund_etf_spot_em()
+        data = {}
+        for _, r in df.iterrows():
+            code = str(r.get("代码"))
+            data[code] = {
+                "price": _f(r.get("最新价")),
+                "change_pct": _f(r.get("涨跌幅")),
+                "volume": _f(r.get("成交量")),
+                "amount": _f(r.get("成交额")),
+                "high": _f(r.get("最高")),
+                "low": _f(r.get("最低")),
+                "open": _f(r.get("今开")),
+                "turnover_rate": _f(r.get("换手率")),
+                "volume_ratio": _f(r.get("量比")),
+            }
+        _spot_cache[key] = (now, data)
+        return data
+    except Exception as exc:
+        logger.warning("实时快照拉取失败(%s): %s", product_type, exc)
+        return None
+
+
+def _f(v):
+    try:
+        f = float(v)
+        return f if f == f else None  # NaN
+    except (TypeError, ValueError):
+        return None
+
+
+def realtime_quote(code: str, product_type: str) -> dict | None:
+    """单只标的实时快照（量比/换手率/成交额等）；不可用返回 None。"""
+    spot = _fetch_spot(product_type)
+    if spot is None or code not in spot:
+        return None
+    return spot[code]
