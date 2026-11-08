@@ -1,7 +1,5 @@
 <template>
   <div class="quant-page">
-    <MarketOverview />
-
     <div class="card">
       <h2>风险画像 · 按需加载</h2>
       <p class="tip">
@@ -65,8 +63,20 @@
       <p v-else-if="detail.error" class="error">{{ detail.error }}</p>
       <template v-else>
         <p class="kline-src">数据源：{{ detail.data_source.startsWith('akshare') ? '东方财富真实行情' : '模拟K线（源不可用已降级）' }}</p>
-        <!-- 蜡烛图（含时间标签） -->
-        <svg :viewBox="`0 0 ${detail.bars.length * 8 + 50} 240`" width="100%" height="240" preserveAspectRatio="none">
+        <!-- 分时：价格折线 + 面积 -->
+        <svg v-if="detail.period === 'minute'" :viewBox="`0 0 ${detail.bars.length * 6 + 50} 220`"
+             width="100%" height="220" preserveAspectRatio="none">
+          <polygon :points="areaPoints(detail.bars.map((b) => b.close), detail.bars.length * 6 + 50, 210)"
+                   fill="rgba(26,86,219,.12)" />
+          <polyline :points="linePoints(detail.bars.map((b) => b.close), detail.bars.length * 6 + 50, 210)"
+                    fill="none" stroke="#1a56db" stroke-width="2" />
+          <g v-for="(c, i) in detail.bars" :key="i">
+            <text v-if="i % timeTick === 0" :x="i * 6 + 50" y="236" text-anchor="middle"
+                  class="tlabel">{{ c.date }}</text>
+          </g>
+        </svg>
+        <!-- 日K：蜡烛图 -->
+        <svg v-else :viewBox="`0 0 ${detail.bars.length * 8 + 50} 240`" width="100%" height="240" preserveAspectRatio="none">
           <g v-for="(c, i) in detail.bars" :key="i">
             <line :x1="i * 8 + 54" :x2="i * 8 + 54"
                   :y1="yPrice(c.high, detail.bars)" :y2="yPrice(c.low, detail.bars)"
@@ -143,7 +153,6 @@
 <script setup>
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import api from '../api'
-import MarketOverview from '../components/MarketOverview.vue'
 import { useRoute } from 'vue-router'
 
 // 单品画像卡片（页内复用的轻量组件）
@@ -243,6 +252,19 @@ function fmtVol(v) {
 function fmtYi(v) {
   if (v == null) return '—'
   return v >= 1e8 ? (v / 1e8).toFixed(2) + '亿' : v >= 1e4 ? (v / 1e4).toFixed(1) + '万' : v.toFixed(0)
+}
+
+function linePoints(arr, w, h) {
+  const min = Math.min(...arr)
+  const max = Math.max(...arr)
+  const range = max - min || 1
+  return arr.map((v, i) =>
+    `${((i / (arr.length - 1)) * (w - 56) + 52).toFixed(1)},${(10 + (1 - (v - min) / range) * (h - 24)).toFixed(1)}`
+  ).join(' ')
+}
+
+function areaPoints(arr, w, h) {
+  return linePoints(arr, w, h) + ` ${(w - 4).toFixed(1)},${h - 14} 52,${h - 14}`
 }
 
 function yPrice(v, bars) {

@@ -3,6 +3,7 @@
     <span class="logo">智配</span>
     <nav>
       <RouterLink to="/">首页</RouterLink>
+      <RouterLink to="/market">行情</RouterLink>
       <RouterLink to="/assessment">风险测评</RouterLink>
       <RouterLink to="/trade">模拟交易</RouterLink>
       <RouterLink to="/positions">我的持仓</RouterLink>

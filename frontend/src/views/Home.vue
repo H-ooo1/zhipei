@@ -23,9 +23,6 @@
       </div>
     </section>
 
-    <!-- 市场概览 -->
-    <MarketOverview />
-
     <!-- 三步流程 -->
     <section class="steps">
       <div class="step">
@@ -74,7 +71,6 @@
 import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import api from '../api'
-import MarketOverview from '../components/MarketOverview.vue'
 
 const curatedCount = ref(21)
 

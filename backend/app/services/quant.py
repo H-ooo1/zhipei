@@ -99,7 +99,7 @@ def product_risk_profile(code: str, product_type: str) -> dict:
 
 # ==================== K线与实时行情（东财源） ====================
 
-KLINE_TTL = 600          # 日K缓存 10 分钟
+KLINE_TTL = 1800         # 日K缓存 30 分钟（日K当天内不变，可长缓存）
 MINUTE_TTL = 60          # 分时缓存 1 分钟
 SPOT_TTL = 60            # 实时快照缓存 1 分钟（轮询折中）
 

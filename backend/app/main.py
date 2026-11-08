@@ -29,7 +29,7 @@ app.include_router(quant_router)
 app.include_router(router)
 
 
-# 启动时后台线程检查 A 股全池：标的过少则自动同步（不阻塞服务启动）
+# 启动时后台线程检查 A 股全池：标的过少则自动同步；并预热精选池日K（用户打开详情时秒开）
 def _ensure_stock_pool():
     import threading
 
@@ -49,6 +49,26 @@ def _ensure_stock_pool():
                 db.close()
         except Exception as exc:  # 同步失败不影响启动
             print(f"[启动] A股全池同步跳过: {exc}")
+
+        # 预热精选池日K缓存（21只 × 每只1-2秒，后台静默完成）
+        try:
+            from app.core.database import SessionLocal
+            from app.models import Product
+            from app.services.quant import get_kline
+
+            db = SessionLocal()
+            try:
+                curated = (db.query(Product)
+                           .filter(Product.curated == 1)
+                           .order_by(Product.risk_level)
+                           .all())
+                for p in curated:
+                    get_kline(p.code, p.product_type, "daily")
+                print(f"[启动] 精选池日K预热完成: {len(curated)} 只")
+            finally:
+                db.close()
+        except Exception as exc:
+            print(f"[启动] 日K预热跳过: {exc}")
 
     threading.Thread(target=worker, daemon=True).start()
 

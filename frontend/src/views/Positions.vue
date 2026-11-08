@@ -1,7 +1,5 @@
 <template>
-  <div>
-    <MarketOverview />
-    <div class="card">
+  <div class="card">
       <h2>资产总览</h2>
     <div v-if="summary" class="cards">
       <div class="stat">
@@ -73,13 +71,11 @@
     </p>
 
   </div>
-  </div>
 </template>
 
 <script setup>
 import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import MarketOverview from '../components/MarketOverview.vue'
 import api from '../api'
 
 const positions = ref([])
