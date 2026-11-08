@@ -1,38 +1,6 @@
 <template>
   <div class="quant-page">
-    <div class="card">
-      <h2>市场概览 <span class="live">● 每分钟自动刷新</span></h2>
-      <p v-if="!market" class="empty">市场概览加载中…</p>
-      <template v-else-if="market.indices?.available">
-        <div class="idx-row">
-          <div v-for="idx in market.indices.indices" :key="idx.name" class="idx">
-            <p class="k">{{ idx.name }}</p>
-            <p class="v" :class="idx.change_pct >= 0 ? 'up' : 'down'">{{ idx.price }}</p>
-            <p class="c" :class="idx.change_pct >= 0 ? 'up' : 'down'">
-              {{ idx.change_pct >= 0 ? '+' : '' }}{{ idx.change_pct }}%
-            </p>
-          </div>
-          <div class="idx flow">
-            <p class="k">板块主力净流入 TOP</p>
-            <p v-for="s in market.sector_flow.top_inflow?.slice(0, 3)" :key="s.name" class="c up">
-              {{ s.name }} {{ fmtYi(s.main_net) }}
-            </p>
-            <p v-for="s in market.sector_flow.top_outflow?.slice(0, 2)" :key="'o' + s.name" class="c down">
-              {{ s.name }} {{ fmtYi(s.main_net) }}
-            </p>
-          </div>
-          <div class="idx">
-            <p class="k">领涨板块</p>
-            <p v-for="s in market.sectors.top_gainers" :key="s.name" class="c up">{{ s.name }} +{{ s.change_pct }}%</p>
-          </div>
-          <div class="idx">
-            <p class="k">领跌板块</p>
-            <p v-for="s in market.sectors.top_losers" :key="s.name" class="c down">{{ s.name }} {{ s.change_pct }}%</p>
-          </div>
-        </div>
-      </template>
-      <p v-else class="empty">{{ market.indices?.message || '行情源不可用' }}</p>
-    </div>
+    <MarketOverview />
 
     <div class="card">
       <h2>风险画像 · 按需加载</h2>
@@ -175,6 +143,8 @@
 <script setup>
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import api from '../api'
+import MarketOverview from '../components/MarketOverview.vue'
+import { useRoute } from 'vue-router'
 
 // 单品画像卡片（页内复用的轻量组件）
 const ProfileCard = defineComponent({
@@ -236,9 +206,17 @@ const wlLoading = ref(false)
 const wlError = ref('')
 const tempProfiles = ref([])
 const detail = ref(null)
-const market = ref(null)
+const route = useRoute()
+
+async function handleQueryPid() {
+  const pid = Number(route.query.pid)
+  if (!pid) return
+  try {
+    const { data } = await api.get(`/products/by-id/${pid}`)
+    await openDetail(data)
+  } catch { /* 产品不存在则忽略 */ }
+}
 let refreshTimer = null
-let marketTimer = null
 
 const timeTick = computed(() => Math.max(1, Math.ceil((detail.value?.bars?.length || 120) / 8)))
 
@@ -261,12 +239,6 @@ function fmtVol(v) {
   return v >= 1e4 ? (v / 1e4).toFixed(1) + '万' : v.toFixed(0)
 }
 
-async function loadMarket() {
-  try {
-    const { data } = await api.get('/quant/market-overview')
-    market.value = data
-  } catch { /* 概览失败静默，下轮刷新 */ }
-}
 
 function fmtYi(v) {
   if (v == null) return '—'
@@ -418,8 +390,7 @@ function removeWatch(pid) {
 
 onMounted(() => {
   loadWatchlist()
-  loadMarket()
-  marketTimer = setInterval(loadMarket, 60000)
+  handleQueryPid()
 })
 
 watch(() => detail.value?.product, (p) => {
@@ -428,7 +399,6 @@ watch(() => detail.value?.product, (p) => {
 
 onBeforeUnmount(() => {
   clearInterval(refreshTimer)
-  clearInterval(marketTimer)
 })
 </script>
 

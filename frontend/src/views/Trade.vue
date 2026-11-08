@@ -23,6 +23,10 @@
             <span>¥{{ p.latest_price }}</span>
             <span>佣金 {{ fmtRate(p.commission_rate) }}</span>
             <span v-if="userLevel" class="hint" :class="hintOf(p).cls">{{ hintOf(p).text }}</span>
+            <span class="ops">
+              <button class="mini kline" @click.stop="viewKline(p)">K线</button>
+              <button v-if="searching" class="mini" @click.stop="selectFromSearch(p)">选中</button>
+            </span>
           </div>
         </div>
       </div>
@@ -112,7 +116,20 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
+
+const router = useRouter()
+
+function viewKline(p) {
+  router.push({ path: '/quant', query: { pid: p.id } })
+}
+
+function selectFromSearch(p) {
+  select(p)
+  searchQ.value = ''
+  searchResults.value = []
+  searching.value = false
+}
 import api from '../api'
 
 const TYPE_LABELS = {
@@ -290,7 +307,10 @@ onMounted(async () => {
 .badge.r3 { background: #e8f0fe; color: #1a56db; }
 .badge.r4 { background: #fdf6ec; color: #b8860b; }
 .badge.r5 { background: #fef0f0; color: #d9534f; }
-.prow-meta { display: flex; gap: 12px; margin-top: 4px; font-size: 12px; color: #5e6d82; }
+.prow-meta { display: flex; gap: 12px; margin-top: 4px; font-size: 12px; color: #5e6d82; align-items: center; }
+.ops { display: flex; gap: 6px; margin-left: auto; }
+.mini { border: 1px solid #dcdfe6; background: #fff; border-radius: 6px; padding: 2px 10px; cursor: pointer; font-size: 11px; color: #5e6d82; }
+.mini.kline { border-color: #1a56db; color: #1a56db; }
 .hint { font-weight: 600; }
 .hint.ok { color: #237a48; }
 .hint.warn { color: #b8860b; }

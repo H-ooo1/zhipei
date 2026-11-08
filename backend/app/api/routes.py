@@ -342,3 +342,17 @@ def latest_assessment(user: User = Depends(get_current_user), db: Session = Depe
         "risk_label": risk_label(latest.risk_level),
         "score": latest.score,
     }
+
+
+@router.get("/api/products/by-id/{product_id}", summary="按 id 查询单个标的")
+def product_by_id(product_id: int, db: Session = Depends(get_db)):
+    p = db.get(Product, product_id)
+    if not p:
+        raise HTTPException(404, "产品不存在")
+    return {
+        "id": p.id, "code": p.code, "name": p.name,
+        "product_type": p.product_type, "risk_level": p.risk_level,
+        "risk_label": risk_label(p.risk_level),
+        "commission_rate": p.commission_rate, "latest_price": p.latest_price,
+        "curated": bool(p.curated),
+    }

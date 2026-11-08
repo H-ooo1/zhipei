@@ -258,7 +258,7 @@ def market_indices() -> dict:
         import akshare as ak
 
         df = ak.stock_zh_index_spot_em(symbol="沪深重要指数")
-        want = {"上证指数", "深证成指", "创业板指"}
+        want = {"上证指数", "深证成指", "创业板指", "科创50", "沪深300", "中证500"}
         indices = []
         for _, r in df.iterrows():
             if r["名称"] in want:
