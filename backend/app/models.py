@@ -100,10 +100,12 @@ class Trade(Base):
     order_id: Mapped[int] = mapped_column(BigInteger, index=True)
     user_id: Mapped[int] = mapped_column(BigInteger, index=True)
     product_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    direction: Mapped[str] = mapped_column(String(10), default="buy")  # buy / sell
     quantity: Mapped[float] = mapped_column(Float)  # 成交份额
     price: Mapped[float] = mapped_column(Float)  # 成交单价
-    amount: Mapped[float] = mapped_column(Float)  # 本金（不含费）
+    amount: Mapped[float] = mapped_column(Float)  # 本金（不含费，卖出时为卖出市值）
     commission: Mapped[float] = mapped_column(Float)  # 本次佣金
+    realized_pnl: Mapped[float] = mapped_column(Float, default=0.0)  # 卖出实现的盈亏（含卖出佣金）
     traded_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -118,6 +120,7 @@ class Position(Base):
     quantity: Mapped[float] = mapped_column(Float, default=0)  # 累计份额
     principal: Mapped[float] = mapped_column(Float, default=0)  # 累计本金（不含佣金）
     commission_paid: Mapped[float] = mapped_column(Float, default=0)  # 累计佣金
+    realized_pnl: Mapped[float] = mapped_column(Float, default=0)  # 累计已实现盈亏（含卖出佣金）
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
 

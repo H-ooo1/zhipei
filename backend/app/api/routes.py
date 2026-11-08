@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models import AdaptationCheck, Order, Position, Product, ReviewTask, RiskAssessment, Trade, User, risk_label
+from app.models import AdaptationCheck, AuditLog, Order, Position, Product, ReviewTask, RiskAssessment, Trade, User, risk_label
 from app.services import llm_service, quant
 from app.services.rule_engine import check_adaptation
 
@@ -77,6 +77,9 @@ def submit_assessment(
         source="questionnaire",
     )
     db.add(rec)
+    db.flush()
+    db.add(AuditLog(user_id=user.id, action="submit_assessment",
+                    detail={"score": body.score, "risk_level": level}))
     db.commit()
     return {"assessment_id": rec.id, "risk_level": level, "risk_label": risk_label(level)}
 
@@ -150,6 +153,11 @@ def adaptation_check(
     db.add(check)
     db.flush()
 
+    db.add(AuditLog(user_id=user.id, action="place_order",
+                    detail={"product": product.code, "amount": body.amount,
+                            "decision": result.decision, "rule_id": result.rule_id}))
+    db.flush()
+
     # 放行/警示的订单立即成交（模拟盘），计算佣金并更新持仓（费用揭示）
     commission = 0.0
     quantity = 0.0
@@ -158,7 +166,7 @@ def adaptation_check(
         commission = round(body.amount * product.commission_rate, 2)
         quantity = round(body.amount / product.latest_price, 4)
         db.add(Trade(order_id=order.id, user_id=user.id, product_id=product.id,
-                     quantity=quantity, price=product.latest_price,
+                     direction="buy", quantity=quantity, price=product.latest_price,
                      amount=body.amount, commission=commission))
 
         position = (db.query(Position)
@@ -210,6 +218,7 @@ def my_positions(user: User = Depends(get_current_user), db: Session = Depends(g
         commission = round(pos.commission_paid, 2)
         result.append({
             "position_id": pos.id,
+            "product_id": pos.product_id,
             "code": product.code,
             "name": product.name,
             "risk_label": risk_label(product.risk_level),
@@ -222,3 +231,79 @@ def my_positions(user: User = Depends(get_current_user), db: Session = Depends(g
             "pnl_in_fee": round(market_value - principal - commission, 2),    # 含费盈亏
         })
     return result
+
+
+class SellIn(BaseModel):
+    product_id: int
+    quantity: float = Field(gt=0, description="卖出份额")
+
+
+@router.post("/api/orders/sell", summary="卖出平仓（降低风险敞口，无需适配检查）")
+def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """卖出是降低风险敞口的方向，不属于"新风险引入"，故不触发适配检查；
+    佣金照收——费用揭示的教育点之一：买卖双边都有成本。"""
+    product = db.get(Product, body.product_id)
+    if not product:
+        raise HTTPException(404, "产品不存在")
+
+    position = (db.query(Position)
+                .filter(Position.user_id == user.id, Position.product_id == product.id)
+                .first())
+    if not position or position.quantity < body.quantity - 1e-9:
+        raise HTTPException(400, "持仓份额不足")
+
+    qty = round(body.quantity, 4)
+    sell_amount = round(qty * product.latest_price, 2)
+    commission = round(sell_amount * product.commission_rate, 2)
+    avg_cost = position.principal / position.quantity if position.quantity > 1e-9 else 0.0
+    realized = round((product.latest_price - avg_cost) * qty - commission, 2)
+
+    order = Order(user_id=user.id, product_id=product.id, direction="sell",
+                  amount=sell_amount, status="filled")
+    db.add(order)
+    db.flush()
+
+    db.add(Trade(order_id=order.id, user_id=user.id, product_id=product.id,
+                 direction="sell", quantity=qty, price=product.latest_price,
+                 amount=sell_amount, commission=commission, realized_pnl=realized))
+
+    position.quantity = round(position.quantity - qty, 4)
+    position.principal = round(avg_cost * position.quantity, 2)
+    position.commission_paid = round(position.commission_paid + commission, 2)
+    position.realized_pnl = round(position.realized_pnl + realized, 2)
+
+    db.add(AuditLog(user_id=user.id, action="sell",
+                    detail={"product": product.code, "quantity": qty,
+                            "realized_pnl": realized}))
+    db.commit()
+    return {
+        "order_id": order.id,
+        "product": f"{product.code} {product.name}",
+        "quantity": qty,
+        "sell_amount": sell_amount,
+        "commission": commission,
+        "realized_pnl": realized,
+        "message": f"已卖出 {qty} 份，实现盈亏 ¥{realized}（已扣卖出佣金 ¥{commission}）",
+    }
+
+
+@router.get("/api/portfolio/summary", summary="资产总览仪表盘")
+def portfolio_summary(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = (db.query(Position, Product)
+            .join(Product, Position.product_id == Product.id)
+            .filter(Position.user_id == user.id)
+            .all())
+    total_market = sum(round(p.quantity * prod.latest_price, 2) for p, prod in rows)
+    total_principal = sum(round(p.principal, 2) for p, _ in rows)
+    total_commission = sum(round(p.commission_paid, 2) for p, _ in rows)
+    total_realized = sum(round(p.realized_pnl, 2) for p, _ in rows)
+    return {
+        "position_count": len(rows),
+        "total_market_value": round(total_market, 2),
+        "total_principal": round(total_principal, 2),
+        "total_commission": round(total_commission, 2),
+        "unrealized_pnl": round(total_market - total_principal, 2),          # 浮动盈亏(不含费口径为主)
+        "unrealized_pnl_in_fee": round(total_market - total_principal - total_commission, 2),
+        "realized_pnl": round(total_realized, 2),
+        "total_pnl": round(total_market - total_principal - total_commission + total_realized, 2),
+    }

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models import AdaptationCheck, Order, Product, ReviewTask, User, risk_label
+from app.models import AdaptationCheck, AuditLog, Order, Product, ReviewTask, User, risk_label
 
 router = APIRouter(prefix="/api/admin", tags=["管理端"])
 
@@ -114,5 +114,28 @@ def decide(
         if order:
             order.status = "accepted" if body.decision == "approved" else "rejected"
 
+    db.add(AuditLog(user_id=reviewer.id, action="review",
+                    detail={"task_id": task.id, "decision": body.decision, "note": body.note}))
     db.commit()
     return {"task_id": task.id, "status": task.status, "reviewed_at": task.reviewed_at.isoformat()}
+
+
+@router.get("/audit-logs", summary="审计日志查询（最近 100 条，全部用户关键动作）")
+def audit_logs(reviewer: User = Depends(require_reviewer), db: Session = Depends(get_db)):
+    rows = (
+        db.query(AuditLog, User)
+        .join(User, AuditLog.user_id == User.id)
+        .order_by(AuditLog.id.desc())
+        .limit(100)
+        .all()
+    )
+    return [
+        {
+            "log_id": log.id,
+            "created_at": log.created_at.isoformat() if log.created_at else None,
+            "username": user.username,
+            "action": log.action,
+            "detail": log.detail,
+        }
+        for log, user in rows
+    ]

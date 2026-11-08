@@ -91,4 +91,7 @@ def compute_indicators(closes: list[float]) -> dict:
 def product_risk_profile(code: str, product_type: str) -> dict:
     closes, source = _get_closes(code, product_type)
     indicators = compute_indicators(closes)
-    return {"data_source": source, **indicators}
+    # 走势迷你图数据：均匀降采样到 ≤60 个点，供前端画折线
+    step = max(1, len(closes) // 60)
+    spark = [round(c, 2) for c in closes[::step]][-60:]
+    return {"data_source": source, "spark": spark, **indicators}

@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import create_token, hash_password, verify_password
-from app.models import User
+from app.models import AuditLog, User
 
 router = APIRouter(prefix="/api/auth", tags=["认证"])
 
@@ -21,6 +21,8 @@ def register(body: AuthIn, db: Session = Depends(get_db)):
         raise HTTPException(400, "用户名已存在")
     user = User(username=body.username, password_hash=hash_password(body.password))
     db.add(user)
+    db.flush()
+    db.add(AuditLog(user_id=user.id, action="register", detail={"username": user.username}))
     db.commit()
     return {"user_id": user.id, "username": user.username, "token": create_token(user.id)}
 
@@ -30,6 +32,8 @@ def login(body: AuthIn, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.username == body.username).first()
     if not user or not verify_password(body.password, user.password_hash):
         raise HTTPException(401, "用户名或密码错误")
+    db.add(AuditLog(user_id=user.id, action="login", detail={"username": user.username}))
+    db.commit()
     return {
         "user_id": user.id,
         "username": user.username,

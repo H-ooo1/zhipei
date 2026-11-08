@@ -1,6 +1,38 @@
 <template>
   <div class="card">
-    <h2>我的持仓（费用揭示）</h2>
+    <h2>资产总览</h2>
+    <div v-if="summary" class="cards">
+      <div class="stat">
+        <p class="label">持仓市值</p>
+        <p class="value">¥{{ summary.total_market_value.toFixed(2) }}</p>
+      </div>
+      <div class="stat">
+        <p class="label">投入本金</p>
+        <p class="value">¥{{ summary.total_principal.toFixed(2) }}</p>
+      </div>
+      <div class="stat">
+        <p class="label">浮动盈亏</p>
+        <p class="value" :class="pnlClass(summary.unrealized_pnl)">¥{{ summary.unrealized_pnl.toFixed(2) }}</p>
+        <p class="sub">扣全部佣金后 ¥{{ summary.unrealized_pnl_in_fee.toFixed(2) }}</p>
+      </div>
+      <div class="stat">
+        <p class="label">已实现盈亏</p>
+        <p class="value" :class="pnlClass(summary.realized_pnl)">¥{{ summary.realized_pnl.toFixed(2) }}</p>
+        <p class="sub">卖出平仓后落袋的部分</p>
+      </div>
+      <div class="stat">
+        <p class="label">累计佣金</p>
+        <p class="value erosion">¥{{ summary.total_commission.toFixed(2) }}</p>
+        <p class="sub">被费用吃掉的部分</p>
+      </div>
+      <div class="stat">
+        <p class="label">总盈亏</p>
+        <p class="value" :class="pnlClass(summary.total_pnl)">¥{{ summary.total_pnl.toFixed(2) }}</p>
+        <p class="sub">浮动 + 已实现 − 全部费用</p>
+      </div>
+    </div>
+
+    <h2 class="section">我的持仓（费用揭示）</h2>
     <p class="tip">
       同一笔投资的盈亏，扣不扣佣金是不一样的——这就是"费用揭示"：
       佣金会真实地吃掉收益，尤其是频繁交易时。
@@ -42,13 +74,20 @@
     <table v-else-if="quant.length">
       <thead>
         <tr>
-          <th>产品</th><th>等级</th><th>年化收益</th><th>年化波动</th>
+          <th>产品</th><th>走势</th><th>等级</th><th>年化收益</th><th>年化波动</th>
           <th>最大回撤</th><th>夏普比率</th><th>数据源</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="q in quant" :key="q.id">
           <td>{{ q.code }} {{ q.name }}</td>
+          <td>
+            <svg v-if="q.spark && q.spark.length > 1" width="90" height="24" :viewBox="'0 0 90 24'">
+              <polyline :points="sparkPoints(q.spark)" fill="none"
+                        :stroke="q.spark[q.spark.length-1] >= q.spark[0] ? '#d9534f' : '#21a05a'" stroke-width="1.5"/>
+            </svg>
+            <span v-else>—</span>
+          </td>
           <td><span class="tag">{{ q.risk_label }}</span></td>
           <td :class="pctClass(q.annual_return)">{{ pct(q.annual_return) }}</td>
           <td>{{ pct(q.annual_vol) }}</td>
@@ -69,6 +108,16 @@ const positions = ref([])
 const error = ref('')
 const quant = ref([])
 const quantError = ref('')
+const summary = ref(null)
+
+function sparkPoints(arr) {
+  const min = Math.min(...arr)
+  const max = Math.max(...arr)
+  const range = max - min || 1
+  return arr.map((v, i) =>
+    `${(i / (arr.length - 1) * 88 + 1).toFixed(1)},${(22 - (v - min) / range * 20).toFixed(1)}`
+  ).join(' ')
+}
 
 function pct(v) {
   return (v * 100).toFixed(1) + '%'
@@ -86,6 +135,12 @@ onMounted(async () => {
     positions.value = data
   } catch (e) {
     error.value = e.response?.data?.detail || '加载失败，请刷新重试'
+  }
+  try {
+    const { data } = await api.get('/portfolio/summary')
+    summary.value = data
+  } catch {
+    /* 仪表盘失败不阻塞持仓展示 */
   }
   try {
     const { data } = await api.get('/quant/overview')
@@ -111,5 +166,13 @@ th { color: #5e6d82; font-weight: 600; }
 .erosion { color: #b8860b; }
 .note { margin-top: 14px; font-size: 12px; color: #8492a6; }
 .quant-title { margin-top: 32px; }
+.section { margin-top: 28px; }
+.src { color: #8492a6; font-size: 12px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 12px 0 8px; }
+.stat { background: #f7f9fc; border: 1px solid #e4e8ef; border-radius: 10px; padding: 12px 14px; }
+.stat .label { font-size: 12px; color: #5e6d82; }
+.stat .value { font-size: 17px; font-weight: 700; margin-top: 4px; }
+.stat .sub { font-size: 11px; color: #8492a6; margin-top: 2px; }
+.erosion { color: #b8860b; }
 .src { color: #8492a6; font-size: 12px; }
 </style>

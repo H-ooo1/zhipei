@@ -43,6 +43,23 @@
         </tbody>
       </table>
     </div>
+    <div class="card">
+      <h2>审计日志（最近 100 条）</h2>
+      <p class="tip">全部用户的关键动作流水：注册、登录、测评、下单、卖出、复核。</p>
+      <table>
+        <thead>
+          <tr><th>时间</th><th>用户</th><th>动作</th><th>明细</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="l in logs" :key="l.log_id">
+            <td>{{ (l.created_at || '').slice(5, 16).replace('T', ' ') }}</td>
+            <td>{{ l.username }}</td>
+            <td><span class="action" :class="'a-' + l.action">{{ actionText[l.action] || l.action }}</span></td>
+            <td class="detail">{{ JSON.stringify(l.detail) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>
 
@@ -58,12 +75,23 @@ const statusText = {
 
 const queue = ref([])
 const checks = ref([])
+const logs = ref([])
 const notes = reactive({})
 
+const actionText = {
+  register: '注册', login: '登录', submit_assessment: '风险测评',
+  place_order: '买入', sell: '卖出', review: '人工复核',
+}
+
 async function load() {
-  const [q, c] = await Promise.all([api.get('/admin/review-queue'), api.get('/admin/checks')])
+  const [q, c, l] = await Promise.all([
+    api.get('/admin/review-queue'),
+    api.get('/admin/checks'),
+    api.get('/admin/audit-logs'),
+  ])
   queue.value = q.data
   checks.value = c.data
+  logs.value = l.data
 }
 
 async function decide(item, decision) {
@@ -99,4 +127,8 @@ th { color: #5e6d82; font-weight: 600; }
 .decision.allow { color: #21a05a; }
 .decision.warn { color: #b8860b; }
 .decision.block { color: #d9534f; font-weight: 600; }
+.action { font-size: 12px; padding: 2px 8px; border-radius: 8px; background: #eef2fb; color: #1a56db; }
+.a-review { background: #fdf6ec; color: #b8860b; }
+.a-sell { background: #fef0f0; color: #d9534f; }
+.detail { color: #8492a6; font-size: 12px; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
