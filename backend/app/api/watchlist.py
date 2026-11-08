@@ -112,6 +112,31 @@ def realtime(product_id: int, user: User = Depends(get_current_user), db: Sessio
     return {"available": True, "code": p.code, "name": p.name, **quote}
 
 
+@quant_router.get("/depth/{product_id}", summary="五档盘口（买一~买五/卖一~卖五）")
+def depth(product_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    p = db.get(Product, product_id)
+    if not p:
+        raise HTTPException(404, "产品不存在")
+    return quant.bid_ask_depth(p.code)
+
+
+@quant_router.get("/fundflow/{product_id}", summary="资金流向（主力/超大单/大单/中单/小单净流入）")
+def fundflow(product_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    p = db.get(Product, product_id)
+    if not p:
+        raise HTTPException(404, "产品不存在")
+    return quant.stock_fund_flow(p.code)
+
+
+@quant_router.get("/market-overview", summary="市场概览（大盘指数/板块涨跌榜/板块资金流）")
+def market_overview(user: User = Depends(get_current_user)):
+    return {
+        "indices": quant.market_indices(),
+        "sectors": quant.board_sectors(),
+        "sector_flow": quant.sector_fund_flow_rank(),
+    }
+
+
 class BatchIn(BaseModel):
     ids: list[int] = Field(max_length=30, description="标的 id 列表，单次最多 30 只")
 

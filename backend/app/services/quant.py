@@ -233,3 +233,141 @@ def realtime_quote(code: str, product_type: str) -> dict | None:
     if spot is None or code not in spot:
         return None
     return spot[code]
+
+
+# ==================== 五档盘口 / 大盘指数 / 板块 / 资金流向 ====================
+
+INDEX_TTL = 60
+SECTOR_TTL = 60
+FLOW_TTL = 60
+DEPTH_TTL = 15
+
+_index_cache: dict[str, tuple[datetime, list[dict]]] = {}
+_sector_cache: dict[str, tuple[datetime, list[dict]]] = {}
+_flow_cache: dict[str, tuple[datetime, dict]] = {}
+_depth_cache: dict[str, tuple[datetime, dict]] = {}
+
+
+def market_indices() -> dict:
+    """大盘指数：上证指数 / 深证成指 / 创业板指 最新价与涨跌幅。"""
+    now = datetime.now()
+    hit = _index_cache.get("main")
+    if hit and (now - hit[0]).total_seconds() < INDEX_TTL:
+        return {"available": True, "indices": hit[1]}
+    try:
+        import akshare as ak
+
+        df = ak.stock_zh_index_spot_em(symbol="沪深重要指数")
+        want = {"上证指数", "深证成指", "创业板指"}
+        indices = []
+        for _, r in df.iterrows():
+            if r["名称"] in want:
+                indices.append({
+                    "name": str(r["名称"]),
+                    "price": _f(r.get("最新价")),
+                    "change_pct": _f(r.get("涨跌幅")),
+                })
+        if not indices:
+            raise ValueError("指数数据为空")
+        _index_cache["main"] = (now, indices)
+        return {"available": True, "indices": indices}
+    except Exception as exc:
+        logger.warning("大盘指数拉取失败: %s", exc)
+        return {"available": False, "indices": [], "message": "行情源不可用"}
+
+
+def board_sectors() -> dict:
+    """行业板块涨跌幅榜（涨前5 + 跌前5）。"""
+    now = datetime.now()
+    hit = _sector_cache.get("industry")
+    if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
+        return {"available": True, **hit[1]}
+    try:
+        import akshare as ak
+
+        df = ak.stock_board_industry_name_em()
+        rows = [{"name": str(r["板块名称"]), "change_pct": _f(r.get("涨跌幅"))}
+                for _, r in df.iterrows() if r.get("涨跌幅") == r.get("涨跌幅")]
+        rows.sort(key=lambda x: x["change_pct"], reverse=True)
+        payload = {"top_gainers": rows[:5], "top_losers": rows[-5:][::-1]}
+        _sector_cache["industry"] = (now, payload)
+        return {"available": True, **payload}
+    except Exception as exc:
+        logger.warning("板块涨跌幅拉取失败: %s", exc)
+        return {"available": False, "top_gainers": [], "top_losers": [], "message": "行情源不可用"}
+
+
+def _flow_market(code: str) -> str:
+    return "sh" if code.startswith(("6", "9")) else ("bj" if code.startswith(("8", "4")) else "sz")
+
+
+def stock_fund_flow(code: str) -> dict:
+    """个股资金流向：主力/超大单/大单/中单/小单 净流入（元）。"""
+    now = datetime.now()
+    hit = _flow_cache.get(code)
+    if hit and (now - hit[0]).total_seconds() < FLOW_TTL:
+        return {"available": True, **hit[1]}
+    try:
+        import akshare as ak
+
+        df = ak.stock_individual_fund_flow(stock=code, market=_flow_market(code))
+        latest = df.iloc[-1]
+        payload = {
+            "date": str(latest.get("日期")),
+            "main_net": _f(latest.get("主力净流入-净额")),
+            "main_pct": _f(latest.get("主力净流入-净占比")),
+            "super_net": _f(latest.get("超大单净流入-净额")),
+            "large_net": _f(latest.get("大单净流入-净额")),
+            "mid_net": _f(latest.get("中单净流入-净额")),
+            "small_net": _f(latest.get("小单净流入-净额")),
+        }
+        _flow_cache[code] = (now, payload)
+        return {"available": True, **payload}
+    except Exception as exc:
+        logger.warning("资金流向拉取失败 %s: %s", code, exc)
+        return {"available": False, "message": "该标的资金流向暂不可用（ETF或数据源异常）"}
+
+
+def sector_fund_flow_rank() -> dict:
+    """行业板块资金流向排名（主力净流入前5 / 流出前5）。"""
+    now = datetime.now()
+    hit = _sector_cache.get("flow")
+    if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
+        return {"available": True, **hit[1]}
+    try:
+        import akshare as ak
+
+        df = ak.stock_sector_fund_flow_rank(indicator="今日", sector_type="行业资金流")
+        rows = [{"name": str(r["名称"]), "main_net": _f(r.get("今日主力净流入-净额")),
+                 "main_pct": _f(r.get("今日主力净流入最大股"))}
+                for _, r in df.iterrows()]
+        rows = [r for r in rows if r["main_net"] is not None]
+        rows.sort(key=lambda x: x["main_net"], reverse=True)
+        payload = {"top_inflow": rows[:5], "top_outflow": rows[-5:][::-1]}
+        _sector_cache["flow"] = (now, payload)
+        return {"available": True, **payload}
+    except Exception as exc:
+        logger.warning("板块资金流拉取失败: %s", exc)
+        return {"available": False, "top_inflow": [], "top_outflow": [], "message": "行情源不可用"}
+
+
+def bid_ask_depth(code: str) -> dict:
+    """五档盘口：买一~买五 / 卖一~卖五 价格与数量。"""
+    now = datetime.now()
+    hit = _depth_cache.get(code)
+    if hit and (now - hit[0]).total_seconds() < DEPTH_TTL:
+        return {"available": True, **hit[1]}
+    try:
+        import akshare as ak
+
+        df = ak.stock_bid_ask_em(symbol=code)
+        kv = {str(r["item"]): r["value"] for _, r in df.iterrows()}
+        depth = {
+            "bids": [{"level": i, "price": _f(kv.get(f"buy_{i}")), "volume": _f(kv.get(f"buy_{i}_vol"))} for i in range(1, 6)],
+            "asks": [{"level": i, "price": _f(kv.get(f"sell_{i}")), "volume": _f(kv.get(f"sell_{i}_vol"))} for i in range(1, 6)],
+        }
+        _depth_cache[code] = (now, depth)
+        return {"available": True, **depth}
+    except Exception as exc:
+        logger.warning("五档盘口拉取失败 %s: %s", code, exc)
+        return {"available": False, "message": "盘口暂不可用（非交易时段或数据源异常）"}

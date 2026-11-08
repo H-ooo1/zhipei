@@ -1,6 +1,40 @@
 <template>
   <div class="quant-page">
     <div class="card">
+      <h2>市场概览 <span class="live">● 每分钟自动刷新</span></h2>
+      <p v-if="!market" class="empty">市场概览加载中…</p>
+      <template v-else-if="market.indices?.available">
+        <div class="idx-row">
+          <div v-for="idx in market.indices.indices" :key="idx.name" class="idx">
+            <p class="k">{{ idx.name }}</p>
+            <p class="v" :class="idx.change_pct >= 0 ? 'up' : 'down'">{{ idx.price }}</p>
+            <p class="c" :class="idx.change_pct >= 0 ? 'up' : 'down'">
+              {{ idx.change_pct >= 0 ? '+' : '' }}{{ idx.change_pct }}%
+            </p>
+          </div>
+          <div class="idx flow">
+            <p class="k">板块主力净流入 TOP</p>
+            <p v-for="s in market.sector_flow.top_inflow?.slice(0, 3)" :key="s.name" class="c up">
+              {{ s.name }} {{ fmtYi(s.main_net) }}
+            </p>
+            <p v-for="s in market.sector_flow.top_outflow?.slice(0, 2)" :key="'o' + s.name" class="c down">
+              {{ s.name }} {{ fmtYi(s.main_net) }}
+            </p>
+          </div>
+          <div class="idx">
+            <p class="k">领涨板块</p>
+            <p v-for="s in market.sectors.top_gainers" :key="s.name" class="c up">{{ s.name }} +{{ s.change_pct }}%</p>
+          </div>
+          <div class="idx">
+            <p class="k">领跌板块</p>
+            <p v-for="s in market.sectors.top_losers" :key="s.name" class="c down">{{ s.name }} {{ s.change_pct }}%</p>
+          </div>
+        </div>
+      </template>
+      <p v-else class="empty">{{ market.indices?.message || '行情源不可用' }}</p>
+    </div>
+
+    <div class="card">
       <h2>风险画像 · 按需加载</h2>
       <p class="tip">
         全 A 股 5590 只的画像不预计算——<b>搜索到的</b>或<b>加入自选的</b>标的才拉取真实历史行情计算指标。
@@ -63,8 +97,8 @@
       <p v-else-if="detail.error" class="error">{{ detail.error }}</p>
       <template v-else>
         <p class="kline-src">数据源：{{ detail.data_source.startsWith('akshare') ? '东方财富真实行情' : '模拟K线（源不可用已降级）' }}</p>
-        <!-- 蜡烛图 -->
-        <svg :viewBox="`0 0 ${detail.bars.length * 8 + 50} 220`" width="100%" height="220" preserveAspectRatio="none">
+        <!-- 蜡烛图（含时间标签） -->
+        <svg :viewBox="`0 0 ${detail.bars.length * 8 + 50} 240`" width="100%" height="240" preserveAspectRatio="none">
           <g v-for="(c, i) in detail.bars" :key="i">
             <line :x1="i * 8 + 54" :x2="i * 8 + 54"
                   :y1="yPrice(c.high, detail.bars)" :y2="yPrice(c.low, detail.bars)"
@@ -73,6 +107,8 @@
                   :y="yPrice(Math.max(c.open, c.close), detail.bars)"
                   :height="Math.max(1, Math.abs(yPrice(c.open, detail.bars) - yPrice(c.close, detail.bars)))"
                   :fill="c.close >= c.open ? '#d9534f' : '#21a05a'" />
+            <text v-if="i % timeTick === 0" :x="i * 8 + 54" y="236" text-anchor="middle"
+                  class="tlabel">{{ detail.bars[i].date.slice(detail.period === 'daily' ? 5 : 0) }}</text>
           </g>
         </svg>
         <!-- 成交量柱 -->
@@ -83,6 +119,39 @@
                 :fill="c.close >= c.open ? '#d9534f' : '#21a05a'" opacity="0.7" />
         </svg>
         <p class="kline-note">红=收涨，绿=收跌；上图为{{ detail.period === 'daily' ? '日K（近120个交易日，前复权）' : '1分钟分时（当日）' }}，下图为对应成交量。</p>
+
+        <!-- 五档盘口 + 资金流向 -->
+        <div class="duo">
+          <div class="depth">
+            <p class="sub-t">五档盘口 <span class="live">● 实时</span></p>
+            <template v-if="detail.depth?.available">
+              <table class="depth-t">
+                <tr v-for="d in [...detail.depth.asks].reverse()" :key="'s' + d.level" class="down">
+                  <td>卖{{ d.level }}</td><td>{{ d.price ?? '—' }}</td><td>{{ fmtVol(d.volume) }}</td>
+                </tr>
+                <tr v-for="d in detail.depth.bids" :key="'b' + d.level" class="up">
+                  <td>买{{ d.level }}</td><td>{{ d.price ?? '—' }}</td><td>{{ fmtVol(d.volume) }}</td>
+                </tr>
+              </table>
+            </template>
+            <p v-else class="empty">{{ detail.depth?.message || '盘口加载中…' }}</p>
+          </div>
+          <div class="flow">
+            <p class="sub-t">资金流向 <span class="src">{{ detail.flow.date || '' }}</span></p>
+            <template v-if="detail.flow?.available">
+              <div class="frow" v-for="row in flowRows" :key="row.k">
+                <span class="k">{{ row.k }}</span>
+                <div class="bar-wrap">
+                  <div class="bar" :class="row.v >= 0 ? 'in' : 'out'"
+                       :style="{ width: Math.min(100, Math.abs(row.v) / flowMax * 100) + '%' }"></div>
+                </div>
+                <span class="c" :class="row.v >= 0 ? 'up' : 'down'">{{ fmtYi(row.v) }}</span>
+              </div>
+              <p class="src">主力 = 超大单 + 大单（机构与游资）；中单/小单近似散户资金。红=净流入，绿=净流出。</p>
+            </template>
+            <p v-else class="empty">{{ detail.flow?.message || '资金流向加载中…' }}</p>
+          </div>
+        </div>
       </template>
     </div>
 
@@ -104,7 +173,7 @@
 </template>
 
 <script setup>
-import { defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import api from '../api'
 
 // 单品画像卡片（页内复用的轻量组件）
@@ -167,7 +236,37 @@ const wlLoading = ref(false)
 const wlError = ref('')
 const tempProfiles = ref([])
 const detail = ref(null)
+const market = ref(null)
 let refreshTimer = null
+let marketTimer = null
+
+const timeTick = computed(() => Math.max(1, Math.ceil((detail.value?.bars?.length || 120) / 8)))
+
+const flowRows = computed(() => {
+  const f = detail.value?.flow
+  if (!f?.available) return []
+  return [
+    { k: '主力净流入', v: f.main_net },
+    { k: '超大单', v: f.super_net },
+    { k: '大单', v: f.large_net },
+    { k: '中单(散户)', v: f.mid_net },
+    { k: '小单(散户)', v: f.small_net },
+  ].filter((r) => r.v != null)
+})
+
+const flowMax = computed(() => Math.max(...flowRows.value.map((r) => Math.abs(r.v)), 1))
+
+function fmtVol(v) {
+  if (v == null) return '—'
+  return v >= 1e4 ? (v / 1e4).toFixed(1) + '万' : v.toFixed(0)
+}
+
+async function loadMarket() {
+  try {
+    const { data } = await api.get('/quant/market-overview')
+    market.value = data
+  } catch { /* 概览失败静默，下轮刷新 */ }
+}
 
 function fmtYi(v) {
   if (v == null) return '—'
@@ -189,15 +288,36 @@ function volH(v, bars) {
 }
 
 async function openDetail(p) {
-  detail.value = { product: p, period: 'daily', loading: true, bars: [], data_source: '', rt: null, code: p.code, name: p.name }
-  await loadDetail(p.id, 'daily')
+  detail.value = { product: p, period: 'daily', loading: true, bars: [], data_source: '', rt: null, depth: null, flow: null, code: p.code, name: p.name }
+  await Promise.all([
+    loadDetail(p.id, 'daily'),
+    loadDepth(p.id),
+    loadFlow(p.id),
+  ])
   startAutoRefresh(p)
+}
+
+async function loadDepth(pid) {
+  try {
+    const { data } = await api.get(`/quant/depth/${pid}`)
+    if (detail.value) detail.value.depth = data
+  } catch { /* 静默 */ }
+}
+
+async function loadFlow(pid) {
+  try {
+    const { data } = await api.get(`/quant/fundflow/${pid}`)
+    if (detail.value) detail.value.flow = data
+  } catch { /* 静默 */ }
 }
 
 function startAutoRefresh(p) {
   clearInterval(refreshTimer)
   refreshTimer = setInterval(() => {
-    if (detail.value && detail.value.code === p.code) refreshRealtime(p.id)
+    if (detail.value && detail.value.code === p.code) {
+      refreshRealtime(p.id)
+      loadDepth(p.id)   // 盘口 TTL 15 秒，跟着实时条一起刷
+    }
   }, 30000)
 }
 
@@ -296,13 +416,20 @@ function removeWatch(pid) {
   toggleWatchById(pid)
 }
 
-onMounted(loadWatchlist)
+onMounted(() => {
+  loadWatchlist()
+  loadMarket()
+  marketTimer = setInterval(loadMarket, 60000)
+})
 
 watch(() => detail.value?.product, (p) => {
   if (p) refreshRealtime(p.id)
 })
 
-onBeforeUnmount(() => clearInterval(refreshTimer))
+onBeforeUnmount(() => {
+  clearInterval(refreshTimer)
+  clearInterval(marketTimer)
+})
 </script>
 
 <style scoped>
@@ -356,4 +483,26 @@ onBeforeUnmount(() => clearInterval(refreshTimer))
 .vol-title { font-size: 11px; color: #8492a6; margin: 4px 0 2px; }
 .kline-note { font-size: 11px; color: #8492a6; margin-top: 6px; }
 .mini.kline { border-color: #1a56db; color: #1a56db; }
+.idx-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 10px; }
+.idx { background: #f7f9fc; border: 1px solid #e4e8ef; border-radius: 10px; padding: 10px 14px; }
+.idx .k { font-size: 12px; color: #5e6d82; }
+.idx .v { font-size: 20px; font-weight: 700; margin: 2px 0; }
+.idx .c { font-size: 12px; }
+.idx.flow { grid-column: span 1; }
+.live { color: #21a05a; font-size: 11px; }
+.tlabel { font-size: 9px; fill: #8492a6; }
+.duo { display: grid; grid-template-columns: 1fr 1.4fr; gap: 18px; margin-top: 18px; }
+@media (max-width: 800px) { .duo { grid-template-columns: 1fr; } }
+.sub-t { font-weight: 700; font-size: 13px; margin-bottom: 8px; }
+.depth-t { width: 100%; border-collapse: collapse; font-size: 13px; }
+.depth-t td { padding: 3px 10px; border-bottom: 1px dashed #eef1f5; }
+.depth-t .up td:first-child { color: #d9534f; }
+.depth-t .down td:first-child { color: #21a05a; }
+.frow { display: grid; grid-template-columns: 84px 1fr 76px; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 12px; }
+.frow .k { color: #5e6d82; }
+.bar-wrap { background: #f0f2f6; border-radius: 4px; height: 12px; overflow: hidden; }
+.bar { height: 100%; }
+.bar.in { background: #f5b5b1; }
+.bar.out { background: #a8d8b9; }
+.empty { color: #8492a6; font-size: 13px; }
 </style>
