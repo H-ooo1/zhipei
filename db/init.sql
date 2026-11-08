@@ -97,6 +97,7 @@ CREATE TABLE IF NOT EXISTS positions (
   quantity       DOUBLE NOT NULL DEFAULT 0 COMMENT '累计份额',
   principal      DOUBLE NOT NULL DEFAULT 0 COMMENT '累计本金(不含佣金)',
   commission_paid DOUBLE NOT NULL DEFAULT 0 COMMENT '累计佣金',
+  first_bought_at DATETIME NULL COMMENT '首次买入时间(管理费按持有天数计提)',
   updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_p_user (user_id),
   UNIQUE KEY uk_user_product (user_id, product_id)

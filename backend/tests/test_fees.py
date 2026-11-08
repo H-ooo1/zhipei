@@ -48,6 +48,34 @@ def test_tc33_positions_fee_disclosure(client, user_token, seed_products):
     positions = resp.json()
     assert positions, "买入后应有持仓"
     p = next(x for x in positions if x["position_id"] and x["code"])  # 任取一条本用户的持仓
-    assert abs(p["pnl_ex_fee"] - p["pnl_in_fee"] - p["commission_paid"]) < 0.01, \
-        "含费盈亏应 = 不含费盈亏 - 累计佣金"
+    assert abs(p["pnl_ex_fee"] - p["pnl_in_fee"] - p["total_fee"]) < 0.01, \
+        "含费盈亏应 = 不含费盈亏 - 总费用（佣金+管理费）"
     assert p["commission_paid"] >= 0
+    assert p["management_fee"] >= 0
+
+
+def test_management_fee_accrues_by_holding_days(client, user_token, seed_products, db_session):
+    """补充：管理费按持有天数计提——回填100天持有期后，费=本金×年化费率×100/244。"""
+    from datetime import datetime, timedelta
+
+    from app.core.security import decode_token
+    from app.models import Position, Product
+
+    token, headers = user_token
+    user_id = decode_token(token)
+    _assess(client, headers, 80)
+    product = db_session.get(Product, seed_products[3])  # T3 管理费率 0.005
+    client.post("/api/adaptation-check", headers=headers,
+                json={"product_id": product.id, "amount": 1000})
+
+    pos = (db_session.query(Position)
+           .filter(Position.user_id == user_id, Position.product_id == product.id)
+           .first())
+    pos.first_bought_at = datetime.now() - timedelta(days=100)
+    db_session.commit()
+
+    resp = client.get("/api/positions", headers=headers)
+    p = next(x for x in resp.json() if x["product_id"] == product.id)
+    expected = round(1000 * product.management_fee_rate * 100 / 244, 2)
+    assert abs(p["management_fee"] - expected) < 0.02, "管理费应按持有天数计提"
+    assert p["management_fee"] > 0

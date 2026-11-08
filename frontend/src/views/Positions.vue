@@ -21,9 +21,9 @@
         <p class="sub">卖出平仓后落袋的部分</p>
       </div>
       <div class="stat">
-        <p class="label">累计佣金</p>
-        <p class="value erosion">¥{{ summary.total_commission.toFixed(2) }}</p>
-        <p class="sub">被费用吃掉的部分</p>
+        <p class="label">累计费用</p>
+        <p class="value erosion">¥{{ summary.total_fee.toFixed(2) }}</p>
+        <p class="sub">佣金 ¥{{ summary.total_commission.toFixed(2) }} + 管理费 ¥{{ summary.total_management_fee.toFixed(2) }}</p>
       </div>
       <div class="stat">
         <p class="label">总盈亏</p>
@@ -34,8 +34,9 @@
 
     <h2 class="section">我的持仓（费用揭示）</h2>
     <p class="tip">
-      同一笔投资的盈亏，扣不扣佣金是不一样的——这就是"费用揭示"：
-      佣金会真实地吃掉收益，尤其是频繁交易时。
+      同一笔投资的盈亏，扣不扣费用是不一样的——这就是"费用揭示"：
+      佣金按每笔交易收取，管理费按持有天数计提（年化费率 ÷ 244 × 持有天数），
+      持有越久、费用侵蚀越明显。
     </p>
 
     <p v-if="error" class="error">{{ error }}</p>
@@ -44,8 +45,8 @@
     <table v-else>
       <thead>
         <tr>
-          <th>产品</th><th>份额</th><th>本金(不含费)</th><th>累计佣金</th>
-          <th>最新价</th><th>市值</th><th>不含费盈亏</th><th>含费盈亏</th><th>费用侵蚀</th>
+          <th>产品</th><th>份额</th><th>本金(不含费)</th><th>佣金</th><th>管理费</th>
+          <th>最新价</th><th>市值</th><th>不含费盈亏</th><th>含费盈亏</th><th>总费用</th>
         </tr>
       </thead>
       <tbody>
@@ -54,11 +55,12 @@
           <td>{{ p.quantity }}</td>
           <td>¥{{ p.principal.toFixed(2) }}</td>
           <td>¥{{ p.commission_paid.toFixed(2) }}</td>
+          <td class="erosion">¥{{ p.management_fee.toFixed(2) }}</td>
           <td>{{ p.latest_price }}</td>
           <td>¥{{ p.market_value.toFixed(2) }}</td>
           <td :class="pnlClass(p.pnl_ex_fee)">¥{{ p.pnl_ex_fee.toFixed(2) }}</td>
           <td :class="pnlClass(p.pnl_in_fee)">¥{{ p.pnl_in_fee.toFixed(2) }}</td>
-          <td class="erosion">-¥{{ (p.commission_paid).toFixed(2) }}</td>
+          <td class="erosion">¥{{ p.total_fee.toFixed(2) }}</td>
         </tr>
       </tbody>
     </table>

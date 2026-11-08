@@ -133,6 +133,7 @@ class Position(Base):
     principal: Mapped[float] = mapped_column(Float, default=0)  # 累计本金（不含佣金）
     commission_paid: Mapped[float] = mapped_column(Float, default=0)  # 累计佣金
     realized_pnl: Mapped[float] = mapped_column(Float, default=0)  # 累计已实现盈亏（含卖出佣金）
+    first_bought_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # 首次买入时间（管理费按持有天数计提）
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
 

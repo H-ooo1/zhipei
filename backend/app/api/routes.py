@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -171,9 +173,12 @@ def adaptation_check(
         if position is None:
             position = Position(user_id=user.id, product_id=product.id,
                                 quantity=quantity, principal=body.amount,
-                                commission_paid=commission)
+                                commission_paid=commission,
+                                first_bought_at=datetime.now())
             db.add(position)
         else:
+            if position.first_bought_at is None:
+                position.first_bought_at = datetime.now()
             position.quantity = round(position.quantity + quantity, 4)
             position.principal = round(position.principal + body.amount, 2)
             position.commission_paid = round(position.commission_paid + commission, 2)
@@ -199,7 +204,15 @@ def adaptation_check(
     }
 
 
-@router.get("/api/positions", summary="我的持仓（费用揭示：含费/不含费盈亏对比）")
+def _management_fee(position, product) -> float:
+    """管理费按持有天数计提：本金 × 年化管理费率 × 持有天数 / 244。"""
+    if not position.first_bought_at or product.management_fee_rate <= 0:
+        return 0.0
+    days = max(0, (datetime.now() - position.first_bought_at).days)
+    return round(position.principal * product.management_fee_rate * days / 244, 2)
+
+
+@router.get("/api/positions", summary="我的持仓（费用揭示：佣金+管理费，含费/不含费盈亏对比）")
 def my_positions(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     positions = (
         db.query(Position, Product)
@@ -212,6 +225,8 @@ def my_positions(user: User = Depends(get_current_user), db: Session = Depends(g
         market_value = round(pos.quantity * product.latest_price, 2)
         principal = round(pos.principal, 2)
         commission = round(pos.commission_paid, 2)
+        management = _management_fee(pos, product)
+        total_fee = round(commission + management, 2)
         result.append({
             "position_id": pos.id,
             "product_id": pos.product_id,
@@ -219,12 +234,14 @@ def my_positions(user: User = Depends(get_current_user), db: Session = Depends(g
             "name": product.name,
             "risk_label": risk_label(product.risk_level),
             "quantity": pos.quantity,
-            "principal": principal,               # 累计本金（不含佣金）
+            "principal": principal,               # 累计本金（不含费用）
             "commission_paid": commission,        # 累计佣金
+            "management_fee": management,         # 累计管理费（按持有天数计提）
+            "total_fee": total_fee,               # 总费用 = 佣金 + 管理费
             "latest_price": product.latest_price,
             "market_value": market_value,         # 当前市值
-            "pnl_ex_fee": round(market_value - principal, 2),                 # 不含费盈亏
-            "pnl_in_fee": round(market_value - principal - commission, 2),    # 含费盈亏
+            "pnl_ex_fee": round(market_value - principal, 2),                  # 不含费盈亏
+            "pnl_in_fee": round(market_value - principal - total_fee, 2),      # 含费盈亏（佣金+管理费）
         })
     return result
 
@@ -292,16 +309,20 @@ def portfolio_summary(user: User = Depends(get_current_user), db: Session = Depe
     total_market = sum(round(p.quantity * prod.latest_price, 2) for p, prod in rows)
     total_principal = sum(round(p.principal, 2) for p, _ in rows)
     total_commission = sum(round(p.commission_paid, 2) for p, _ in rows)
+    total_management = sum(_management_fee(p, prod) for p, prod in rows)
     total_realized = sum(round(p.realized_pnl, 2) for p, _ in rows)
+    total_fee = round(total_commission + total_management, 2)
     return {
         "position_count": len(rows),
         "total_market_value": round(total_market, 2),
         "total_principal": round(total_principal, 2),
         "total_commission": round(total_commission, 2),
-        "unrealized_pnl": round(total_market - total_principal, 2),          # 浮动盈亏(不含费口径为主)
-        "unrealized_pnl_in_fee": round(total_market - total_principal - total_commission, 2),
+        "total_management_fee": round(total_management, 2),
+        "total_fee": total_fee,
+        "unrealized_pnl": round(total_market - total_principal, 2),                      # 浮动盈亏(不含费)
+        "unrealized_pnl_in_fee": round(total_market - total_principal - total_fee, 2),   # 扣佣金+管理费
         "realized_pnl": round(total_realized, 2),
-        "total_pnl": round(total_market - total_principal - total_commission + total_realized, 2),
+        "total_pnl": round(total_market - total_principal - total_fee + total_realized, 2),
     }
 
 
