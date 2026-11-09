@@ -58,6 +58,9 @@
           <button class="mini" :class="{ on: detail.period === 'weekly' }" @click="setPeriod('weekly')">周K</button>
           <button class="mini" :class="{ on: detail.period === 'monthly' }" @click="setPeriod('monthly')">月K</button>
           <button class="mini" :class="{ on: detail.period === 'minute' }" @click="setPeriod('minute')">分时</button>
+          <label class="ind-toggle"><input type="checkbox" v-model="showMA" /> MA</label>
+          <label class="ind-toggle"><input type="checkbox" v-model="showBOLL" /> BOLL</label>
+          <label class="ind-toggle"><input type="checkbox" v-model="showMACD" /> MACD</label>
           <button class="mini" @click="detail = null">收起</button>
         </div>
       </div>
@@ -74,6 +77,10 @@
           <span>低 ¥{{ selBar.low }}</span>
           <span :class="selBar.close >= selBar.open ? 'up' : 'down'">收 ¥{{ selBar.close }}（{{ selChg }}）</span>
           <span>成交量 {{ fmtVol(selBar.volume) }}</span>
+          <template v-if="showMA && detail.period !== 'minute'">
+            <span v-for="(line, n) in maAtSel" :key="n" :style="{ color: line.color }">MA{{ n }}: {{ line.v }}</span>
+          </template>
+          <span class="rsi" :class="rsiState.cls">RSI(14): {{ rsiValue ?? '—' }}{{ rsiState.text }}</span>
           <span class="k">← 移动鼠标或点击查看任一时刻</span>
         </div>
         <!-- 图表区（横向滚动，可回看历史日期） -->
@@ -108,6 +115,15 @@
             <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#eef1f5" stroke-width="1" />
             <text :x="chartW - 44" :y="g.y + 4" class="plabel">{{ g.label }}</text>
           </g>
+          <g v-if="showBOLL">
+            <polyline :points="bollPath('mid')" fill="none" stroke="#8a94a8" stroke-width="1" />
+            <polyline :points="bollPath('up')" fill="none" stroke="#7aa2e8" stroke-width="1" stroke-dasharray="4 3" />
+            <polyline :points="bollPath('low')" fill="none" stroke="#7aa2e8" stroke-width="1" stroke-dasharray="4 3" />
+          </g>
+          <g v-if="showMA">
+            <polyline v-for="line in maPaths" :key="line.n" :points="line.path"
+                      fill="none" :stroke="line.color" stroke-width="1.3" />
+          </g>
           <g v-for="(c, i) in detail.bars" :key="i">
             <line :x1="i * 8 + 54" :x2="i * 8 + 54"
                   :y1="chartY(c.high)" :y2="chartY(c.low)"
@@ -133,6 +149,18 @@
                 :y="60 - volH(c.volume, detail.bars)" :height="volH(c.volume, detail.bars)"
                 :fill="c.close >= c.open ? '#d9534f' : '#21a05a'" opacity="0.7" />
         </svg>
+        <!-- MACD 副图 -->
+        <div v-if="showMACD && detail.period !== 'minute'" class="macd-wrap">
+          <p class="vol-title">MACD(12,26,9) <span class="macd-legend">DIF:{{ fmtN(macd.difLast) }} DEA:{{ fmtN(macd.deaLast) }}</span></p>
+          <svg :viewBox="`0 0 ${chartW} 110`" :width="chartW" height="110" preserveAspectRatio="none">
+            <line x1="50" :x2="chartW - 46" y1="55" y2="55" stroke="#c4cfe0" stroke-width="1" />
+            <rect v-for="(v, i) in macd.hist" :key="i" :x="i * 8 + 50" width="8"
+                  :y="v >= 0 ? 55 - macd.hv(i) : 55" :height="macd.hv(i)"
+                  :fill="v >= 0 ? '#d9534f' : '#21a05a'" opacity="0.85" />
+            <polyline :points="macdLine('dif')" fill="none" stroke="#f0a500" stroke-width="1.3" />
+            <polyline :points="macdLine('dea')" fill="none" stroke="#1a56db" stroke-width="1.3" />
+          </svg>
+        </div>
         </div>
         <p class="kline-note">红=收涨，绿=收跌；右轴为价格；图表可左右滑动回看更早日期（{{ periodLabel }}）。鼠标悬停/点击可定位任一时刻。</p>
 
@@ -232,6 +260,136 @@ const periodLabel = computed(() => ({
 })[detail.value?.period] || '')
 
 const scrollRef = ref(null)
+const showMA = ref(true)
+const showBOLL = ref(false)
+const showMACD = ref(false)
+
+// ---- 技术指标（纯前端计算） ----
+function sma(values, n) {
+  const out = []
+  let sum = 0
+  for (let i = 0; i < values.length; i++) {
+    sum += values[i]
+    if (i >= n) sum -= values[i - n]
+    out.push(i >= n - 1 ? sum / n : null)
+  }
+  return out
+}
+
+function ema(values, n) {
+  const k = 2 / (n + 1)
+  const out = []
+  let prev = null
+  for (let i = 0; i < values.length; i++) {
+    prev = i === 0 ? values[i] : values[i] * k + prev * (1 - k)
+    out.push(prev)
+  }
+  return out
+}
+
+const closesArr = computed(() => (detail.value?.bars || []).map((b) => b.close))
+
+const maSeries = computed(() => {
+  const c = closesArr.value
+  return { 5: sma(c, 5), 10: sma(c, 10), 20: sma(c, 20), 60: sma(c, 60) }
+})
+
+const MA_COLORS = { 5: '#f0a500', 10: '#1a56db', 20: '#b03bd4', 60: '#21a05a' }
+
+const maPaths = computed(() => {
+  const bars = detail.value?.bars || []
+  if (!bars.length || detail.value.period === 'minute') return []
+  return Object.entries(maSeries.value).map(([n, arr]) => ({
+    n,
+    color: MA_COLORS[n],
+    path: arr.map((v, i) => ({ v, i })).filter((d) => d.v != null)
+      .map((d) => `${d.i * 8 + 54},${chartY(d.v).toFixed(1)}`).join(' '),
+  }))
+})
+
+const maAtSel = computed(() => {
+  const bars = detail.value?.bars || []
+  const i = selIdx.value >= 0 ? selIdx.value : bars.length - 1
+  if (i < 0) return {}
+  const out = {}
+  for (const [n, arr] of Object.entries(maSeries.value)) {
+    if (arr[i] != null) out[n] = { v: arr[i].toFixed(2), color: MA_COLORS[n] }
+  }
+  return out
+})
+
+const bollSeries = computed(() => {
+  const c = closesArr.value
+  const mid = sma(c, 20)
+  const up = [], low = []
+  for (let i = 0; i < c.length; i++) {
+    if (mid[i] == null) { up.push(null); low.push(null); continue }
+    const slice = c.slice(i - 19, i + 1)
+    const mean = mid[i]
+    const sd = Math.sqrt(slice.reduce((s, x) => s + (x - mean) ** 2, 0) / 20)
+    up.push(mean + 2 * sd)
+    low.push(mean - 2 * sd)
+  }
+  return { mid, up, low }
+})
+
+const bollPath = computed(() => (key) => {
+  const bars = detail.value?.bars || []
+  return bollSeries.value[key].map((v, i) => ({ v, i })).filter((d) => d.v != null)
+    .map((d) => `${d.i * 8 + 54},${chartY(d.v).toFixed(1)}`).join(' ')
+})
+
+const macd = computed(() => {
+  const c = closesArr.value
+  if (c.length < 26) return { hist: [], dif: [], dea: [], difLast: null, deaLast: null, hv: () => 0 }
+  const e12 = ema(c, 12)
+  const e26 = ema(c, 26)
+  const dif = c.map((_, i) => e12[i] - e26[i])
+  const dea = ema(dif, 9)
+  const hist = dif.map((d, i) => (d - dea[i]) * 2)
+  const maxAbs = Math.max(...hist.map((h) => Math.abs(h)), 1e-9)
+  return {
+    hist, dif, dea,
+    difLast: dif.at(-1).toFixed(2), deaLast: dea.at(-1).toFixed(2),
+    hv: (i) => Math.abs(hist[i]) / maxAbs * 48,
+  }
+})
+
+const macdLine = computed(() => (key) => {
+  const arr = macd.value[key]
+  const vals = arr.filter((v) => v != null)
+  const min = Math.min(...vals)
+  const max = Math.max(...vals)
+  const range = max - min || 1
+  return arr.map((v, i) => ({ v, i })).filter((d) => d.v != null)
+    .map((d) => `${d.i * 8 + 54},${(10 + (1 - (d.v - min) / range) * 90).toFixed(1)}`).join(' ')
+})
+
+const rsiValue = computed(() => {
+  const c = closesArr.value
+  if (c.length < 15) return null
+  let gain = 0, loss = 0
+  for (let i = c.length - 14; i < c.length; i++) {
+    const d = c[i] - c[i - 1]
+    if (d >= 0) gain += d
+    else loss -= d
+  }
+  if (loss === 0) return 100
+  const rs = (gain / 14) / (loss / 14)
+  return Math.round(100 - 100 / (1 + rs))
+})
+
+const rsiState = computed(() => {
+  const v = rsiValue.value
+  if (v == null) return { cls: '', text: '' }
+  if (v >= 70) return { cls: 'down', text: '（超买区）' }
+  if (v <= 30) return { cls: 'up', text: '（超卖区）' }
+  return { cls: '', text: '' }
+})
+
+function fmtN(v) {
+  return v == null ? '—' : v
+}
 
 function scrollToRight() {
   nextTick(() => {
@@ -563,6 +721,13 @@ onBeforeUnmount(() => {
 .sel-bar .k { color: #8492a6; font-size: 11px; }
 .plabel { font-size: 10px; fill: #8492a6; }
 .axis-tag { font-size: 11px; fill: #fff; font-weight: 700; }
+.ind-toggle { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: #5e6d82; cursor: pointer; }
+.ind-toggle input { accent-color: #1a56db; }
+.rsi { font-weight: 700; }
+.rsi.up { color: #21a05a; }
+.rsi.down { color: #d9534f; }
+.macd-wrap { margin-top: 4px; }
+.macd-legend { font-size: 11px; color: #8492a6; }
 .mini.kline { border-color: #1a56db; color: #1a56db; }
 .idx-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 10px; }
 .idx { background: #f7f9fc; border: 1px solid #e4e8ef; border-radius: 10px; padding: 10px 14px; }
