@@ -77,7 +77,7 @@
         <!-- 分时：价格折线 + 面积 -->
         <svg v-if="detail.period === 'minute'" :viewBox="`0 0 ${chartW} 240`"
              width="100%" height="240" preserveAspectRatio="none"
-             @click="onChartEvt" @mousemove="onChartEvt">
+             @click="onChartEvt" @mousemove="onChartEvt" @mouseleave="mouseY = null">
           <g v-for="g in priceGrid" :key="'g' + g.p">
             <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#eef1f5" stroke-width="1" />
             <text :x="chartW - 44" :y="g.y + 4" class="plabel">{{ g.label }}</text>
@@ -87,6 +87,11 @@
           <polyline :points="linePoints(detail.bars.map((b) => b.close), chartW, 210)"
                     fill="none" stroke="#1a56db" stroke-width="2" />
           <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#b8860b" stroke-dasharray="3 3" />
+          <g v-if="mouseY != null">
+            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="#b8860b" stroke-dasharray="3 3" />
+            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="#b8860b" rx="2" />
+            <text :x="chartW - 24" :y="mouseY + 3" text-anchor="middle" class="axis-tag">{{ mouseYPrice?.toFixed(2) }}</text>
+          </g>
           <g v-for="(c, i) in detail.bars" :key="i">
             <text v-if="i % timeTick === 0" :x="i * 6 + 50" y="236" text-anchor="middle"
                   class="tlabel">{{ c.date }}</text>
@@ -94,7 +99,7 @@
         </svg>
         <!-- 日K：蜡烛图 -->
         <svg v-else :viewBox="`0 0 ${chartW} 240`" width="100%" height="240" preserveAspectRatio="none"
-             @click="onChartEvt" @mousemove="onChartEvt">
+             @click="onChartEvt" @mousemove="onChartEvt" @mouseleave="mouseY = null">
           <g v-for="g in priceGrid" :key="'g' + g.p">
             <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#eef1f5" stroke-width="1" />
             <text :x="chartW - 44" :y="g.y + 4" class="plabel">{{ g.label }}</text>
@@ -109,6 +114,11 @@
                   :fill="c.close >= c.open ? '#d9534f' : '#21a05a'" />
             <text v-if="i % timeTick === 0" :x="i * 8 + 54" y="236" text-anchor="middle"
                   class="tlabel">{{ c.date.slice(5) }}</text>
+          </g>
+          <g v-if="mouseY != null">
+            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="#b8860b" stroke-dasharray="3 3" />
+            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="#b8860b" rx="2" />
+            <text :x="chartW - 24" :y="mouseY + 3" text-anchor="middle" class="axis-tag">{{ mouseYPrice?.toFixed(2) }}</text>
           </g>
           <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#b8860b" stroke-dasharray="3 3" />
         </svg>
@@ -185,6 +195,7 @@ const tempProfiles = ref([])
 const detail = ref(null)
 const tempAnchor = ref(null)
 const detailAnchor = ref(null)
+const mouseY = ref(null)
 
 function scrollTo(anchor) {
   nextTick(() => anchor.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
@@ -310,10 +321,19 @@ const selX = computed(() => {
 function onChartEvt(e) {
   const rect = e.currentTarget.getBoundingClientRect()
   const svgX = ((e.clientX - rect.left) / rect.width) * chartW.value
+  const svgY = ((e.clientY - rect.top) / rect.height) * 240
+  mouseY.value = Math.max(10, Math.min(210, svgY))
   const bars = detail.value?.bars || []
   const idx = Math.round((svgX - 50) / chartMeta.value.spacing)
   selIdx.value = Math.max(0, Math.min(bars.length - 1, idx))
 }
+
+// 鼠标 Y 位置反算的价格（显示在十字线右端标签）
+const mouseYPrice = computed(() => {
+  if (mouseY.value == null) return null
+  const { min, max } = chartMeta.value
+  return max - ((mouseY.value - 10) / 200) * (max - min)
+})
 
 function volH(v, bars) {
   const max = Math.max(...bars.map((b) => b.volume)) || 1
@@ -520,6 +540,7 @@ onBeforeUnmount(() => {
 .sel-bar { display: flex; flex-wrap: wrap; gap: 12px; background: #f7f9fc; border: 1px solid #e4e8ef; border-radius: 8px; padding: 8px 12px; font-size: 13px; color: #1f2d3d; margin-bottom: 8px; }
 .sel-bar .k { color: #8492a6; font-size: 11px; }
 .plabel { font-size: 10px; fill: #8492a6; }
+.axis-tag { font-size: 11px; fill: #fff; font-weight: 700; }
 .mini.kline { border-color: #1a56db; color: #1a56db; }
 .idx-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 10px; }
 .idx { background: #f7f9fc; border: 1px solid #e4e8ef; border-radius: 10px; padding: 10px 14px; }

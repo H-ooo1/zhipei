@@ -207,9 +207,12 @@ onBeforeUnmount(() => clearInterval(timer))
 .tip { color: #5e6d82; font-size: 13px; margin: 6px 0 12px; }
 .empty { color: #8492a6; font-size: 14px; padding: 8px 0; }
 .board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
-.board { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-radius: 8px; padding: 10px 14px; min-width: 0; }
+.board { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-radius: 10px; padding: 10px 14px; min-width: 0; background: #f7f9fc; border: 1px solid #eef1f5; }
 .board .bname { color: #1f2d3d; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.board .bpct { font-size: 14px; font-weight: 700; flex: none; font-variant-numeric: tabular-nums; }
+.board .bpct { font-size: 13px; font-weight: 700; flex: none; padding: 3px 10px; border-radius: 14px; font-variant-numeric: tabular-nums; }
+.board .bpct.up { background: #fde3e1; color: #c0392b; }
+.board .bpct.down { background: #ddf2e4; color: #199457; }
+.board.red-bg, .board.green-bg { background: #f7f9fc; border: 1px solid #eef1f5; }
 .rank-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 @media (max-width: 800px) { .rank-duo { grid-template-columns: 1fr; } }
 .rank-t { font-weight: 700; font-size: 14px; margin-bottom: 8px; }
