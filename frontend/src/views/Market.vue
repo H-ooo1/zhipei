@@ -73,7 +73,7 @@
                :class="b.change_pct >= 0 ? 'red-bg' : 'green-bg'" :title="b.name">
             <span class="bname">{{ b.name }}</span>
             <span class="bpct" :class="b.change_pct >= 0 ? 'up' : 'down'">
-              {{ b.change_pct >= 0 ? '+' : '' }}{{ b.change_pct.toFixed(2) }}%
+              {{ b.change_pct == null ? '—' : (b.change_pct >= 0 ? '+' : '') + b.change_pct.toFixed(2) + '%' }}
             </span>
           </div>
         </div>
@@ -85,7 +85,7 @@
                :class="b.change_pct >= 0 ? 'red-bg' : 'green-bg'" :title="b.name">
             <span class="bname">{{ b.name }}</span>
             <span class="bpct" :class="b.change_pct >= 0 ? 'up' : 'down'">
-              {{ b.change_pct >= 0 ? '+' : '' }}{{ b.change_pct.toFixed(2) }}%
+              {{ b.change_pct == null ? '—' : (b.change_pct >= 0 ? '+' : '') + b.change_pct.toFixed(2) + '%' }}
             </span>
           </div>
         </div>
@@ -208,7 +208,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import api from '../api'
 import { useRouter } from 'vue-router'
 
