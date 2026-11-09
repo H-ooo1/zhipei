@@ -35,7 +35,7 @@
     </div>
 
     <!-- K线详情面板 -->
-    <div v-if="detail" class="card detail-card">
+    <div v-if="detail" ref="detailAnchor" class="card detail-card">
       <div class="d-head">
         <div>
           <h2>{{ detail.code }} {{ detail.name }} · K线与实时行情</h2>
@@ -155,77 +155,22 @@
       </template>
     </div>
 
-    <div class="card">
-      <h2>我的自选（{{ watchlist.length }}）</h2>
-      <p class="tip">自选标的的画像自动加载（单次最多 30 只）；首次拉取历史行情约需十几秒，之后 1 小时内走缓存。</p>
-      <p v-if="!watchlist.length" class="empty">自选为空。搜索标的并「☆ 加自选」后，画像会出现在这里。</p>
-      <p v-else-if="wlLoading" class="empty">画像加载中…</p>
-      <p v-else-if="wlError" class="error">{{ wlError }}</p>
-      <div v-else class="profiles">
-        <ProfileCard v-for="q in profiles" :key="q.product_id" :q="q"
-                     :watching="true" @toggle="removeWatch(q.product_id)" />
+    <div v-if="tempProfiles.length" ref="tempAnchor" class="card">
+      <h2>刚查看的画像</h2>
+      <div class="profiles">
+        <ProfileCard v-for="q in tempProfiles" :key="'t' + q.product_id" :q="q"
+                     :watching="inWatchlist(q.product_id)" :show-kline="true"
+                     @toggle="toggleWatchById(q.product_id)" @kline="openDetailById(q.product_id)" />
       </div>
     </div>
-
-    <ProfileCard v-for="q in tempProfiles" :key="'t' + q.product_id" :q="q"
-                 :watching="inWatchlist(q.product_id)" @toggle="toggleWatchById(q.product_id)" />
   </div>
 </template>
 
 <script setup>
-import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import api from '../api'
 import { useRoute } from 'vue-router'
-
-// 单品画像卡片（页内复用的轻量组件）
-const ProfileCard = defineComponent({
-  name: 'ProfileCard',
-  props: { q: { type: Object, required: true }, watching: Boolean },
-  emits: ['toggle'],
-  setup(props, { emit }) {
-    const pct = (v) => (v * 100).toFixed(1) + '%'
-    const sparkPoints = (arr, w, hh) => {
-      const min = Math.min(...arr)
-      const max = Math.max(...arr)
-      const range = max - min || 1
-      return arr.map((v, i) =>
-        `${((i / (arr.length - 1)) * (w - 4) + 2).toFixed(1)},${(hh - 4 - ((v - min) / range) * (hh - 8)).toFixed(1)}`
-      ).join(' ')
-    }
-    return () => h('div', { class: 'profile' }, [
-      h('div', { class: 'p-head' }, [
-        h('div', null, [
-          h('b', null, `${props.q.code} ${props.q.name}`),
-          h('span', { class: `badge r${props.q.risk_label[1]}` }, props.q.risk_label),
-        ]),
-        h('button', {
-          class: ['mini', 'star', { on: props.watching }],
-          onClick: () => emit('toggle'),
-        }, props.watching ? '★ 移出自选' : '☆ 加自选'),
-      ]),
-      props.q.spark && props.q.spark.length > 1
-        ? h('svg', { width: '100%', height: 56, preserveAspectRatio: 'none', viewBox: '0 0 300 56' }, [
-            h('polyline', {
-              points: sparkPoints(props.q.spark, 300, 56),
-              fill: 'none',
-              stroke: props.q.spark[props.q.spark.length - 1] >= props.q.spark[0] ? '#d9534f' : '#21a05a',
-              'stroke-width': 2,
-            }),
-          ])
-        : null,
-      h('div', { class: 'grid4' }, [
-        ['年化收益', pct(props.q.annual_return), props.q.annual_return >= 0 ? 'up' : 'down'],
-        ['年化波动', pct(props.q.annual_vol), ''],
-        ['最大回撤', '-' + pct(props.q.max_drawdown), 'down'],
-        ['夏普比率', String(props.q.sharpe), props.q.sharpe >= 1 ? 'up' : 'flat'],
-      ].map(([k, v, cls]) => h('div', null, [
-        h('p', { class: 'k' }, k),
-        h('p', { class: ['v', cls] }, v),
-      ]))),
-      h('p', { class: 'src' }, '数据源：' + (props.q.data_source.startsWith('akshare') ? '真实历史行情' : '模拟行情（源不可用已降级）')),
-    ])
-  },
-})
+import ProfileCard from '../components/ProfileCard.vue'
 
 const searchQ = ref('')
 const results = ref([])
@@ -237,6 +182,19 @@ const wlLoading = ref(false)
 const wlError = ref('')
 const tempProfiles = ref([])
 const detail = ref(null)
+const tempAnchor = ref(null)
+const detailAnchor = ref(null)
+
+function scrollTo(anchor) {
+  nextTick(() => anchor.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+}
+
+async function openDetailById(pid) {
+  try {
+    const { data } = await api.get(`/products/by-id/${pid}`)
+    await openDetail(data)
+  } catch { /* 忽略 */ }
+}
 const route = useRoute()
 
 async function handleQueryPid() {
@@ -363,6 +321,7 @@ function volH(v, bars) {
 
 async function openDetail(p) {
   detail.value = { product: p, period: 'daily', loading: true, bars: [], data_source: '', rt: null, depth: null, flow: null, code: p.code, name: p.name }
+  scrollTo(detailAnchor)
   await Promise.all([
     loadDetail(p.id, 'daily'),
     loadDepth(p.id),
@@ -450,6 +409,7 @@ async function loadTempProfile(pid) {
   try {
     const { data } = await api.get(`/quant/profile/${pid}`)
     tempProfiles.value = [data, ...tempProfiles.value.filter((x) => x.product_id !== pid)].slice(0, 6)
+    scrollTo(tempAnchor)
   } catch {
     searchError.value = '画像加载失败，请重试'
   }
