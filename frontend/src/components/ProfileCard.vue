@@ -1,7 +1,7 @@
 <template>
   <div class="profile">
     <div class="p-head">
-      <div>
+      <div class="clickable" title="点击查看K线详情" @click="$emit('kline')">
         <b>{{ q.code }} {{ q.name }}</b>
         <span class="badge" :class="'r' + q.risk_label[1]">{{ q.risk_label }}</span>
       </div>
@@ -52,6 +52,8 @@ const sparkPoints = (arr, w, h) => {
 .profile { border: 1px solid #eef1f5; border-radius: 10px; padding: 14px; }
 .p-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .p-ops { display: flex; gap: 6px; }
+.clickable { cursor: pointer; }
+.clickable:hover b { text-decoration: underline; }
 .mini { border: 1px solid #dcdfe6; background: #fff; border-radius: 8px; padding: 4px 12px; cursor: pointer; font-size: 12px; color: #5e6d82; }
 .mini.kline { border-color: #1a56db; color: #1a56db; }
 .mini.star.on { background: #fdf6ec; border-color: #ecd9b0; color: #b8860b; }

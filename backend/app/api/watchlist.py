@@ -129,8 +129,13 @@ def fundflow(product_id: int, user: User = Depends(get_current_user), db: Sessio
 
 
 @quant_router.get("/market-tabs", summary="行情页聚合（大盘状态/指数/涨跌家数/成交额/资金流/板块/个股榜）")
-def market_tabs(user: User = Depends(get_current_user)):
-    return quant.market_tabs()
+def market_tabs(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    data = quant.market_tabs()
+    # 个股榜补充 product_id，支持前端点击跳转标的详情
+    code_to_id = {c: i for i, c in db.query(Product.id, Product.code).all()}
+    for row in data["stock_rank"]["gainers"] + data["stock_rank"]["losers"]:
+        row["pid"] = code_to_id.get(row["code"])
+    return data
 
 
 @quant_router.get("/market-overview", summary="市场概览（大盘指数/板块涨跌榜/板块资金流）")

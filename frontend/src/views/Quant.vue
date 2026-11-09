@@ -16,7 +16,8 @@
 
       <div v-if="results.length" class="results">
         <p class="label">搜索结果（点击「查画像」按需计算）</p>
-        <div v-for="p in results" :key="p.id" class="result-row">
+        <div v-for="p in results" :key="p.id" class="result-row" :title="'点击查看 ' + p.name + ' 详情'"
+             @click="openDetail(p)">
           <span class="name">
             <b>{{ p.code }}</b> {{ p.name }}
             <span class="badge" :class="'r' + p.risk_level">{{ p.risk_label }}</span>
@@ -476,7 +477,8 @@ onBeforeUnmount(() => {
 .error { color: #d33; font-size: 13px; margin-top: 10px; }
 .label { font-size: 12px; color: #8492a6; margin: 14px 0 6px; }
 .results { display: grid; gap: 6px; }
-.result-row { display: flex; justify-content: space-between; align-items: center; border: 1px solid #eef1f5; border-radius: 8px; padding: 8px 12px; }
+.result-row { display: flex; justify-content: space-between; align-items: center; border: 1px solid #eef1f5; border-radius: 8px; padding: 8px 12px;
+  cursor: pointer; }
 .name b { margin-right: 4px; }
 .badge { font-size: 11px; padding: 1px 8px; border-radius: 8px; margin-left: 6px; font-weight: 600; }
 .badge.r1 { background: #eef8f0; color: #237a48; }

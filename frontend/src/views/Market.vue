@@ -100,7 +100,7 @@
         <div>
           <p class="rank-t up">涨幅榜 TOP15</p>
           <table>
-            <tr v-for="s in data.stock_rank.gainers" :key="s.code">
+            <tr v-for="s in data.stock_rank.gainers" :key="s.code" class="stock-row" @click="viewStock(s.pid)">
               <td><b>{{ s.code }}</b> {{ s.name }}</td>
               <td>{{ s.price }}</td>
               <td class="up">+{{ s.change_pct }}%</td>
@@ -110,7 +110,7 @@
         <div>
           <p class="rank-t down">跌幅榜 TOP15</p>
           <table>
-            <tr v-for="s in data.stock_rank.losers" :key="s.code">
+            <tr v-for="s in data.stock_rank.losers" :key="s.code" class="stock-row" @click="viewStock(s.pid)">
               <td><b>{{ s.code }}</b> {{ s.name }}</td>
               <td>{{ s.price }}</td>
               <td class="down">{{ s.change_pct }}%</td>
@@ -125,6 +125,13 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import api from '../api'
+import { useRouter } from 'vue-router'
+
+const router = useRouter()
+
+function viewStock(pid) {
+  if (pid) router.push({ path: '/quant', query: { pid } })
+}
 
 const tab = ref('大盘')
 const boardType = ref('industry')
@@ -208,5 +215,7 @@ onBeforeUnmount(() => clearInterval(timer))
 .rank-t { font-weight: 700; font-size: 14px; margin-bottom: 8px; }
 .rank-duo table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .rank-duo td { padding: 4px 6px; border-bottom: 1px dashed #eef1f5; }
+.stock-row { cursor: pointer; }
+.stock-row:hover { background: #f2f6ff; }
 .rank-duo td:first-child { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

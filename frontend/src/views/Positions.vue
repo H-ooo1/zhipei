@@ -50,7 +50,8 @@
         </tr>
       </thead>
       <tbody>
-        <tr v-for="p in positions" :key="p.position_id">
+        <tr v-for="p in positions" :key="p.position_id" class="stock-row"
+            :title="'点击查看 ' + p.name + ' 详情'" @click="viewStock(p.product_id)">
           <td>{{ p.code }} {{ p.name }}<span class="tag">{{ p.risk_label }}</span></td>
           <td>{{ p.quantity }}</td>
           <td>¥{{ p.principal.toFixed(2) }}</td>
@@ -115,6 +116,8 @@ th { color: #5e6d82; font-weight: 600; }
 .down { color: #21a05a; font-weight: 600; }
 .flat { color: #8492a6; }
 .erosion { color: #b8860b; }
+.stock-row { cursor: pointer; }
+.stock-row:hover { background: #f2f6ff; }
 .note { margin-top: 14px; font-size: 12px; color: #8492a6; }
 .quant-title { margin-top: 32px; }
 .section { margin-top: 28px; }
@@ -125,5 +128,7 @@ th { color: #5e6d82; font-weight: 600; }
 .stat .value { font-size: 17px; font-weight: 700; margin-top: 4px; }
 .stat .sub { font-size: 11px; color: #8492a6; margin-top: 2px; }
 .erosion { color: #b8860b; }
+.stock-row { cursor: pointer; }
+.stock-row:hover { background: #f2f6ff; }
 .src { color: #8492a6; font-size: 12px; }
 </style>

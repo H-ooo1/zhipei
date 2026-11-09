@@ -15,7 +15,7 @@
       </div>
       <div class="plist">
         <div v-for="p in displayList" :key="p.id" class="prow" :class="{ selected: p.id === selectedId }" @click="select(p)">
-          <div class="prow-main">
+          <div class="prow-main" :title="'点击查看 ' + p.name + ' K线详情'" @click.stop="viewKline(p)">
             <b>{{ p.code }}</b> {{ p.name }}
             <span class="badge" :class="'r' + p.risk_level">{{ p.risk_label }}</span>
           </div>
@@ -307,6 +307,8 @@ onMounted(async () => {
 .badge.r3 { background: #e8f0fe; color: #1a56db; }
 .badge.r4 { background: #fdf6ec; color: #b8860b; }
 .badge.r5 { background: #fef0f0; color: #d9534f; }
+.prow-main { cursor: pointer; }
+.prow-main:hover b { text-decoration: underline; }
 .prow-meta { display: flex; gap: 12px; margin-top: 4px; font-size: 12px; color: #5e6d82; align-items: center; }
 .ops { display: flex; gap: 6px; margin-left: auto; }
 .mini { border: 1px solid #dcdfe6; background: #fff; border-radius: 6px; padding: 2px 10px; cursor: pointer; font-size: 11px; color: #5e6d82; }
