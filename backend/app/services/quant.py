@@ -7,6 +7,7 @@
 """
 
 import math
+import threading
 from datetime import datetime, timedelta
 
 TRADING_DAYS = 244  # A股年交易日
@@ -105,6 +106,7 @@ SPOT_TTL = 60            # 实时快照缓存 1 分钟（轮询折中）
 
 _kline_cache: dict[tuple, tuple[datetime, list[dict]]] = {}
 _spot_cache: dict[str, tuple[datetime, dict[str, dict]]] = {}
+_spot_refreshing: set[str] = set()
 
 
 def _kline_daily(code: str, product_type: str) -> list[dict] | None:
@@ -187,13 +189,8 @@ def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
     return {"bars": bars, "data_source": source}
 
 
-def _fetch_spot(product_type: str) -> dict[str, dict] | None:
-    """全市场实时快照（东财），按产品类型分表缓存 1 分钟。"""
-    now = datetime.now()
-    key = "stock" if product_type == "stock" else "etf"
-    hit = _spot_cache.get(key)
-    if hit and (now - hit[0]).total_seconds() < SPOT_TTL:
-        return hit[1]
+def _pull_spot(product_type: str) -> dict[str, dict] | None:
+    """拉全市场快照（东财），返回 {code: quote}；失败返回 None。"""
     try:
         import akshare as ak
 
@@ -213,11 +210,47 @@ def _fetch_spot(product_type: str) -> dict[str, dict] | None:
                 "turnover_rate": _f(r.get("换手率")),
                 "volume_ratio": _f(r.get("量比")),
             }
-        _spot_cache[key] = (now, data)
-        return data
+        return data or None
     except Exception as exc:
         logger.warning("实时快照拉取失败(%s): %s", product_type, exc)
         return None
+
+
+def _refresh_spot_async(product_type: str) -> None:
+    """后台静默刷新快照缓存（stale-while-revalidate），同类型去重。"""
+    import threading
+
+    if product_type in _spot_refreshing:
+        return
+    _spot_refreshing.add(product_type)
+
+    def worker():
+        try:
+            data = _pull_spot(product_type)
+            if data:
+                _spot_cache[product_type] = (datetime.now(), data)
+        finally:
+            _spot_refreshing.discard(product_type)
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
+def _fetch_spot(product_type: str) -> dict[str, dict] | None:
+    """全市场实时快照：未过期返回缓存；过期返回旧值并后台刷新（stale-while-revalidate，
+    绝不让用户在线等待行情源）；冷启动无缓存时才同步拉取一次（启动预热已兜底）。"""
+    now = datetime.now()
+    hit = _spot_cache.get(product_type)
+    if hit:
+        age = (now - hit[0]).total_seconds()
+        if age < SPOT_TTL:
+            return hit[1]
+        _refresh_spot_async(product_type)  # 过期：立即返回旧值，后台刷新
+        return hit[1]
+
+    data = _pull_spot(product_type)  # 冷启动罕见路径
+    if data:
+        _spot_cache[product_type] = (now, data)
+    return data
 
 
 def _f(v):
@@ -440,18 +473,81 @@ def stock_rank() -> dict:
     return {"gainers": rows[:15], "losers": rows[-15:][::-1]}
 
 
+def live_price(code: str, product_type: str, fallback: float) -> float:
+    """实时价：优先取行情快照（1 分钟内新鲜），取不到回落到库内静态价。"""
+    spot = _fetch_spot(product_type)
+    if spot and code in spot and spot[code].get("price"):
+        return spot[code]["price"]
+    return fallback
+
+
+def update_product_prices(db) -> int:
+    """启动时把全池股票与精选 ETF 的 latest_price 刷新为实时价。返回更新条数。"""
+    from sqlalchemy import text as _text
+
+    from app.models import Product
+
+    updated = 0
+    spot = _fetch_spot("stock")
+    if spot:
+        params = [{"c": c, "p": v["price"]} for c, v in spot.items() if v.get("price")]
+        if params:
+            db.execute(_text("UPDATE products SET latest_price = :p WHERE code = :c"), params)
+            updated += len(params)
+    etf_spot = _fetch_spot("fund")
+    if etf_spot:
+        codes = [c for (c,) in db.query(Product.code).filter(Product.curated == 1).all()]
+        params = [{"c": c, "p": etf_spot[c]["price"]} for c in codes
+                  if c in etf_spot and etf_spot[c].get("price")]
+        if params:
+            db.execute(_text("UPDATE products SET latest_price = :p WHERE code = :c"), params)
+            updated += len(params)
+    db.commit()
+    return updated
+
+
+def board_concepts() -> dict:
+    """概念板块涨跌幅全量（东财概念板块）。"""
+    now = datetime.now()
+    hit = _sector_cache.get("concept")
+    if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
+        return {"available": True, "all": hit[1]}
+    try:
+        import akshare as ak
+
+        df = ak.stock_board_concept_name_em()
+        rows = [{"name": str(r["板块名称"]), "change_pct": _f(r.get("涨跌幅"))}
+                for _, r in df.iterrows() if r.get("涨跌幅") == r.get("涨跌幅")]
+        rows.sort(key=lambda x: x["change_pct"], reverse=True)
+        _sector_cache["concept"] = (now, rows)
+        return {"available": True, "all": rows}
+    except Exception as exc:
+        logger.warning("概念板块拉取失败: %s", exc)
+        return {"available": False, "all": [], "message": "概念板块数据不可用"}
+
+
 def market_tabs() -> dict:
-    """行情页聚合数据（缓存 60 秒）。"""
+    """行情页聚合数据：各数据源并行拉取（缓存 60 秒）。"""
     now = datetime.now()
     hit = _tabs_cache.get("tabs")
     if hit and (now - hit[0]).total_seconds() < SPOT_TTL:
         return hit[1]
 
-    indices = market_indices()
-    ad = advance_decline_stats()
-    fund = market_fund_flow_today()
-    sectors = board_sectors()
-    rank = stock_rank()
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        f_idx = pool.submit(market_indices)
+        f_ad = pool.submit(advance_decline_stats)
+        f_fund = pool.submit(market_fund_flow_today)
+        f_sector = pool.submit(board_sectors)
+        f_concept = pool.submit(board_concepts)
+        f_rank = pool.submit(stock_rank)
+        indices = f_idx.result()
+        ad = f_ad.result()
+        fund = f_fund.result()
+        sectors = f_sector.result()
+        concepts = f_concept.result()
+        rank = f_rank.result()
 
     payload = {
         "status": market_status(),
@@ -459,6 +555,7 @@ def market_tabs() -> dict:
         "advance_decline": ad,
         "fund_flow": fund,
         "boards": sectors,
+        "concepts": concepts,
         "stock_rank": rank,
     }
     _tabs_cache["tabs"] = (now, payload)

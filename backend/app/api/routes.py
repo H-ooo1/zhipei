@@ -38,7 +38,7 @@ def list_products(search: str = "", type: str = "", limit: int = 60,
             "risk_label": risk_label(p.risk_level),
             "commission_rate": p.commission_rate,
             "management_fee_rate": p.management_fee_rate,
-            "latest_price": p.latest_price,
+            "latest_price": quant.live_price(p.code, p.product_type, p.latest_price),
             "curated": bool(p.curated),
         }
         for p in items
@@ -161,10 +161,11 @@ def adaptation_check(
     quantity = 0.0
     if result.decision in ("allow", "warn"):
         order.status = "filled"
+        trade_price = quant.live_price(product.code, product.product_type, product.latest_price)
         commission = round(body.amount * product.commission_rate, 2)
-        quantity = round(body.amount / product.latest_price, 4)
+        quantity = round(body.amount / trade_price, 4)
         db.add(Trade(order_id=order.id, user_id=user.id, product_id=product.id,
-                     direction="buy", quantity=quantity, price=product.latest_price,
+                     direction="buy", quantity=quantity, price=trade_price,
                      amount=body.amount, commission=commission))
 
         position = (db.query(Position)
@@ -222,7 +223,8 @@ def my_positions(user: User = Depends(get_current_user), db: Session = Depends(g
     )
     result = []
     for pos, product in positions:
-        market_value = round(pos.quantity * product.latest_price, 2)
+        price = quant.live_price(product.code, product.product_type, product.latest_price)
+        market_value = round(pos.quantity * price, 2)
         principal = round(pos.principal, 2)
         commission = round(pos.commission_paid, 2)
         management = _management_fee(pos, product)
@@ -238,7 +240,7 @@ def my_positions(user: User = Depends(get_current_user), db: Session = Depends(g
             "commission_paid": commission,        # 累计佣金
             "management_fee": management,         # 累计管理费（按持有天数计提）
             "total_fee": total_fee,               # 总费用 = 佣金 + 管理费
-            "latest_price": product.latest_price,
+            "latest_price": price,
             "market_value": market_value,         # 当前市值
             "pnl_ex_fee": round(market_value - principal, 2),                  # 不含费盈亏
             "pnl_in_fee": round(market_value - principal - total_fee, 2),      # 含费盈亏（佣金+管理费）
@@ -266,10 +268,11 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
         raise HTTPException(400, "持仓份额不足")
 
     qty = round(body.quantity, 4)
-    sell_amount = round(qty * product.latest_price, 2)
+    sell_price = quant.live_price(product.code, product.product_type, product.latest_price)
+    sell_amount = round(qty * sell_price, 2)
     commission = round(sell_amount * product.commission_rate, 2)
     avg_cost = position.principal / position.quantity if position.quantity > 1e-9 else 0.0
-    realized = round((product.latest_price - avg_cost) * qty - commission, 2)
+    realized = round((sell_price - avg_cost) * qty - commission, 2)
 
     order = Order(user_id=user.id, product_id=product.id, direction="sell",
                   amount=sell_amount, status="filled")
@@ -277,7 +280,7 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
     db.flush()
 
     db.add(Trade(order_id=order.id, user_id=user.id, product_id=product.id,
-                 direction="sell", quantity=qty, price=product.latest_price,
+                 direction="sell", quantity=qty, price=sell_price,
                  amount=sell_amount, commission=commission, realized_pnl=realized))
 
     position.quantity = round(position.quantity - qty, 4)
@@ -306,7 +309,8 @@ def portfolio_summary(user: User = Depends(get_current_user), db: Session = Depe
             .join(Product, Position.product_id == Product.id)
             .filter(Position.user_id == user.id)
             .all())
-    total_market = sum(round(p.quantity * prod.latest_price, 2) for p, prod in rows)
+    total_market = sum(round(p.quantity * quant.live_price(prod.code, prod.product_type, prod.latest_price), 2)
+                       for p, prod in rows)
     total_principal = sum(round(p.principal, 2) for p, _ in rows)
     total_commission = sum(round(p.commission_paid, 2) for p, _ in rows)
     total_management = sum(_management_fee(p, prod) for p, prod in rows)
@@ -353,6 +357,6 @@ def product_by_id(product_id: int, db: Session = Depends(get_db)):
         "id": p.id, "code": p.code, "name": p.name,
         "product_type": p.product_type, "risk_level": p.risk_level,
         "risk_label": risk_label(p.risk_level),
-        "commission_rate": p.commission_rate, "latest_price": p.latest_price,
+        "commission_rate": p.commission_rate, "latest_price": quant.live_price(p.code, p.product_type, p.latest_price),
         "curated": bool(p.curated),
     }

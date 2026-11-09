@@ -50,25 +50,28 @@ def _ensure_stock_pool():
         except Exception as exc:  # 同步失败不影响启动
             print(f"[启动] A股全池同步跳过: {exc}")
 
-        # 预热精选池日K缓存（21只 × 每只1-2秒，后台静默完成）
+        # 预热：精选池日K缓存 + 全池价格刷新为实时价 + 行情页聚合首载
         try:
             from app.core.database import SessionLocal
             from app.models import Product
-            from app.services.quant import get_kline
+            from app.services.quant import get_kline, market_tabs, update_product_prices
 
             db = SessionLocal()
             try:
+                updated = update_product_prices(db)
                 curated = (db.query(Product)
                            .filter(Product.curated == 1)
                            .order_by(Product.risk_level)
                            .all())
                 for p in curated:
                     get_kline(p.code, p.product_type, "daily")
-                print(f"[启动] 精选池日K预热完成: {len(curated)} 只")
+                print(f"[启动] 价格刷新 {updated} 条 | 精选池日K预热 {len(curated)} 只")
             finally:
                 db.close()
+            market_tabs()  # 行情页聚合预热（并行拉取）
+            print("[启动] 行情页聚合预热完成")
         except Exception as exc:
-            print(f"[启动] 日K预热跳过: {exc}")
+            print(f"[启动] 预热跳过: {exc}")
 
     threading.Thread(target=worker, daemon=True).start()
 

@@ -57,17 +57,39 @@
 
     <!-- 板块 -->
     <div v-else-if="tab === '板块'" class="card">
-      <h2>行业板块涨跌幅</h2>
-      <p class="tip">全部行业板块按涨跌幅排序，红涨绿跌，可作为选股参考。</p>
-      <p v-if="!data.boards.available" class="empty">{{ data.boards.message || '板块数据不可用' }}</p>
-      <div v-else class="board-grid">
-        <div v-for="b in allBoards" :key="b.name" class="board" :class="b.change_pct >= 0 ? 'red-bg' : 'green-bg'">
-          <span class="bname">{{ b.name }}</span>
-          <span class="bpct" :class="b.change_pct >= 0 ? 'up' : 'down'">
-            {{ b.change_pct >= 0 ? '+' : '' }}{{ b.change_pct }}%
-          </span>
+      <div class="b-head">
+        <h2>{{ boardType === 'industry' ? '行业板块' : '概念板块' }}涨跌幅</h2>
+        <div class="sub-tabs">
+          <button :class="{ active: boardType === 'industry' }" @click="boardType = 'industry'">行业</button>
+          <button :class="{ active: boardType === 'concept' }" @click="boardType = 'concept'">概念</button>
         </div>
       </div>
+      <p class="tip">全部板块按涨跌幅排序，红涨绿跌，可作为选股参考。</p>
+
+      <template v-if="boardType === 'industry'">
+        <p v-if="!data.boards.available" class="empty">{{ data.boards.message || '板块数据不可用' }}</p>
+        <div v-else class="board-grid">
+          <div v-for="b in data.boards.all" :key="b.name" class="board"
+               :class="b.change_pct >= 0 ? 'red-bg' : 'green-bg'">
+            <span class="bname">{{ b.name }}</span>
+            <span class="bpct" :class="b.change_pct >= 0 ? 'up' : 'down'">
+              {{ b.change_pct >= 0 ? '+' : '' }}{{ b.change_pct }}%
+            </span>
+          </div>
+        </div>
+      </template>
+      <template v-else>
+        <p v-if="!data.concepts.available" class="empty">{{ data.concepts.message || '概念板块数据不可用' }}</p>
+        <div v-else class="board-grid">
+          <div v-for="b in data.concepts.all" :key="b.name" class="board"
+               :class="b.change_pct >= 0 ? 'red-bg' : 'green-bg'">
+            <span class="bname">{{ b.name }}</span>
+            <span class="bpct" :class="b.change_pct >= 0 ? 'up' : 'down'">
+              {{ b.change_pct >= 0 ? '+' : '' }}{{ b.change_pct }}%
+            </span>
+          </div>
+        </div>
+      </template>
     </div>
 
     <!-- 个股 -->
@@ -105,10 +127,9 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import api from '../api'
 
 const tab = ref('大盘')
+const boardType = ref('industry')
 const data = ref(null)
 let timer = null
-
-const allBoards = computed(() => data.value?.boards?.all || [])
 
 const adWidth = computed(() => {
   const ad = data.value?.advance_decline
@@ -149,6 +170,10 @@ onBeforeUnmount(() => clearInterval(timer))
 .tabs button { flex: 1; border: 0; background: #fff; color: #5e6d82; padding: 12px 0; border-radius: 12px; cursor: pointer; font-size: 16px; font-weight: 600; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
 .tabs button.active { background: #1a56db; color: #fff; }
 .card { background: #fff; border-radius: 12px; padding: 22px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+.b-head { display: flex; justify-content: space-between; align-items: center; }
+.sub-tabs { display: flex; gap: 6px; }
+.sub-tabs button { border: 1px solid #dcdfe6; background: #fff; color: #5e6d82; padding: 4px 16px; border-radius: 14px; cursor: pointer; font-size: 12px; }
+.sub-tabs button.active { background: #1a56db; border-color: #1a56db; color: #fff; }
 .status-row { display: flex; justify-content: space-between; align-items: center; }
 .status { font-size: 22px; font-weight: 700; }
 .date { color: #5e6d82; font-size: 13px; margin-top: 2px; }
