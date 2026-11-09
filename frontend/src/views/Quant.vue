@@ -55,6 +55,8 @@
         </div>
         <div class="d-ops">
           <button class="mini" :class="{ on: detail.period === 'daily' }" @click="setPeriod('daily')">日K</button>
+          <button class="mini" :class="{ on: detail.period === 'weekly' }" @click="setPeriod('weekly')">周K</button>
+          <button class="mini" :class="{ on: detail.period === 'monthly' }" @click="setPeriod('monthly')">月K</button>
           <button class="mini" :class="{ on: detail.period === 'minute' }" @click="setPeriod('minute')">分时</button>
           <button class="mini" @click="detail = null">收起</button>
         </div>
@@ -74,9 +76,11 @@
           <span>成交量 {{ fmtVol(selBar.volume) }}</span>
           <span class="k">← 移动鼠标或点击查看任一时刻</span>
         </div>
+        <!-- 图表区（横向滚动，可回看历史日期） -->
+        <div class="chart-scroll" ref="scrollRef">
         <!-- 分时：价格折线 + 面积 -->
         <svg v-if="detail.period === 'minute'" :viewBox="`0 0 ${chartW} 240`"
-             width="100%" height="240" preserveAspectRatio="none"
+             :width="chartW" height="240" preserveAspectRatio="none"
              @click="onChartEvt" @mousemove="onChartEvt" @mouseleave="mouseY = null">
           <g v-for="g in priceGrid" :key="'g' + g.p">
             <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#eef1f5" stroke-width="1" />
@@ -98,7 +102,7 @@
           </g>
         </svg>
         <!-- 日K：蜡烛图 -->
-        <svg v-else :viewBox="`0 0 ${chartW} 240`" width="100%" height="240" preserveAspectRatio="none"
+        <svg v-else :viewBox="`0 0 ${chartW} 240`" :width="chartW" height="240" preserveAspectRatio="none"
              @click="onChartEvt" @mousemove="onChartEvt" @mouseleave="mouseY = null">
           <g v-for="g in priceGrid" :key="'g' + g.p">
             <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#eef1f5" stroke-width="1" />
@@ -124,12 +128,13 @@
         </svg>
         <!-- 成交量柱 -->
         <p class="vol-title">成交量</p>
-        <svg :viewBox="`0 0 ${chartW} 60`" width="100%" height="60" preserveAspectRatio="none">
+        <svg :viewBox="`0 0 ${chartW} 60`" :width="chartW" height="60" preserveAspectRatio="none">
           <rect v-for="(c, i) in detail.bars" :key="i" :x="i * 8 + 50" width="8"
                 :y="60 - volH(c.volume, detail.bars)" :height="volH(c.volume, detail.bars)"
                 :fill="c.close >= c.open ? '#d9534f' : '#21a05a'" opacity="0.7" />
         </svg>
-        <p class="kline-note">红=收涨，绿=收跌；右轴为价格；上图为{{ detail.period === 'daily' ? '日K（近120个交易日，前复权）' : '1分钟分时（当日）' }}，下图为对应成交量。</p>
+        </div>
+        <p class="kline-note">红=收涨，绿=收跌；右轴为价格；图表可左右滑动回看更早日期（{{ periodLabel }}）。鼠标悬停/点击可定位任一时刻。</p>
 
         <!-- 五档盘口 + 资金流向 -->
         <div class="duo">
@@ -219,7 +224,20 @@ async function handleQueryPid() {
 }
 let refreshTimer = null
 
-const timeTick = computed(() => Math.max(1, Math.ceil((detail.value?.bars?.length || 120) / 8)))
+const timeTick = computed(() => Math.max(1, Math.ceil((detail.value?.bars?.length || 120) / 10)))
+
+const periodLabel = computed(() => ({
+  daily: '日K，近3年，前复权', weekly: '周K，由日K聚合，近3年',
+  monthly: '月K，由日K聚合，近3年', minute: '1分钟分时（当日）',
+})[detail.value?.period] || '')
+
+const scrollRef = ref(null)
+
+function scrollToRight() {
+  nextTick(() => {
+    if (scrollRef.value) scrollRef.value.scrollLeft = scrollRef.value.scrollWidth
+  })
+}
 
 const flowRows = computed(() => {
   const f = detail.value?.flow
@@ -391,6 +409,7 @@ async function loadDetail(pid, period) {
     detail.value.bars = data.bars
     detail.value.data_source = data.data_source
     selIdx.value = -1
+    scrollToRight()
   } catch {
     detail.value.error = 'K线加载失败，请重试'
   } finally {
@@ -535,6 +554,9 @@ onBeforeUnmount(() => {
 .up { color: #d9534f; }
 .down { color: #21a05a; }
 .kline-src { font-size: 11px; color: #8492a6; margin-bottom: 6px; }
+.chart-scroll { overflow-x: auto; }
+.chart-scroll::-webkit-scrollbar { height: 10px; }
+.chart-scroll::-webkit-scrollbar-thumb { background: #c4cfe0; border-radius: 5px; }
 .vol-title { font-size: 11px; color: #8492a6; margin: 4px 0 2px; }
 .kline-note { font-size: 11px; color: #8492a6; margin-top: 6px; }
 .sel-bar { display: flex; flex-wrap: wrap; gap: 12px; background: #f7f9fc; border: 1px solid #e4e8ef; border-radius: 8px; padding: 8px 12px; font-size: 13px; color: #1f2d3d; margin-bottom: 8px; }

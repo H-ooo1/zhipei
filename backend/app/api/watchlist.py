@@ -89,11 +89,11 @@ def single_profile(product_id: int, user: User = Depends(get_current_user), db: 
     return _profile_payload(p)
 
 
-@quant_router.get("/kline/{product_id}", summary="K线数据（日K/分时，OHLCV）")
+@quant_router.get("/kline/{product_id}", summary="K线数据（日K近3年/周K/月K/分时，OHLCV）")
 def kline(product_id: int, period: str = "daily",
           user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    if period not in ("daily", "minute"):
-        raise HTTPException(400, "period 仅支持 daily / minute")
+    if period not in ("daily", "weekly", "monthly", "minute"):
+        raise HTTPException(400, "period 仅支持 daily / weekly / monthly / minute")
     p = db.get(Product, product_id)
     if not p:
         raise HTTPException(404, "产品不存在")

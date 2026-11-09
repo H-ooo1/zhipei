@@ -114,7 +114,7 @@ def _kline_daily(code: str, product_type: str) -> list[dict] | None:
         import akshare as ak
 
         end = datetime.now().strftime("%Y%m%d")
-        start = (datetime.now() - timedelta(days=200)).strftime("%Y%m%d")
+        start = (datetime.now() - timedelta(days=1100)).strftime("%Y%m%d")  # 约3年，支持回看
         if product_type == "stock":
             df = ak.stock_zh_a_hist(symbol=code, period="daily",
                                     start_date=start, end_date=end, adjust="qfq")
@@ -126,7 +126,7 @@ def _kline_daily(code: str, product_type: str) -> list[dict] | None:
              "low": float(r["最低"]), "high": float(r["最高"]), "volume": float(r["成交量"])}
             for _, r in df.iterrows()
         ]
-        return bars[-120:] if len(bars) >= 10 else None
+        return bars[-800:] if len(bars) >= 10 else None
     except Exception as exc:
         logger.warning("日K拉取失败 %s: %s", code, exc)
         return None
@@ -171,20 +171,63 @@ def _synthetic_kline(code: str, n: int = 120) -> list[dict]:
     return bars
 
 
+def _resample_kline(bars: list[dict], kind: str) -> list[dict]:
+    """日K聚合为周K/月K（开=首日开，收=末日收，高/低取极值，量累加）。"""
+    groups: dict[str, dict] = {}
+    order: list[str] = []
+    for b in bars:
+        d = datetime.strptime(b["date"], "%Y-%m-%d")
+        if kind == "weekly":
+            iso = d.isocalendar()
+            key = f"{iso[0]}-W{iso[1]:02d}"
+        else:
+            key = b["date"][:7]
+        if key not in groups:
+            groups[key] = {"date": b["date"], "open": b["open"], "close": b["close"],
+                           "high": b["high"], "low": b["low"], "volume": 0.0}
+            order.append(key)
+        g = groups[key]
+        g["close"] = b["close"]
+        g["high"] = max(g["high"], b["high"])
+        g["low"] = min(g["low"], b["low"])
+        g["volume"] += b["volume"]
+        g["date"] = b["date"]  # 组内最后一个交易日
+    return [groups[k] for k in order]
+
+
 def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
-    """K线数据（带缓存 + 降级）。"""
-    key = (code, period)
+    """K线数据（带缓存 + 降级）。daily 3年；weekly/monthly 由日K聚合。"""
     now = datetime.now()
-    ttl = KLINE_TTL if period == "daily" else MINUTE_TTL
+    key = (code, period)
+    ttl = MINUTE_TTL if period == "minute" else KLINE_TTL
     hit = _kline_cache.get(key)
     if hit and (now - hit[0]).total_seconds() < ttl:
         return {"bars": hit[1], "data_source": "cache"}
 
-    bars = _kline_daily(code, product_type) if period == "daily" else _kline_minute(code, product_type)
     source = "akshare（东方财富真实行情）"
-    if bars is None:
-        bars = _synthetic_kline(code, 120 if period == "daily" else 240)
-        source = "offline_sim（行情源不可用，降级为模拟K线）"
+    if period == "minute":
+        bars = _kline_minute(code, product_type)
+        if bars is None:
+            bars = _synthetic_kline(code, 240)
+            source = "offline_sim（行情源不可用，降级为模拟K线）"
+    else:
+        # 日K为基准（带独立缓存），周K/月K由日K聚合
+        daily_key = (code, "daily")
+        dhit = _kline_cache.get(daily_key)
+        if dhit and (now - dhit[0]).total_seconds() < ttl:
+            daily = dhit[1]
+            src_daily = "cache"
+        else:
+            daily = _kline_daily(code, product_type)
+            if daily is None:
+                daily = _synthetic_kline(code, 120)
+                src_daily = "offline_sim"
+            else:
+                src_daily = "akshare"
+            _kline_cache[daily_key] = (now, daily)
+        source = source if src_daily == "akshare" else "offline_sim（行情源不可用，降级为模拟K线）"
+        bars = daily if period == "daily" else _resample_kline(daily, period)
+
     _kline_cache[key] = (now, bars)
     return {"bars": bars, "data_source": source}
 
