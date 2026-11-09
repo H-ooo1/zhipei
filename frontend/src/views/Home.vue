@@ -1,13 +1,49 @@
 <template>
   <div class="home">
-    <!-- Hero -->
+    <!-- Hero：左文案 + 右产品示意 -->
     <section class="hero">
-      <div class="hero-inner">
-        <p class="eyebrow">投资者风险适配与模拟交易系统</p>
-        <h1>先测评，后交易。<br/>超配拦截，全程留痕。</h1>
+      <div class="hero-left">
+        <p class="eyebrow">智配 · 投资者风险适配与模拟交易系统</p>
+        <h1>把适当性管理<br/>做成每一次交易的<br/>默认动作</h1>
+        <p class="sub">
+          风险测评定位你的承受能力，规则引擎逐笔判定，
+          超配拦截、AI 解释、全程留痕——在模拟盘里学会敬畏风险。
+        </p>
         <div class="cta">
           <RouterLink class="btn primary" to="/assessment">开始风险测评</RouterLink>
           <RouterLink class="btn ghost" to="/trade">进入模拟交易</RouterLink>
+        </div>
+        <div class="hero-stats">
+          <div><b>{{ curatedCount }}</b><span>精选标的</span></div>
+          <div><b>5590</b><span>全A股可交易</span></div>
+          <div><b>C1–C10</b><span>等级细分</span></div>
+          <div><b>52 条</b><span>自动化测试</span></div>
+        </div>
+      </div>
+
+      <!-- 右侧：适配检查结果示意卡（产品核心可视化） -->
+      <div class="hero-right">
+        <div class="mock">
+          <div class="mock-title">模拟 · 适配性检查</div>
+          <div class="mock-row">
+            <span>您的等级</span><b class="c-tag">C3 平衡型</b>
+          </div>
+          <div class="mock-row">
+            <span>目标产品</span><b>贵州茅台 <em class="r5">R5</em></b>
+          </div>
+          <div class="mock-verdict block">
+            <p class="v-line">⛔ 拦截 <span class="rule">R-OVER-02</span></p>
+            <p class="v-reason">超出承受能力两级，已转人工复核；AI 已生成本笔交易的个性化说明。</p>
+          </div>
+          <div class="mock-verdict warn">
+            <p class="v-line">⚠️ 超一级 <span class="rule">R-OVER-01</span></p>
+            <p class="v-reason">提示后可继续参与，该笔操作将记录留痕。</p>
+          </div>
+          <div class="mock-verdict allow">
+            <p class="v-line">✅ 适配放行 <span class="rule">R-MATCH-01</span></p>
+            <p class="v-reason">佣金实时计入成本，持仓页可见费用侵蚀。</p>
+          </div>
+          <p class="mock-foot">真实演示：进入「模拟交易」即可体验</p>
         </div>
       </div>
     </section>
@@ -18,7 +54,7 @@
     <!-- 快捷入口 -->
     <section class="entries">
       <RouterLink v-for="e in entries" :key="e.title" :to="e.to" class="entry">
-        <span class="icon">{{ e.icon }}</span>
+        <span class="icon" :style="{ background: e.bg }">{{ e.icon }}</span>
         <div>
           <h3>{{ e.title }}</h3>
           <p>{{ e.desc }}</p>
@@ -30,8 +66,6 @@
     <p class="disclaimer">
       课程演示项目 · 全部交易为模拟盘，不涉及真实资金 · 内容不构成投资建议
     </p>
-
-    <button class="ai-fab" @click="goAi">🤖 问AI</button>
   </div>
 </template>
 
@@ -41,79 +75,77 @@ import { RouterLink } from 'vue-router'
 import api from '../api'
 import MarketOverview from '../components/MarketOverview.vue'
 
+const curatedCount = ref(21)
+
 const entries = [
-  { icon: '🤖', title: '问AI', desc: '投资教育问答 · 结合你的风险等级', to: '/ai' },
-  { icon: '📋', title: '风险测评', desc: '10 题定 C1–C10 风险等级', to: '/assessment' },
-  { icon: '🛡️', title: '模拟交易', desc: '适配检查 · 放行/警示/拦截', to: '/trade' },
-  { icon: '💼', title: '我的持仓', desc: '费用揭示 · 资产总览', to: '/positions' },
-  { icon: '📈', title: '行情与画像', desc: 'K线 · 板块 · 资金流向', to: '/market' },
+  { icon: '🤖', bg: '#e8f0fe', title: '问AI', desc: '投资教育问答，结合你的风险等级', to: '/ai' },
+  { icon: '📈', bg: '#eef8f0', title: '行情', desc: '指数分时 · 板块 · 资金流向', to: '/market' },
+  { icon: '💼', bg: '#fdf6ec', title: '我的持仓', desc: '费用揭示 · 资产总览', to: '/positions' },
+  { icon: '⭐', bg: '#f4effd', title: '自选', desc: '关注的标的实时盯', to: '/watchlist' },
 ]
 
-import { useRouter } from 'vue-router'
-
-const router = useRouter()
-
-function goAi() {
-  router.push('/ai')
-}
-
-onMounted(() => { /* 市场概览组件自带加载 */ })
+onMounted(async () => {
+  try {
+    const { data } = await api.get('/products')
+    curatedCount.value = data.length
+  } catch { /* 未登录保持默认 */ }
+})
 </script>
 
 <style scoped>
-.home { display: grid; gap: 20px; }
+.home { display: grid; gap: 22px; }
 
+/* Hero：左右两栏 */
 .hero {
-  border-radius: 16px; padding: 52px 44px;
-  background: linear-gradient(135deg, #1a56db 0%, #3b82f6 55%, #60a5fa 100%);
-  color: #fff;
+  border-radius: 16px; padding: 48px 44px 40px;
+  background: linear-gradient(120deg, #101a33 0%, #1a56db 130%);
+  color: #fff; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 44px; align-items: center;
 }
-.eyebrow { font-size: 13px; opacity: .85; letter-spacing: 2px; margin-bottom: 12px; }
-.hero h1 { font-size: 34px; line-height: 1.5; margin-bottom: 22px; }
-.cta { display: flex; gap: 12px; }
-.btn { padding: 12px 30px; border-radius: 10px; text-decoration: none; font-size: 15px; font-weight: 600; }
+@media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
+.eyebrow { font-size: 13px; opacity: .8; letter-spacing: 2px; margin-bottom: 14px; }
+.hero h1 { font-size: 36px; line-height: 1.4; margin-bottom: 16px; }
+.sub { font-size: 14px; line-height: 2; opacity: .92; max-width: 480px; margin-bottom: 24px; }
+.cta { display: flex; gap: 12px; margin-bottom: 30px; }
+.btn { padding: 12px 28px; border-radius: 10px; text-decoration: none; font-size: 15px; font-weight: 600; }
 .btn.primary { background: #fff; color: #1a56db; }
-.btn.ghost { border: 1.5px solid rgba(255,255,255,.7); color: #fff; }
+.btn.ghost { border: 1.5px solid rgba(255,255,255,.65); color: #fff; }
+.hero-stats { display: flex; gap: 34px; }
+.hero-stats div { display: flex; flex-direction: column; }
+.hero-stats b { font-size: 20px; }
+.hero-stats span { font-size: 11px; opacity: .75; margin-top: 2px; }
 
+/* 右侧产品示意卡 */
+.hero-right { display: flex; justify-content: center; }
+.mock {
+  width: 100%; max-width: 380px; background: #fff; border-radius: 14px;
+  padding: 18px 20px; color: #1f2d3d; box-shadow: 0 12px 40px rgba(0,0,0,.35);
+}
+.mock-title { font-size: 12px; color: #8492a6; letter-spacing: 1px; margin-bottom: 12px; }
+.mock-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px dashed #eef1f5; font-size: 13px; color: #5e6d82; }
+.mock-row b { color: #1f2d3d; font-size: 14px; }
+.c-tag { background: #e8f0fe; color: #1a56db; border-radius: 6px; padding: 2px 8px; font-size: 12px; }
+.r5 { background: #fef0f0; color: #d9534f; border-radius: 6px; padding: 1px 7px; font-size: 12px; font-style: normal; font-weight: 700; }
+.mock-verdict { margin-top: 10px; border-radius: 10px; padding: 10px 12px; font-size: 12px; }
+.mock-verdict.block { background: #fef0f0; border-left: 3px solid #d9534f; }
+.mock-verdict.warn { background: #fdf6ec; border-left: 3px solid #b8860b; }
+.mock-verdict.allow { background: #f0f9f1; border-left: 3px solid #3f9e63; }
+.v-line { font-weight: 700; font-size: 13px; }
+.v-line.block, .mock-verdict.block .v-line { color: #d9534f; }
+.mock-verdict.warn .v-line { color: #b8860b; }
+.mock-verdict.allow .v-line { color: #237a48; }
+.rule { font-weight: 400; font-size: 10px; color: #8492a6; margin-left: 6px; }
+.v-reason { color: #5e6d82; margin-top: 3px; line-height: 1.6; }
+.mock-foot { margin-top: 12px; font-size: 11px; color: #1a56db; text-align: center; }
+
+/* 快捷入口 */
 .entries { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
-.entry { background: #fff; border-radius: 12px; padding: 18px 20px; display: flex; align-items: center; gap: 14px;
+.entry { background: #fff; border-radius: 12px; padding: 16px 20px; display: flex; align-items: center; gap: 14px;
   text-decoration: none; color: inherit; box-shadow: 0 1px 4px rgba(0,0,0,.06); transition: transform .15s; }
 .entry:hover { transform: translateY(-2px); }
-.entry .icon { font-size: 26px; }
+.entry .icon { flex: none; width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; }
 .entry h3 { font-size: 15px; margin-bottom: 3px; }
 .entry p { font-size: 12px; color: #5e6d82; }
 .entry .arrow { margin-left: auto; font-size: 20px; color: #b6c6e8; }
 
 .disclaimer { text-align: center; font-size: 12px; color: #8492a6; padding: 4px 0 12px; }
-
-/* 问AI 浮窗 */
-.ai-fab {
-  position: fixed; right: 24px; bottom: 24px; z-index: 50;
-  background: #1a56db; color: #fff; border: 0; border-radius: 24px;
-  padding: 12px 22px; font-size: 15px; font-weight: 600; cursor: pointer;
-  box-shadow: 0 4px 16px rgba(26,86,219,.4);
-}
-.ai-panel {
-  position: fixed; right: 24px; bottom: 80px; z-index: 50;
-  width: 380px; max-height: 520px; display: flex; flex-direction: column;
-  background: #fff; border-radius: 14px; box-shadow: 0 8px 32px rgba(0,0,0,.18);
-  overflow: hidden;
-}
-.ai-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; background: #1a56db; color: #fff; }
-.ai-head .mini { background: rgba(255,255,255,.2); border: 0; color: #fff; border-radius: 6px; padding: 3px 10px; cursor: pointer; }
-.ai-tip { font-size: 11px; color: #8492a6; padding: 8px 16px 0; }
-.ai-msgs { flex: 1; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; min-height: 220px; }
-.ai-welcome { font-size: 12px; color: #5e6d82; display: flex; flex-direction: column; gap: 6px; }
-.chip { border: 1px solid #c9d7f5; background: #f2f6ff; color: #1a56db; border-radius: 12px; padding: 4px 12px; cursor: pointer; font-size: 12px; text-align: left; }
-.ai-msg { max-width: 88%; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.7; }
-.ai-msg.user { align-self: flex-end; background: #1a56db; color: #fff; }
-.ai-msg.ai { align-self: flex-start; background: #f2f6ff; border: 1px solid #dbe6fb; }
-.ai-src { display: block; font-size: 10px; color: #8492a6; margin-top: 4px; }
-.dots { color: #8492a6; }
-.ai-input { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid #eef1f5; }
-.ai-input input { flex: 1; padding: 9px 12px; border: 1px solid #dcdfe6; border-radius: 8px; box-sizing: border-box; }
-.mini.send { background: #1a56db; color: #fff; border: 0; border-radius: 8px; padding: 0 18px; cursor: pointer; }
-.mini.send:disabled { background: #5a7fd6; }
-.ai-error { color: #d33; font-size: 12px; padding: 0 16px 10px; }
-@media (max-width: 480px) { .ai-panel { width: calc(100vw - 32px); right: 16px; } }
 </style>
