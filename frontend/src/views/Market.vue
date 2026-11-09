@@ -70,10 +70,10 @@
         <p v-if="!data.boards.available" class="empty">{{ data.boards.message || '板块数据不可用' }}</p>
         <div v-else class="board-grid">
           <div v-for="b in data.boards.all" :key="b.name" class="board"
-               :class="b.change_pct >= 0 ? 'red-bg' : 'green-bg'">
+               :class="b.change_pct >= 0 ? 'red-bg' : 'green-bg'" :title="b.name">
             <span class="bname">{{ b.name }}</span>
             <span class="bpct" :class="b.change_pct >= 0 ? 'up' : 'down'">
-              {{ b.change_pct >= 0 ? '+' : '' }}{{ b.change_pct }}%
+              {{ b.change_pct >= 0 ? '+' : '' }}{{ b.change_pct.toFixed(2) }}%
             </span>
           </div>
         </div>
@@ -82,10 +82,10 @@
         <p v-if="!data.concepts.available" class="empty">{{ data.concepts.message || '概念板块数据不可用' }}</p>
         <div v-else class="board-grid">
           <div v-for="b in data.concepts.all" :key="b.name" class="board"
-               :class="b.change_pct >= 0 ? 'red-bg' : 'green-bg'">
+               :class="b.change_pct >= 0 ? 'red-bg' : 'green-bg'" :title="b.name">
             <span class="bname">{{ b.name }}</span>
             <span class="bpct" :class="b.change_pct >= 0 ? 'up' : 'down'">
-              {{ b.change_pct >= 0 ? '+' : '' }}{{ b.change_pct }}%
+              {{ b.change_pct >= 0 ? '+' : '' }}{{ b.change_pct.toFixed(2) }}%
             </span>
           </div>
         </div>
@@ -199,10 +199,10 @@ onBeforeUnmount(() => clearInterval(timer))
 .amount .k { color: #8492a6; font-size: 12px; }
 .tip { color: #5e6d82; font-size: 13px; margin: 6px 0 12px; }
 .empty { color: #8492a6; font-size: 14px; padding: 8px 0; }
-.board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.board { display: flex; justify-content: space-between; border-radius: 8px; padding: 8px 12px; font-size: 13px; }
-.board .bname { color: #1f2d3d; }
-.board .bpct { font-weight: 700; }
+.board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.board { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-radius: 8px; padding: 10px 14px; min-width: 0; }
+.board .bname { color: #1f2d3d; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board .bpct { font-size: 14px; font-weight: 700; flex: none; font-variant-numeric: tabular-nums; }
 .rank-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 @media (max-width: 800px) { .rank-duo { grid-template-columns: 1fr; } }
 .rank-t { font-weight: 700; font-size: 14px; margin-bottom: 8px; }
