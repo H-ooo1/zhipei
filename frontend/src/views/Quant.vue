@@ -63,40 +63,62 @@
       <p v-else-if="detail.error" class="error">{{ detail.error }}</p>
       <template v-else>
         <p class="kline-src">数据源：{{ detail.data_source.startsWith('akshare') ? '东方财富真实行情' : '模拟K线（源不可用已降级）' }}</p>
+        <!-- 选中时刻信息条（悬停/点击更新） -->
+        <div v-if="selBar" class="sel-bar">
+          <b>{{ selBar.date }}</b>
+          <span>开 ¥{{ selBar.open }}</span>
+          <span>高 ¥{{ selBar.high }}</span>
+          <span>低 ¥{{ selBar.low }}</span>
+          <span :class="selBar.close >= selBar.open ? 'up' : 'down'">收 ¥{{ selBar.close }}（{{ selChg }}）</span>
+          <span>成交量 {{ fmtVol(selBar.volume) }}</span>
+          <span class="k">← 移动鼠标或点击查看任一时刻</span>
+        </div>
         <!-- 分时：价格折线 + 面积 -->
-        <svg v-if="detail.period === 'minute'" :viewBox="`0 0 ${detail.bars.length * 6 + 50} 220`"
-             width="100%" height="220" preserveAspectRatio="none">
-          <polygon :points="areaPoints(detail.bars.map((b) => b.close), detail.bars.length * 6 + 50, 210)"
+        <svg v-if="detail.period === 'minute'" :viewBox="`0 0 ${chartW} 240`"
+             width="100%" height="240" preserveAspectRatio="none"
+             @click="onChartEvt" @mousemove="onChartEvt">
+          <g v-for="g in priceGrid" :key="'g' + g.p">
+            <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#eef1f5" stroke-width="1" />
+            <text :x="chartW - 44" :y="g.y + 4" class="plabel">{{ g.label }}</text>
+          </g>
+          <polygon :points="areaPoints(detail.bars.map((b) => b.close), chartW, 210)"
                    fill="rgba(26,86,219,.12)" />
-          <polyline :points="linePoints(detail.bars.map((b) => b.close), detail.bars.length * 6 + 50, 210)"
+          <polyline :points="linePoints(detail.bars.map((b) => b.close), chartW, 210)"
                     fill="none" stroke="#1a56db" stroke-width="2" />
+          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#b8860b" stroke-dasharray="3 3" />
           <g v-for="(c, i) in detail.bars" :key="i">
             <text v-if="i % timeTick === 0" :x="i * 6 + 50" y="236" text-anchor="middle"
                   class="tlabel">{{ c.date }}</text>
           </g>
         </svg>
         <!-- 日K：蜡烛图 -->
-        <svg v-else :viewBox="`0 0 ${detail.bars.length * 8 + 50} 240`" width="100%" height="240" preserveAspectRatio="none">
+        <svg v-else :viewBox="`0 0 ${chartW} 240`" width="100%" height="240" preserveAspectRatio="none"
+             @click="onChartEvt" @mousemove="onChartEvt">
+          <g v-for="g in priceGrid" :key="'g' + g.p">
+            <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#eef1f5" stroke-width="1" />
+            <text :x="chartW - 44" :y="g.y + 4" class="plabel">{{ g.label }}</text>
+          </g>
           <g v-for="(c, i) in detail.bars" :key="i">
             <line :x1="i * 8 + 54" :x2="i * 8 + 54"
-                  :y1="yPrice(c.high, detail.bars)" :y2="yPrice(c.low, detail.bars)"
+                  :y1="chartY(c.high)" :y2="chartY(c.low)"
                   :stroke="c.close >= c.open ? '#d9534f' : '#21a05a'" stroke-width="1" />
             <rect :x="i * 8 + 50" :width="8"
-                  :y="yPrice(Math.max(c.open, c.close), detail.bars)"
-                  :height="Math.max(1, Math.abs(yPrice(c.open, detail.bars) - yPrice(c.close, detail.bars)))"
+                  :y="chartY(Math.max(c.open, c.close))"
+                  :height="Math.max(1, Math.abs(chartY(c.open) - chartY(c.close)))"
                   :fill="c.close >= c.open ? '#d9534f' : '#21a05a'" />
             <text v-if="i % timeTick === 0" :x="i * 8 + 54" y="236" text-anchor="middle"
-                  class="tlabel">{{ detail.bars[i].date.slice(detail.period === 'daily' ? 5 : 0) }}</text>
+                  class="tlabel">{{ c.date.slice(5) }}</text>
           </g>
+          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#b8860b" stroke-dasharray="3 3" />
         </svg>
         <!-- 成交量柱 -->
         <p class="vol-title">成交量</p>
-        <svg :viewBox="`0 0 ${detail.bars.length * 8 + 50} 60`" width="100%" height="60" preserveAspectRatio="none">
+        <svg :viewBox="`0 0 ${chartW} 60`" width="100%" height="60" preserveAspectRatio="none">
           <rect v-for="(c, i) in detail.bars" :key="i" :x="i * 8 + 50" width="8"
                 :y="60 - volH(c.volume, detail.bars)" :height="volH(c.volume, detail.bars)"
                 :fill="c.close >= c.open ? '#d9534f' : '#21a05a'" opacity="0.7" />
         </svg>
-        <p class="kline-note">红=收涨，绿=收跌；上图为{{ detail.period === 'daily' ? '日K（近120个交易日，前复权）' : '1分钟分时（当日）' }}，下图为对应成交量。</p>
+        <p class="kline-note">红=收涨，绿=收跌；右轴为价格；上图为{{ detail.period === 'daily' ? '日K（近120个交易日，前复权）' : '1分钟分时（当日）' }}，下图为对应成交量。</p>
 
         <!-- 五档盘口 + 资金流向 -->
         <div class="duo">
@@ -267,13 +289,71 @@ function areaPoints(arr, w, h) {
   return linePoints(arr, w, h) + ` ${(w - 4).toFixed(1)},${h - 14} 52,${h - 14}`
 }
 
-function yPrice(v, bars) {
-  const highs = bars.map((b) => b.high)
-  const lows = bars.map((b) => b.low)
-  const max = Math.max(...highs)
-  const min = Math.min(...lows)
+// 图表几何：统一坐标映射 + 价格轴 + 悬停/点击定位
+const chartMeta = computed(() => {
+  const bars = detail.value?.bars || []
+  const spacing = detail.value?.period === 'minute' ? 6 : 8
+  const w = bars.length * spacing + 96
+  if (!bars.length) return { spacing, w, min: 0, max: 1, y: () => 10 }
+  const values = detail.value.period === 'minute'
+    ? bars.map((b) => b.close)
+    : bars.flatMap((b) => [b.high, b.low])
+  const max = Math.max(...values)
+  const min = Math.min(...values)
   const range = max - min || 1
-  return 10 + (max - v) / range * 200
+  return {
+    spacing,
+    w,
+    min,
+    max,
+    y: (v) => 10 + (max - v) / range * 200,
+  }
+})
+
+const chartW = computed(() => chartMeta.value.w)
+
+function chartY(v) {
+  return chartMeta.value.y(v)
+}
+
+const priceGrid = computed(() => {
+  const { min, max, y } = chartMeta.value
+  const out = []
+  for (let i = 0; i < 5; i++) {
+    const p = min + ((max - min) * i) / 4
+    out.push({ p, y: y(p), label: p >= 100 ? p.toFixed(1) : p.toFixed(2) })
+  }
+  return out
+})
+
+const selIdx = ref(-1)
+
+const selBar = computed(() => {
+  const bars = detail.value?.bars || []
+  if (selIdx.value < 0 || selIdx.value >= bars.length) return bars.at(-1) || null
+  return bars[selIdx.value]
+})
+
+const selChg = computed(() => {
+  const bars = detail.value?.bars || []
+  const i = detail.value?.bars ? (selIdx.value >= 0 ? selIdx.value : bars.length - 1) : -1
+  if (i <= 0 || !bars[i]) return '—'
+  const prev = bars[i - 1].close
+  return ((bars[i].close - prev) / prev * 100).toFixed(2) + '%'
+})
+
+const selX = computed(() => {
+  const bars = detail.value?.bars || []
+  const i = selIdx.value >= 0 ? selIdx.value : bars.length - 1
+  return i * chartMeta.value.spacing + 54
+})
+
+function onChartEvt(e) {
+  const rect = e.currentTarget.getBoundingClientRect()
+  const svgX = ((e.clientX - rect.left) / rect.width) * chartW.value
+  const bars = detail.value?.bars || []
+  const idx = Math.round((svgX - 50) / chartMeta.value.spacing)
+  selIdx.value = Math.max(0, Math.min(bars.length - 1, idx))
 }
 
 function volH(v, bars) {
@@ -330,6 +410,7 @@ async function loadDetail(pid, period) {
     const { data } = await api.get(`/quant/kline/${pid}`, { params: { period } })
     detail.value.bars = data.bars
     detail.value.data_source = data.data_source
+    selIdx.value = -1
   } catch {
     detail.value.error = 'K线加载失败，请重试'
   } finally {
@@ -474,6 +555,9 @@ onBeforeUnmount(() => {
 .kline-src { font-size: 11px; color: #8492a6; margin-bottom: 6px; }
 .vol-title { font-size: 11px; color: #8492a6; margin: 4px 0 2px; }
 .kline-note { font-size: 11px; color: #8492a6; margin-top: 6px; }
+.sel-bar { display: flex; flex-wrap: wrap; gap: 12px; background: #f7f9fc; border: 1px solid #e4e8ef; border-radius: 8px; padding: 8px 12px; font-size: 13px; color: #1f2d3d; margin-bottom: 8px; }
+.sel-bar .k { color: #8492a6; font-size: 11px; }
+.plabel { font-size: 10px; fill: #8492a6; }
 .mini.kline { border-color: #1a56db; color: #1a56db; }
 .idx-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 10px; }
 .idx { background: #f7f9fc; border: 1px solid #e4e8ef; border-radius: 10px; padding: 10px 14px; }
