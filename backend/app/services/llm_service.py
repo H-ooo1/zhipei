@@ -116,3 +116,66 @@ def generate_explanation(ctx: dict) -> tuple[str, str]:
     except Exception as exc:  # 超时/断网/额度不足/格式变化 → 降级
         logger.warning("LLM 调用异常(降级): %s: %s", type(exc).__name__, exc)
         return offline_template(ctx), "offline_template"
+
+
+# ==================== 问AI（投资教育问答） ====================
+
+ASK_SYSTEM_PROMPT = (
+    "你是投资者教育助手。用不超过200字中文回答：解释投资概念、风险与费用知识，"
+    "结合用户风险等级给适当性提示；不推荐具体股票或基金，不承诺收益，"
+    "结尾提醒市场有风险。只输出正文。"
+)
+
+ASK_OFFLINE = (
+    "【AI 暂不可用，已自动降级】目前无法连接大模型服务。"
+    "可以先浏览系统的「风险画像」和「费用揭示」板块了解基础知识："
+    "风险与收益正相关，佣金与管理费会侵蚀收益，产品等级不应超出自身承受能力。"
+    "市场有风险，投资须谨慎。"
+)
+
+
+def ask_ai(question: str, user_level: int | None) -> tuple[str, str]:
+    """投资教育问答。返回 (回答, 来源)：ai / offline。任何异常不抛出。"""
+    settings = get_settings()
+    if not settings.llm_api_key:
+        return ASK_OFFLINE, "offline"
+
+    level_ctx = f"（用户风险承受能力等级：C{user_level}）" if user_level else ""
+    payload = {
+        "model": settings.llm_model,
+        "stream": True,
+        "messages": [
+            {"role": "system", "content": ASK_SYSTEM_PROMPT},
+            {"role": "user", "content": f"{question}{level_ctx}"},
+        ],
+        "temperature": 0.7,
+        "max_tokens": 4096,
+        "thinking": {"type": "enabled", "effort": "low"},
+    }
+    headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
+
+    try:
+        text = ""
+        with httpx.Client(timeout=TIMEOUT_SECONDS) as client:
+            with client.stream(
+                "POST",
+                f"{settings.llm_base_url.rstrip('/')}/chat/completions",
+                json=payload,
+                headers=headers,
+            ) as resp:
+                resp.raise_for_status()
+                for line in resp.iter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    import json
+
+                    text += json.loads(data)["choices"][0].get("delta", {}).get("content") or ""
+        if text.strip():
+            return text.strip(), "ai"
+        return ASK_OFFLINE, "offline"
+    except Exception as exc:
+        logger.warning("问AI调用异常(降级): %s: %s", type(exc).__name__, exc)
+        return ASK_OFFLINE, "offline"

@@ -5,6 +5,7 @@ from app.api.auth import router as auth_router
 from app.api.admin import router as admin_router
 from app.api.model_routes import router as model_router
 from app.api.watchlist import quant_router, router as watchlist_router
+from app.api.ai_routes import router as ai_router
 from app.api.routes import router
 from app.core.config import get_settings
 
@@ -26,6 +27,7 @@ app.include_router(admin_router)
 app.include_router(model_router)
 app.include_router(watchlist_router)
 app.include_router(quant_router)
+app.include_router(ai_router)
 app.include_router(router)
 
 
