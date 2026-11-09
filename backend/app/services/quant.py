@@ -603,3 +603,94 @@ def market_tabs() -> dict:
     }
     _tabs_cache["tabs"] = (now, payload)
     return payload
+
+
+# ==================== 盯盘大屏（多图同列） ====================
+
+_monitor_cache: dict[str, tuple[datetime, dict]] = {}
+INDEX_SYMBOLS = [("上证指数", "sh000001"), ("深证成指", "sz399001"), ("创业板指", "sz399006")]
+
+
+def index_minute(name: str, symbol: str) -> dict | None:
+    """指数当日1分钟分时（收盘价序列）。"""
+    try:
+        import akshare as ak
+
+        df = ak.stock_zh_index_hist_min_em(symbol=symbol, period="1")
+        points = [{"t": str(r["时间"])[-5:], "close": float(r["收盘"])}
+                  for _, r in df.iterrows()]
+        return {"name": name, "points": points[-240:]} if len(points) >= 10 else None
+    except Exception as exc:
+        logger.warning("指数分时拉取失败 %s: %s", name, exc)
+        return None
+
+
+def board_minute(name: str) -> dict | None:
+    """行业板块当日分时。"""
+    try:
+        import akshare as ak
+
+        df = ak.stock_board_industry_hist_min_em(symbol=name, period="1")
+        points = [{"t": str(r["时间"])[-5:], "close": float(r["收盘"])}
+                  for _, r in df.iterrows()]
+        return {"name": name, "points": points[-240:]} if len(points) >= 10 else None
+    except Exception as exc:
+        logger.warning("板块分时拉取失败 %s: %s", name, exc)
+        return None
+
+
+def monitor_data() -> dict:
+    """盯盘大屏聚合：三大指数分时 + 领涨板块分时×2 + 行业资金流排名（缓存 60 秒）。"""
+    now = datetime.now()
+    hit = _monitor_cache.get("monitor")
+    if hit and (now - hit[0]).total_seconds() < SPOT_TTL:
+        return hit[1]
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        f_idx = [pool.submit(index_minute, n, s) for n, s in INDEX_SYMBOLS]
+        top_sectors = [s["name"] for s in board_sectors().get("top_gainers", [])[:2]]
+        f_board = [pool.submit(board_minute, n) for n in top_sectors]
+        f_flow = pool.submit(sector_fund_flow_rank)
+
+    index_minutes = [r.result() for r in f_idx if r.result()]
+    board_minutes = [r.result() for r in f_board if r.result()]
+    payload = {
+        "index_minutes": index_minutes,
+        "board_minutes": board_minutes,
+        "sector_flow": f_flow.result(),
+    }
+    _monitor_cache["monitor"] = (now, payload)
+    return payload
+
+
+def watchlist_realtime_quotes(db, user_id: int) -> list[dict]:
+    """自选标的实时行情（来自全市场快照缓存，零额外请求）。"""
+    from app.models import Product, WatchlistItem
+
+    rows = (db.query(WatchlistItem, Product)
+            .join(Product, WatchlistItem.product_id == Product.id)
+            .filter(WatchlistItem.user_id == user_id)
+            .all())
+    spot_stock = _fetch_spot("stock") or {}
+    spot_fund = _fetch_spot("fund") or {}
+    out = []
+    for _, p in rows:
+        spot = spot_stock if p.product_type == "stock" else spot_fund
+        q = spot.get(p.code)
+        out.append({
+            "product_id": p.id,
+            "code": p.code,
+            "name": p.name,
+            "risk_label": risk_label(p.risk_level),
+            "price": q.get("price") if q else p.latest_price,
+            "change_pct": q.get("change_pct") if q else None,
+            "high": q.get("high") if q else None,
+            "low": q.get("low") if q else None,
+            "open": q.get("open") if q else None,
+            "volume_ratio": q.get("volume_ratio") if q else None,
+            "turnover_rate": q.get("turnover_rate") if q else None,
+            "amount": q.get("amount") if q else None,
+        })
+    return out

@@ -138,6 +138,16 @@ def market_tabs(user: User = Depends(get_current_user), db: Session = Depends(ge
     return data
 
 
+@quant_router.get("/monitor", summary="盯盘大屏（三大指数分时/领涨板块分时/行业资金流）")
+def monitor(user: User = Depends(get_current_user)):
+    return quant.monitor_data()
+
+
+@quant_router.get("/watchlist-quotes", summary="自选标的实时行情表")
+def watchlist_quotes(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return quant.watchlist_realtime_quotes(db, user.id)
+
+
 @quant_router.get("/market-overview", summary="市场概览（大盘指数/板块涨跌榜/板块资金流）")
 def market_overview(user: User = Depends(get_current_user)):
     return {

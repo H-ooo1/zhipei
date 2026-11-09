@@ -2,7 +2,7 @@
   <div class="market-page">
     <!-- 页签 -->
     <div class="tabs">
-      <button v-for="t in ['大盘', '板块', '个股']" :key="t" :class="{ active: tab === t }" @click="tab = t">
+      <button v-for="t in ['大盘', '板块', '个股', '盯盘']" :key="t" :class="{ active: tab === t }" @click="tab = t">
         {{ t }}
       </button>
     </div>
@@ -93,7 +93,7 @@
     </div>
 
     <!-- 个股 -->
-    <div v-else class="card">
+    <div v-else-if="tab === '个股'" class="card">
       <h2>个股涨跌幅榜（全 A 股实时）</h2>
       <p class="tip">来自全市场实时快照，与交易页可搜索的标的同源。</p>
       <div class="rank-duo">
@@ -119,6 +119,91 @@
         </div>
       </div>
     </div>
+
+    <!-- 盯盘大屏 -->
+    <div v-else-if="tab === '盯盘'" class="monitor">
+      <div class="m-head">
+        <h2>实时盯盘 <span class="live">● 每60秒自动刷新</span></h2>
+        <span class="m-date">{{ data.status.label }} · {{ data.status.date }}</span>
+      </div>
+
+      <p class="m-title">指数分时</p>
+      <div class="grid3">
+        <div v-for="m in data.monitor?.index_minutes || []" :key="m.name" class="m-panel">
+          <div class="m-panel-head">
+            <b>{{ m.name }}</b>
+            <span :class="(m.points.at(-1)?.close || 0) >= m.points[0]?.close ? 'up' : 'down'">
+              {{ m.points.at(-1)?.close }}
+            </span>
+          </div>
+          <svg :viewBox="`0 0 300 90`" width="100%" height="90" preserveAspectRatio="none">
+            <polyline :points="miniLine(m.points)" fill="none"
+                      :stroke="(m.points.at(-1)?.close || 0) >= m.points[0]?.close ? '#e05a5a' : '#3cc48e'"
+                      stroke-width="1.5" />
+          </svg>
+        </div>
+      </div>
+
+      <p class="m-title">领涨板块分时</p>
+      <div class="grid2">
+        <div v-for="m in data.monitor?.board_minutes || []" :key="m.name" class="m-panel">
+          <div class="m-panel-head">
+            <b>{{ m.name }}</b>
+          </div>
+          <svg :viewBox="`0 0 300 90`" width="100%" height="90" preserveAspectRatio="none">
+            <polyline :points="miniLine(m.points)" fill="none" stroke="#e0b33c" stroke-width="1.5" />
+          </svg>
+        </div>
+      </div>
+
+      <p class="m-title">行业资金流排名</p>
+      <div class="m-table">
+        <table>
+          <thead>
+            <tr><th>板块</th><th>主力净流入</th><th>代表个股</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="s in data.monitor?.sector_flow?.top_inflow || []" :key="'i' + s.name">
+              <td>{{ s.name }}</td>
+              <td class="up">{{ fmtYi(s.main_net) }}</td>
+              <td>{{ s.main_pct }}</td>
+            </tr>
+            <tr v-for="s in data.monitor?.sector_flow?.top_outflow || []" :key="'o' + s.name">
+              <td>{{ s.name }}</td>
+              <td class="down">{{ fmtYi(s.main_net) }}</td>
+              <td>{{ s.main_pct }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="m-title">我的自选 · 实时行情</p>
+      <div class="m-table">
+        <table v-if="wlQuotes.length">
+          <thead>
+            <tr><th>标的</th><th>现价</th><th>涨跌幅</th><th>今开</th><th>最高</th><th>最低</th><th>量比</th><th>换手率</th><th>成交额</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="q in wlQuotes" :key="q.product_id" class="stock-row"
+                :title="'点击查看详情'" @click="viewStock(q.product_id)">
+              <td><b>{{ q.code }}</b> {{ q.name }}</td>
+              <td :class="q.change_pct >= 0 ? 'up' : 'down'">{{ q.price }}</td>
+              <td :class="q.change_pct >= 0 ? 'up' : 'down'">
+                {{ q.change_pct == null ? '—' : (q.change_pct >= 0 ? '+' : '') + q.change_pct + '%' }}
+              </td>
+              <td>{{ q.open ?? '—' }}</td>
+              <td>{{ q.high ?? '—' }}</td>
+              <td>{{ q.low ?? '—' }}</td>
+              <td class="hl">{{ q.volume_ratio ?? '—' }}</td>
+              <td>{{ q.turnover_rate == null ? '—' : q.turnover_rate + '%' }}</td>
+              <td>{{ fmtYi(q.amount) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-else class="empty">自选为空——在「自选」页添加标的后，这里实时滚动它们的行情。</p>
+      </div>
+      <p class="m-note">行情粒度约1分钟（东财免费源）；面板数据每60秒自动刷新。</p>
+    </div>
   </div>
 </template>
 
@@ -134,6 +219,7 @@ function viewStock(pid) {
 }
 
 const tab = ref('大盘')
+const monitorLoaded = ref(false)
 const boardType = ref('industry')
 const data = ref(null)
 let timer = null
@@ -161,6 +247,37 @@ async function load() {
     const { data: d } = await api.get('/quant/market-tabs')
     data.value = d
   } catch { /* 静默，下轮刷新 */ }
+  if (tab.value === '盯盘' && !monitorLoaded.value) loadMonitor()
+}
+
+const monitor = ref(null)
+const wlQuotes = ref([])
+
+async function loadMonitor() {
+  try {
+    const [m, q] = await Promise.all([
+      api.get('/quant/monitor'),
+      api.get('/quant/watchlist-quotes'),
+    ])
+    if (data.value) data.value.monitor = m.data
+    wlQuotes.value = q.data
+    monitorLoaded.value = true
+  } catch { /* 静默，下轮刷新 */ }
+}
+
+watch(tab, (v) => {
+  if (v === '盯盘') loadMonitor()
+})
+
+function miniLine(points) {
+  if (!points?.length) return ''
+  const closes = points.map((p) => p.close)
+  const min = Math.min(...closes)
+  const max = Math.max(...closes)
+  const range = max - min || 1
+  return closes.map((v, i) =>
+    `${((i / (closes.length - 1)) * 292 + 4).toFixed(1)},${(85 - ((v - min) / range) * 75).toFixed(1)}`
+  ).join(' ')
 }
 
 onMounted(() => {
@@ -173,6 +290,24 @@ onBeforeUnmount(() => clearInterval(timer))
 
 <style scoped>
 .market-page { display: grid; gap: 16px; }
+.monitor { display: grid; gap: 14px; }
+.m-head { display: flex; justify-content: space-between; align-items: baseline; }
+.m-head h2 { font-size: 17px; }
+.m-date { font-size: 12px; color: #5e6d82; }
+.m-title { font-size: 13px; color: #5e6d82; margin-top: 6px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.m-panel { background: #171c26; border: 1px solid #2a3140; border-radius: 10px; padding: 10px 12px; }
+.m-panel-head { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.m-panel-head b { color: #e8eaf0; font-size: 13px; }
+.m-panel-head span { font-size: 14px; font-weight: 700; }
+.m-table table { width: 100%; border-collapse: collapse; font-size: 13px; background: #171c26; color: #d5dae6; }
+.m-table th { text-align: left; padding: 8px 10px; color: #8a94a8; border-bottom: 1px solid #2a3140; }
+.m-table td { padding: 6px 10px; border-bottom: 1px solid #222936; }
+.m-table tr.stock-row { cursor: pointer; }
+.m-table tr.stock-row:hover { background: #20263348; }
+.m-table .hl { color: #e0b33c; font-weight: 700; }
+.m-note { font-size: 11px; color: #8492a6; }
 .tabs { display: flex; gap: 8px; }
 .tabs button { flex: 1; border: 0; background: #fff; color: #5e6d82; padding: 12px 0; border-radius: 12px; cursor: pointer; font-size: 16px; font-weight: 600; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
 .tabs button.active { background: #1a56db; color: #fff; }
