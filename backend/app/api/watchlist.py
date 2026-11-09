@@ -128,6 +128,11 @@ def fundflow(product_id: int, user: User = Depends(get_current_user), db: Sessio
     return quant.stock_fund_flow(p.code)
 
 
+@quant_router.get("/market-tabs", summary="行情页聚合（大盘状态/指数/涨跌家数/成交额/资金流/板块/个股榜）")
+def market_tabs(user: User = Depends(get_current_user)):
+    return quant.market_tabs()
+
+
 @quant_router.get("/market-overview", summary="市场概览（大盘指数/板块涨跌榜/板块资金流）")
 def market_overview(user: User = Depends(get_current_user)):
     return {

@@ -202,6 +202,7 @@ def _fetch_spot(product_type: str) -> dict[str, dict] | None:
         for _, r in df.iterrows():
             code = str(r.get("代码"))
             data[code] = {
+                "name": str(r.get("名称")),
                 "price": _f(r.get("最新价")),
                 "change_pct": _f(r.get("涨跌幅")),
                 "volume": _f(r.get("成交量")),
@@ -289,7 +290,7 @@ def board_sectors() -> dict:
         rows = [{"name": str(r["板块名称"]), "change_pct": _f(r.get("涨跌幅"))}
                 for _, r in df.iterrows() if r.get("涨跌幅") == r.get("涨跌幅")]
         rows.sort(key=lambda x: x["change_pct"], reverse=True)
-        payload = {"top_gainers": rows[:5], "top_losers": rows[-5:][::-1]}
+        payload = {"top_gainers": rows[:5], "top_losers": rows[-5:][::-1], "all": rows}
         _sector_cache["industry"] = (now, payload)
         return {"available": True, **payload}
     except Exception as exc:
@@ -371,3 +372,94 @@ def bid_ask_depth(code: str) -> dict:
     except Exception as exc:
         logger.warning("五档盘口拉取失败 %s: %s", code, exc)
         return {"available": False, "message": "盘口暂不可用（非交易时段或数据源异常）"}
+
+
+# ==================== 行情页（大盘/板块/个股三页签） ====================
+
+_tabs_cache: dict[str, tuple[datetime, dict]] = {}
+
+
+def market_status() -> dict:
+    """A股交易状态：交易中 / 已收盘 / 盘前 / 休市（周末）。"""
+    now = datetime.now()
+    names = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
+    wd = now.weekday()
+    minutes = now.hour * 60 + now.minute
+    if wd >= 5:
+        label = "休市"
+    elif (9 * 60 + 30 <= minutes <= 11 * 60 + 30) or (13 * 60 <= minutes <= 15 * 60):
+        label = "交易中"
+    elif minutes < 9 * 60 + 30:
+        label = "盘前"
+    else:
+        label = "已收盘"
+    return {"label": label, "date": f"{now:%Y-%m-%d} {names[wd]}"}
+
+
+def advance_decline_stats() -> dict | None:
+    """涨跌家数 + 今日成交额（来自全市场快照）。"""
+    spot = _fetch_spot("stock")
+    if not spot:
+        return None
+    up = sum(1 for v in spot.values() if (v.get("change_pct") or 0) > 0)
+    down = sum(1 for v in spot.values() if (v.get("change_pct") or 0) < 0)
+    amount = sum(v.get("amount") or 0 for v in spot.values())
+    return {"up": up, "down": down, "flat": len(spot) - up - down,
+            "total_amount": round(amount, 0)}
+
+
+def market_fund_flow_today() -> dict | None:
+    """大盘主力资金净流入（今日与上一交易日）。"""
+    try:
+        import akshare as ak
+
+        df = ak.stock_market_fund_flow()
+        latest = df.iloc[-1]
+        prev = df.iloc[-2] if len(df) >= 2 else None
+        col = next((c for c in df.columns if "主力净流入" in c and "净额" in c), None)
+        if col is None:
+            return None
+        today = _f(latest[col])
+        yesterday = _f(prev[col]) if prev is not None else None
+        return {"today": today, "yesterday": yesterday,
+                "date": str(latest.get("日期"))}
+    except Exception as exc:
+        logger.warning("大盘资金流拉取失败: %s", exc)
+        return None
+
+
+def stock_rank() -> dict:
+    """个股涨跌幅榜（来自全市场快照，零额外请求）。"""
+    spot = _fetch_spot("stock")
+    if not spot:
+        return {"gainers": [], "losers": []}
+    rows = [{"code": c, "name": v.get("name") or "", "price": v.get("price"),
+             "change_pct": v.get("change_pct") or 0}
+            for c, v in spot.items() if v.get("price")]
+    rows.sort(key=lambda x: x["change_pct"], reverse=True)
+    return {"gainers": rows[:15], "losers": rows[-15:][::-1]}
+
+
+def market_tabs() -> dict:
+    """行情页聚合数据（缓存 60 秒）。"""
+    now = datetime.now()
+    hit = _tabs_cache.get("tabs")
+    if hit and (now - hit[0]).total_seconds() < SPOT_TTL:
+        return hit[1]
+
+    indices = market_indices()
+    ad = advance_decline_stats()
+    fund = market_fund_flow_today()
+    sectors = board_sectors()
+    rank = stock_rank()
+
+    payload = {
+        "status": market_status(),
+        "indices": indices,
+        "advance_decline": ad,
+        "fund_flow": fund,
+        "boards": sectors,
+        "stock_rank": rank,
+    }
+    _tabs_cache["tabs"] = (now, payload)
+    return payload
