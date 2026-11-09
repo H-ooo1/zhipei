@@ -1,0 +1,126 @@
+<template>
+  <div class="ai-page">
+    <div class="ai-side card">
+      <h2>🤖 AI 投资教育助手</h2>
+      <p class="desc">
+        由大模型驱动的投资知识问答，回答会<b>结合你的风险测评等级</b>给出适当性提示。
+      </p>
+      <p class="cap">能问：</p>
+      <ul>
+        <li>投资概念解释（回撤、夏普、市盈率…）</li>
+        <li>费用与成本知识（佣金、管理费…）</li>
+        <li>适当性与风险等级规则</li>
+      </ul>
+      <p class="cap">不会做：</p>
+      <ul>
+        <li>推荐具体股票或基金</li>
+        <li>预测行情、承诺收益</li>
+      </ul>
+      <p class="warn">回答由大模型生成，仅供学习参考，不构成投资建议。</p>
+      <div class="status">
+        回答来源：<b>{{ lastSource === 'offline' ? '降级文案（AI 暂不可用）' : '大模型生成' }}</b>
+      </div>
+    </div>
+
+    <div class="chat card">
+      <div class="msgs" ref="msgsRef">
+        <div v-if="!messages.length" class="welcome">
+          <p>你好，我是 AI 投资教育助手。试试这些：</p>
+          <button class="chip" @click="askQuick('什么是最大回撤？')">什么是最大回撤？</button>
+          <button class="chip" @click="askQuick('佣金和管理费有什么区别？')">佣金和管理费有什么区别？</button>
+          <button class="chip" @click="askQuick('我的风险等级是怎么计算的？')">风险等级怎么算的？</button>
+          <button class="chip" @click="askQuick('为什么我的盈亏和费用有关系？')">盈亏为什么和费用有关？</button>
+        </div>
+        <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
+          <p>{{ m.text }}</p>
+          <span v-if="m.source" class="src">
+            {{ m.source === 'ai' ? '大模型生成' : 'AI 暂不可用（降级文案）' }}
+          </span>
+        </div>
+        <div v-if="asking" class="msg ai"><p class="dots">正在思考…（约10-20秒）</p></div>
+      </div>
+      <div class="input-row">
+        <input v-model.trim="question" maxlength="200" placeholder="输入你的问题，回车发送…"
+               @keyup.enter="ask" :disabled="asking" />
+        <button class="send" :disabled="asking || !question" @click="ask">
+          {{ asking ? '思考中…' : '发送' }}
+        </button>
+      </div>
+      <p v-if="error" class="error">{{ error }}</p>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { nextTick, onMounted, ref } from 'vue'
+import api from '../api'
+
+const question = ref('')
+const messages = ref([])
+const asking = ref(false)
+const error = ref('')
+const lastSource = ref('ai')
+const msgsRef = ref(null)
+
+function scrollMsgs() {
+  nextTick(() => {
+    if (msgsRef.value) msgsRef.value.scrollTop = msgsRef.value.scrollHeight
+  })
+}
+
+function askQuick(q) {
+  question.value = q
+  ask()
+}
+
+async function ask() {
+  if (asking.value || !question.value) return
+  const q = question.value
+  question.value = ''
+  error.value = ''
+  messages.value.push({ role: 'user', text: q })
+  asking.value = true
+  scrollMsgs()
+  try {
+    const { data } = await api.post('/ai/ask', { question: q })
+    messages.value.push({ role: 'ai', text: data.answer, source: data.source })
+    lastSource.value = data.source
+  } catch (e) {
+    error.value = e.response?.data?.detail
+      ? (typeof e.response.data.detail === 'string' ? e.response.data.detail : '参数有误')
+      : '问答失败，请稍后重试'
+  } finally {
+    asking.value = false
+    scrollMsgs()
+  }
+}
+
+onMounted(scrollMsgs)
+</script>
+
+<style scoped>
+.ai-page { display: grid; grid-template-columns: 280px 1fr; gap: 16px; align-items: stretch; }
+@media (max-width: 800px) { .ai-page { grid-template-columns: 1fr; } }
+.card { background: #fff; border-radius: 12px; padding: 22px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+.ai-side h2 { font-size: 17px; margin-bottom: 10px; }
+.desc { font-size: 13px; color: #5e6d82; line-height: 1.8; }
+.cap { font-size: 13px; font-weight: 700; margin: 12px 0 4px; }
+.ai-side ul { margin: 0; padding-left: 18px; font-size: 12px; color: #5e6d82; line-height: 1.9; }
+.warn { margin-top: 12px; font-size: 11px; color: #b8860b; background: #fdf6ec; border-radius: 8px; padding: 8px 10px; line-height: 1.6; }
+.status { margin-top: 12px; font-size: 12px; color: #5e6d82; }
+.chat { display: flex; flex-direction: column; min-height: 520px; }
+.msgs { flex: 1; overflow-y: auto; padding: 6px 4px; display: flex; flex-direction: column; gap: 12px; }
+.welcome { font-size: 13px; color: #5e6d82; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.chip { border: 1px solid #c9d7f5; background: #f2f6ff; color: #1a56db; border-radius: 14px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+.chip:hover { background: #e8f0fe; }
+.msg { max-width: 80%; padding: 12px 14px; border-radius: 12px; font-size: 14px; line-height: 1.8; white-space: pre-wrap; }
+.msg.user { align-self: flex-end; background: #1a56db; color: #fff; }
+.msg.ai { align-self: flex-start; background: #f2f6ff; border: 1px solid #dbe6fb; }
+.src { display: block; font-size: 10px; color: #8492a6; margin-top: 6px; }
+.dots { color: #8492a6; }
+.input-row { display: flex; gap: 10px; padding-top: 14px; border-top: 1px solid #eef1f5; }
+.input-row input { flex: 1; padding: 11px 14px; border: 1px solid #dcdfe6; border-radius: 10px; box-sizing: border-box; font-size: 14px; }
+.send { background: #1a56db; color: #fff; border: 0; border-radius: 10px; padding: 0 24px; cursor: pointer; font-size: 14px; font-weight: 600; }
+.send:disabled { background: #5a7fd6; }
+.error { color: #d33; font-size: 12px; margin-top: 8px; }
+</style>

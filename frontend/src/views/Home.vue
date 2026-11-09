@@ -31,91 +31,30 @@
       课程演示项目 · 全部交易为模拟盘，不涉及真实资金 · 内容不构成投资建议
     </p>
 
-    <!-- 问AI 浮窗 -->
-    <button class="ai-fab" @click="aiOpen = !aiOpen">🤖 问AI</button>
-    <div v-if="aiOpen" class="ai-panel">
-      <div class="ai-head">
-        <b>🤖 AI 投资教育助手</b>
-        <button class="mini" @click="aiOpen = false">收起</button>
-      </div>
-      <p class="ai-tip">投资概念、费用、风险的解释与适当性提示。不推荐个股，不构成投资建议。</p>
-      <div class="ai-msgs" ref="msgsRef">
-        <div v-if="!messages.length" class="ai-welcome">
-          试试问我：<button class="chip" @click="askQuick('什么是最大回撤？')">什么是最大回撤？</button>
-          <button class="chip" @click="askQuick('佣金和管理费有什么区别？')">佣金和管理费的区别</button>
-          <button class="chip" @click="askQuick('风险测评的等级是怎么算的？')">等级怎么算？</button>
-        </div>
-        <div v-for="(m, i) in messages" :key="i" class="ai-msg" :class="m.role">
-          <p>{{ m.text }}</p>
-          <span v-if="m.source" class="ai-src">
-            {{ m.source === 'ai' ? '大模型生成' : 'AI 暂不可用（降级文案）' }}
-          </span>
-        </div>
-        <div v-if="asking" class="ai-msg ai"><p class="dots">正在思考…</p></div>
-      </div>
-      <div class="ai-input">
-        <input v-model.trim="aiQuestion" maxlength="200" placeholder="输入你的问题…"
-               @keyup.enter="ask" :disabled="asking" />
-        <button class="mini send" :disabled="asking || !aiQuestion" @click="ask">发送</button>
-      </div>
-      <p v-if="aiError" class="ai-error">{{ aiError }}</p>
-    </div>
+    <button class="ai-fab" @click="goAi">🤖 问AI</button>
   </div>
 </template>
 
 <script setup>
-import { nextTick, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import api, { getToken } from '../api'
+import api from '../api'
 import MarketOverview from '../components/MarketOverview.vue'
 
 const entries = [
+  { icon: '🤖', title: '问AI', desc: '投资教育问答 · 结合你的风险等级', to: '/ai' },
   { icon: '📋', title: '风险测评', desc: '10 题定 C1–C10 风险等级', to: '/assessment' },
   { icon: '🛡️', title: '模拟交易', desc: '适配检查 · 放行/警示/拦截', to: '/trade' },
   { icon: '💼', title: '我的持仓', desc: '费用揭示 · 资产总览', to: '/positions' },
   { icon: '📈', title: '行情与画像', desc: 'K线 · 板块 · 资金流向', to: '/market' },
 ]
 
-/* 问AI */
-const aiOpen = ref(false)
-const aiQuestion = ref('')
-const messages = ref([])
-const asking = ref(false)
-const aiError = ref('')
-const msgsRef = ref(null)
+import { useRouter } from 'vue-router'
 
-function scrollMsgs() {
-  nextTick(() => {
-    if (msgsRef.value) msgsRef.value.scrollTop = msgsRef.value.scrollHeight
-  })
-}
+const router = useRouter()
 
-function askQuick(q) {
-  aiQuestion.value = q
-  ask()
-}
-
-async function ask() {
-  if (asking.value || !aiQuestion.value) return
-  if (!getToken()) {
-    aiError.value = '请先登录后使用问AI'
-    return
-  }
-  const q = aiQuestion.value
-  aiQuestion.value = ''
-  aiError.value = ''
-  messages.value.push({ role: 'user', text: q })
-  asking.value = true
-  scrollMsgs()
-  try {
-    const { data } = await api.post('/ai/ask', { question: q })
-    messages.value.push({ role: 'ai', text: data.answer, source: data.source })
-  } catch {
-    aiError.value = '问答失败，请稍后重试'
-  } finally {
-    asking.value = false
-    scrollMsgs()
-  }
+function goAi() {
+  router.push('/ai')
 }
 
 onMounted(() => { /* 市场概览组件自带加载 */ })

@@ -10,6 +10,7 @@ import Positions from './views/Positions.vue'
 import Quant from './views/Quant.vue'
 import Market from './views/Market.vue'
 import Watchlist from './views/Watchlist.vue'
+import Ai from './views/Ai.vue'
 import { getToken, getStoredUser } from './api'
 
 const router = createRouter({
@@ -23,6 +24,7 @@ const router = createRouter({
     { path: '/quant', component: Quant, meta: { auth: true } },
     { path: '/market', component: Market },
     { path: '/watchlist', component: Watchlist, meta: { auth: true } },
+    { path: '/ai', component: Ai, meta: { auth: true } },
     { path: '/admin', component: Admin, meta: { auth: true, admin: true } },
   ],
 })
