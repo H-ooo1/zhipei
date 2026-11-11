@@ -110,6 +110,7 @@ SPOT_TTL = 60            # 实时快照缓存 1 分钟（轮询折中）
 _kline_cache: dict[tuple, tuple[datetime, list[dict]]] = {}
 _spot_cache: dict[str, tuple[datetime, dict[str, dict]]] = {}
 _spot_refreshing: set[str] = set()
+_spot_fail_until: dict[str, datetime] = {}  # 拉取失败后的冷却期（期间快速回落静态价，不阻塞请求）
 
 
 def _kline_daily(code: str, product_type: str) -> list[dict] | None:
@@ -293,10 +294,17 @@ def _fetch_spot(product_type: str) -> dict[str, dict] | None:
         _refresh_spot_async(product_type)  # 过期：立即返回旧值，后台刷新
         return hit[1]
 
-    data = _pull_spot(product_type)  # 冷启动罕见路径
+    # 冷启动无缓存：若 60 秒内刚失败过（如行情源风控），直接回落，不让请求等
+    fail_until = _spot_fail_until.get(product_type)
+    if fail_until and now < fail_until:
+        return None
+    data = _pull_spot(product_type)
     if data:
         _spot_cache[product_type] = (now, data)
-    return data
+        _spot_fail_until.pop(product_type, None)
+        return data
+    _spot_fail_until[product_type] = now + timedelta(seconds=60)
+    return None
 
 
 def _f(v):
