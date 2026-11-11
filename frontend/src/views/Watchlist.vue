@@ -64,10 +64,10 @@ onMounted(load)
 </script>
 
 <style scoped>
-.card { background: #fff; border-radius: 12px; padding: 22px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
-.tip { color: #5e6d82; font-size: 13px; line-height: 1.8; margin: 8px 0 14px; }
-.tip a { color: #1a56db; }
-.empty { color: #8492a6; font-size: 14px; padding: 8px 0; }
+.card { background: var(--bg-card); border-radius: 12px; padding: 22px; box-shadow: var(--shadow-card); }
+.tip { color: var(--text-2); font-size: 13px; line-height: 1.8; margin: 8px 0 14px; }
+.tip a { color: var(--c-blue); }
+.empty { color: var(--text-3); font-size: 14px; padding: 8px 0; }
 .error { color: #d33; font-size: 13px; }
 .profiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 </style>

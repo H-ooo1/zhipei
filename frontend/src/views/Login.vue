@@ -59,13 +59,13 @@ async function submit() {
 </script>
 
 <style scoped>
-.card { background: #fff; border-radius: 12px; padding: 32px; max-width: 420px; margin: 40px auto; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
-.tip { color: #5e6d82; font-size: 13px; margin: 8px 0 16px; }
-label { display: block; font-size: 13px; color: #5e6d82; margin: 12px 0 4px; }
-input { width: 100%; padding: 10px 12px; border: 1px solid #dcdfe6; border-radius: 8px; box-sizing: border-box; }
-.btn { margin-top: 20px; width: 100%; background: #1a56db; color: #fff; border: 0; padding: 11px; border-radius: 8px; cursor: pointer; font-size: 15px; }
-.btn:disabled { background: #b6c6e8; cursor: not-allowed; }
+.card { background: var(--bg-card); border-radius: 12px; padding: 32px; max-width: 420px; margin: 40px auto; box-shadow: var(--shadow-card); }
+.tip { color: var(--text-2); font-size: 13px; margin: 8px 0 16px; }
+label { display: block; font-size: 13px; color: var(--text-2); margin: 12px 0 4px; }
+input { width: 100%; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 8px; box-sizing: border-box; }
+.btn { margin-top: 20px; width: 100%; background: var(--btn-blue); color: #fff; border: 0; padding: 11px; border-radius: 8px; cursor: pointer; font-size: 15px; }
+.btn:disabled { background: var(--text-3); cursor: not-allowed; }
 .error { color: #d33; font-size: 13px; margin-top: 12px; }
-.switch { margin-top: 16px; font-size: 13px; color: #5e6d82; }
-.switch a { color: #1a56db; }
+.switch { margin-top: 16px; font-size: 13px; color: var(--text-2); }
+.switch a { color: var(--c-blue); }
 </style>

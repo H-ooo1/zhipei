@@ -90,17 +90,17 @@
              :width="chartW" height="240" preserveAspectRatio="none"
              @click="onChartEvt" @mousemove="onChartEvt" @mouseleave="mouseY = null">
           <g v-for="g in priceGrid" :key="'g' + g.p">
-            <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#eef1f5" stroke-width="1" />
+            <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="var(--border)" stroke-width="1" />
             <text :x="chartW - 44" :y="g.y + 4" class="plabel">{{ g.label }}</text>
           </g>
           <polygon :points="areaPoints(detail.bars.map((b) => b.close), chartW, 210)"
                    fill="rgba(26,86,219,.12)" />
           <polyline :points="linePoints(detail.bars.map((b) => b.close), chartW, 210)"
-                    fill="none" stroke="#1a56db" stroke-width="2" />
-          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#b8860b" stroke-dasharray="3 3" />
+                    fill="none" stroke="var(--c-blue)" stroke-width="2" />
+          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="var(--c-amber)" stroke-dasharray="3 3" />
           <g v-if="mouseY != null">
-            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="#b8860b" stroke-dasharray="3 3" />
-            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="#b8860b" rx="2" />
+            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="var(--c-amber)" stroke-dasharray="3 3" />
+            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="var(--c-amber)" rx="2" />
             <text :x="chartW - 24" :y="mouseY + 3" text-anchor="middle" class="axis-tag">{{ mouseYPrice?.toFixed(2) }}</text>
           </g>
           <g v-for="(c, i) in detail.bars" :key="i">
@@ -112,7 +112,7 @@
         <svg v-else :viewBox="`0 0 ${chartW} 240`" :width="chartW" height="240" preserveAspectRatio="none"
              @click="onChartEvt" @mousemove="onChartEvt" @mouseleave="mouseY = null">
           <g v-for="g in priceGrid" :key="'g' + g.p">
-            <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#eef1f5" stroke-width="1" />
+            <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="var(--border)" stroke-width="1" />
             <text :x="chartW - 44" :y="g.y + 4" class="plabel">{{ g.label }}</text>
           </g>
           <g v-if="showBOLL">
@@ -127,38 +127,38 @@
           <g v-for="(c, i) in detail.bars" :key="i">
             <line :x1="i * 8 + 54" :x2="i * 8 + 54"
                   :y1="chartY(c.high)" :y2="chartY(c.low)"
-                  :stroke="c.close >= c.open ? '#d9534f' : '#21a05a'" stroke-width="1" />
+                  :stroke="c.close >= c.open ? 'var(--c-red)' : 'var(--c-green)'" stroke-width="1" />
             <rect :x="i * 8 + 50" :width="8"
                   :y="chartY(Math.max(c.open, c.close))"
                   :height="Math.max(1, Math.abs(chartY(c.open) - chartY(c.close)))"
-                  :fill="c.close >= c.open ? '#d9534f' : '#21a05a'" />
+                  :fill="c.close >= c.open ? 'var(--c-red)' : 'var(--c-green)'" />
             <text v-if="i % timeTick === 0" :x="i * 8 + 54" y="236" text-anchor="middle"
                   class="tlabel">{{ c.date.slice(5) }}</text>
           </g>
           <g v-if="mouseY != null">
-            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="#b8860b" stroke-dasharray="3 3" />
-            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="#b8860b" rx="2" />
+            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="var(--c-amber)" stroke-dasharray="3 3" />
+            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="var(--c-amber)" rx="2" />
             <text :x="chartW - 24" :y="mouseY + 3" text-anchor="middle" class="axis-tag">{{ mouseYPrice?.toFixed(2) }}</text>
           </g>
-          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#b8860b" stroke-dasharray="3 3" />
+          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="var(--c-amber)" stroke-dasharray="3 3" />
         </svg>
         <!-- 成交量柱 -->
         <p class="vol-title">成交量</p>
         <svg :viewBox="`0 0 ${chartW} 60`" :width="chartW" height="60" preserveAspectRatio="none">
           <rect v-for="(c, i) in detail.bars" :key="i" :x="i * 8 + 50" width="8"
                 :y="60 - volH(c.volume, detail.bars)" :height="volH(c.volume, detail.bars)"
-                :fill="c.close >= c.open ? '#d9534f' : '#21a05a'" opacity="0.7" />
+                :fill="c.close >= c.open ? 'var(--c-red)' : 'var(--c-green)'" opacity="0.7" />
         </svg>
         <!-- MACD 副图 -->
         <div v-if="showMACD && detail.period !== 'minute'" class="macd-wrap">
           <p class="vol-title">MACD(12,26,9) <span class="macd-legend">DIF:{{ fmtN(macd.difLast) }} DEA:{{ fmtN(macd.deaLast) }}</span></p>
           <svg :viewBox="`0 0 ${chartW} 110`" :width="chartW" height="110" preserveAspectRatio="none">
-            <line x1="50" :x2="chartW - 46" y1="55" y2="55" stroke="#c4cfe0" stroke-width="1" />
+            <line x1="50" :x2="chartW - 46" y1="55" y2="55" stroke="var(--border-strong)" stroke-width="1" />
             <rect v-for="(v, i) in macd.hist" :key="i" :x="i * 8 + 50" width="8"
                   :y="v >= 0 ? 55 - macd.hv(i) : 55" :height="macd.hv(i)"
-                  :fill="v >= 0 ? '#d9534f' : '#21a05a'" opacity="0.85" />
-            <polyline :points="macdLine('dif')" fill="none" stroke="#f0a500" stroke-width="1.3" />
-            <polyline :points="macdLine('dea')" fill="none" stroke="#1a56db" stroke-width="1.3" />
+                  :fill="v >= 0 ? 'var(--c-red)' : 'var(--c-green)'" opacity="0.85" />
+            <polyline :points="macdLine('dif')" fill="none" stroke="var(--c-gold)" stroke-width="1.3" />
+            <polyline :points="macdLine('dea')" fill="none" stroke="var(--c-blue)" stroke-width="1.3" />
           </svg>
         </div>
         </div>
@@ -294,7 +294,7 @@ const maSeries = computed(() => {
   return { 5: sma(c, 5), 10: sma(c, 10), 20: sma(c, 20), 60: sma(c, 60) }
 })
 
-const MA_COLORS = { 5: '#f0a500', 10: '#1a56db', 20: '#b03bd4', 60: '#21a05a' }
+const MA_COLORS = { 5: 'var(--c-gold)', 10: 'var(--c-blue)', 20: '#b03bd4', 60: 'var(--c-green)' }
 
 const maPaths = computed(() => {
   const bars = detail.value?.bars || []
@@ -665,90 +665,90 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .quant-page { display: grid; gap: 16px; }
-.card { background: #fff; border-radius: 12px; padding: 22px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
-.tip { color: #5e6d82; font-size: 13px; line-height: 1.8; margin: 8px 0 14px; }
+.card { background: var(--bg-card); border-radius: 12px; padding: 22px; box-shadow: var(--shadow-card); }
+.tip { color: var(--text-2); font-size: 13px; line-height: 1.8; margin: 8px 0 14px; }
 .search-row { display: flex; gap: 10px; }
-.search-row input { flex: 1; padding: 10px 14px; border: 1px solid #dcdfe6; border-radius: 8px; box-sizing: border-box; }
-.btn { background: #1a56db; color: #fff; border: 0; padding: 10px 26px; border-radius: 8px; cursor: pointer; }
-.btn:disabled { background: #5a7fd6; }
+.search-row input { flex: 1; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 8px; box-sizing: border-box; }
+.btn { background: var(--btn-blue); color: #fff; border: 0; padding: 10px 26px; border-radius: 8px; cursor: pointer; }
+.btn:disabled { background: var(--btn-blue); }
 .error { color: #d33; font-size: 13px; margin-top: 10px; }
-.label { font-size: 12px; color: #8492a6; margin: 14px 0 6px; }
+.label { font-size: 12px; color: var(--text-3); margin: 14px 0 6px; }
 .results { display: grid; gap: 6px; }
-.result-row { display: flex; justify-content: space-between; align-items: center; border: 1px solid #eef1f5; border-radius: 8px; padding: 8px 12px;
+.result-row { display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px;
   cursor: pointer; }
 .name b { margin-right: 4px; }
 .badge { font-size: 11px; padding: 1px 8px; border-radius: 8px; margin-left: 6px; font-weight: 600; }
-.badge.r1 { background: #eef8f0; color: #237a48; }
-.badge.r2 { background: #e8f4fb; color: #1677a3; }
-.badge.r3 { background: #e8f0fe; color: #1a56db; }
-.badge.r4 { background: #fdf6ec; color: #b8860b; }
-.badge.r5 { background: #fef0f0; color: #d9534f; }
-.curated { font-size: 11px; color: #1a56db; background: #e8f0fe; border-radius: 8px; padding: 1px 6px; margin-left: 4px; }
+.badge.r1 { background: var(--tint-green); color: var(--c-green); }
+.badge.r2 { background: var(--tint-blue); color: var(--c-blue); }
+.badge.r3 { background: var(--tint-blue); color: var(--c-blue); }
+.badge.r4 { background: var(--tint-amber); color: var(--c-amber); }
+.badge.r5 { background: var(--tint-red); color: var(--c-red); }
+.curated { font-size: 11px; color: var(--c-blue); background: var(--tint-blue); border-radius: 8px; padding: 1px 6px; margin-left: 4px; }
 .ops { display: flex; align-items: center; gap: 10px; }
-.price { font-size: 13px; color: #5e6d82; }
-.mini { border: 1px solid #dcdfe6; background: #fff; border-radius: 8px; padding: 4px 12px; cursor: pointer; font-size: 12px; color: #5e6d82; }
-.mini.star.on { background: #fdf6ec; border-color: #ecd9b0; color: #b8860b; }
-.empty { color: #8492a6; font-size: 14px; padding: 10px 0; }
+.price { font-size: 13px; color: var(--text-2); }
+.mini { border: 1px solid var(--border-strong); background: var(--bg-card); border-radius: 8px; padding: 4px 12px; cursor: pointer; font-size: 12px; color: var(--text-2); }
+.mini.star.on { background: var(--tint-amber); border-color: var(--tint-amber); color: var(--c-amber); }
+.empty { color: var(--text-3); font-size: 14px; padding: 10px 0; }
 .profiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
-.profile { border: 1px solid #eef1f5; border-radius: 10px; padding: 14px; }
+.profile { border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
 .p-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
-.grid4 .k { font-size: 11px; color: #8492a6; }
+.grid4 .k { font-size: 11px; color: var(--text-3); }
 .grid4 .v { font-size: 15px; font-weight: 700; margin-top: 2px; }
-.up { color: #d9534f; }
-.down { color: #21a05a; }
-.flat { color: #8492a6; }
-.src { font-size: 11px; color: #8492a6; margin-top: 10px; }
-.detail-card { border: 1.5px solid #1a56db; }
+.up { color: var(--c-red); }
+.down { color: var(--c-green); }
+.flat { color: var(--text-3); }
+.src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
+.detail-card { border: 1.5px solid var(--c-blue); }
 .d-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .d-head h2 { font-size: 17px; margin-bottom: 6px; }
 .d-ops { display: flex; gap: 6px; }
-.d-ops .mini.on { background: #1a56db; border-color: #1a56db; color: #fff; }
-.rt-strip { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: #5e6d82; align-items: center; }
+.d-ops .mini.on { background: var(--c-blue); border-color: var(--c-blue); color: #fff; }
+.rt-strip { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--text-2); align-items: center; }
 .rt-strip b { font-size: 16px; }
-.rt-strip .hl { color: #1a56db; }
-.rt-strip .live { color: #21a05a; font-size: 11px; }
-.rt-strip.off { color: #b8860b; font-size: 12px; }
-.up { color: #d9534f; }
-.down { color: #21a05a; }
-.kline-src { font-size: 11px; color: #8492a6; margin-bottom: 6px; }
+.rt-strip .hl { color: var(--c-blue); }
+.rt-strip .live { color: var(--c-green); font-size: 11px; }
+.rt-strip.off { color: var(--c-amber); font-size: 12px; }
+.up { color: var(--c-red); }
+.down { color: var(--c-green); }
+.kline-src { font-size: 11px; color: var(--text-3); margin-bottom: 6px; }
 .chart-scroll { overflow-x: auto; }
 .chart-scroll::-webkit-scrollbar { height: 10px; }
-.chart-scroll::-webkit-scrollbar-thumb { background: #c4cfe0; border-radius: 5px; }
-.vol-title { font-size: 11px; color: #8492a6; margin: 4px 0 2px; }
-.kline-note { font-size: 11px; color: #8492a6; margin-top: 6px; }
-.sel-bar { display: flex; flex-wrap: wrap; gap: 12px; background: #f7f9fc; border: 1px solid #e4e8ef; border-radius: 8px; padding: 8px 12px; font-size: 13px; color: #1f2d3d; margin-bottom: 8px; }
-.sel-bar .k { color: #8492a6; font-size: 11px; }
-.plabel { font-size: 10px; fill: #8492a6; }
+.chart-scroll::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 5px; }
+.vol-title { font-size: 11px; color: var(--text-3); margin: 4px 0 2px; }
+.kline-note { font-size: 11px; color: var(--text-3); margin-top: 6px; }
+.sel-bar { display: flex; flex-wrap: wrap; gap: 12px; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 13px; color: var(--text-1); margin-bottom: 8px; }
+.sel-bar .k { color: var(--text-3); font-size: 11px; }
+.plabel { font-size: 10px; fill: var(--text-3); }
 .axis-tag { font-size: 11px; fill: #fff; font-weight: 700; }
-.ind-toggle { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: #5e6d82; cursor: pointer; }
-.ind-toggle input { accent-color: #1a56db; }
+.ind-toggle { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--text-2); cursor: pointer; }
+.ind-toggle input { accent-color: var(--c-blue); }
 .rsi { font-weight: 700; }
-.rsi.up { color: #21a05a; }
-.rsi.down { color: #d9534f; }
+.rsi.up { color: var(--c-green); }
+.rsi.down { color: var(--c-red); }
 .macd-wrap { margin-top: 4px; }
-.macd-legend { font-size: 11px; color: #8492a6; }
-.mini.kline { border-color: #1a56db; color: #1a56db; }
+.macd-legend { font-size: 11px; color: var(--text-3); }
+.mini.kline { border-color: var(--c-blue); color: var(--c-blue); }
 .idx-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 10px; }
-.idx { background: #f7f9fc; border: 1px solid #e4e8ef; border-radius: 10px; padding: 10px 14px; }
-.idx .k { font-size: 12px; color: #5e6d82; }
+.idx { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+.idx .k { font-size: 12px; color: var(--text-2); }
 .idx .v { font-size: 20px; font-weight: 700; margin: 2px 0; }
 .idx .c { font-size: 12px; }
 .idx.flow { grid-column: span 1; }
-.live { color: #21a05a; font-size: 11px; }
-.tlabel { font-size: 9px; fill: #8492a6; }
+.live { color: var(--c-green); font-size: 11px; }
+.tlabel { font-size: 9px; fill: var(--text-3); }
 .duo { display: grid; grid-template-columns: 1fr 1.4fr; gap: 18px; margin-top: 18px; }
 @media (max-width: 800px) { .duo { grid-template-columns: 1fr; } }
 .sub-t { font-weight: 700; font-size: 13px; margin-bottom: 8px; }
 .depth-t { width: 100%; border-collapse: collapse; font-size: 13px; }
-.depth-t td { padding: 3px 10px; border-bottom: 1px dashed #eef1f5; }
-.depth-t .up td:first-child { color: #d9534f; }
-.depth-t .down td:first-child { color: #21a05a; }
+.depth-t td { padding: 3px 10px; border-bottom: 1px dashed var(--border); }
+.depth-t .up td:first-child { color: var(--c-red); }
+.depth-t .down td:first-child { color: var(--c-green); }
 .frow { display: grid; grid-template-columns: 84px 1fr 76px; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 12px; }
-.frow .k { color: #5e6d82; }
-.bar-wrap { background: #f0f2f6; border-radius: 4px; height: 12px; overflow: hidden; }
+.frow .k { color: var(--text-2); }
+.bar-wrap { background: var(--bg-subtle); border-radius: 4px; height: 12px; overflow: hidden; }
 .bar { height: 100%; }
 .bar.in { background: #f5b5b1; }
 .bar.out { background: #a8d8b9; }
-.empty { color: #8492a6; font-size: 13px; }
+.empty { color: var(--text-3); font-size: 13px; }
 </style>

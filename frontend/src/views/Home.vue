@@ -78,10 +78,10 @@ import MarketOverview from '../components/MarketOverview.vue'
 const curatedCount = ref(21)
 
 const entries = [
-  { icon: '🤖', bg: '#e8f0fe', title: '问AI', desc: '投资教育问答，结合你的风险等级', to: '/ai' },
-  { icon: '📈', bg: '#eef8f0', title: '行情', desc: '指数分时 · 板块 · 资金流向', to: '/market' },
-  { icon: '💼', bg: '#fdf6ec', title: '我的持仓', desc: '费用揭示 · 资产总览', to: '/positions' },
-  { icon: '⭐', bg: '#f4effd', title: '自选', desc: '关注的标的实时盯', to: '/watchlist' },
+  { icon: '🤖', bg: 'var(--tint-blue)', title: '问AI', desc: '投资教育问答，结合你的风险等级', to: '/ai' },
+  { icon: '📈', bg: 'var(--tint-green)', title: '行情', desc: '指数分时 · 板块 · 资金流向', to: '/market' },
+  { icon: '💼', bg: 'var(--tint-amber)', title: '我的持仓', desc: '费用揭示 · 资产总览', to: '/positions' },
+  { icon: '⭐', bg: 'var(--tint-purple)', title: '自选', desc: '关注的标的实时盯', to: '/watchlist' },
 ]
 
 onMounted(async () => {
@@ -98,7 +98,7 @@ onMounted(async () => {
 /* Hero：左右两栏 */
 .hero {
   border-radius: 16px; padding: 48px 44px 40px;
-  background: linear-gradient(120deg, #101a33 0%, #1a56db 130%);
+  background: linear-gradient(120deg, #101a33 0%, var(--c-blue) 130%);
   color: #fff; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 44px; align-items: center;
 }
 @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
@@ -107,7 +107,7 @@ onMounted(async () => {
 .sub { font-size: 14px; line-height: 2; opacity: .92; max-width: 480px; margin-bottom: 24px; }
 .cta { display: flex; gap: 12px; margin-bottom: 30px; }
 .btn { padding: 12px 28px; border-radius: 10px; text-decoration: none; font-size: 15px; font-weight: 600; }
-.btn.primary { background: #fff; color: #1a56db; }
+.btn.primary { background: #fff; color: var(--c-blue); }
 .btn.ghost { border: 1.5px solid rgba(255,255,255,.65); color: #fff; }
 .hero-stats { display: flex; gap: 34px; }
 .hero-stats div { display: flex; flex-direction: column; }
@@ -117,35 +117,35 @@ onMounted(async () => {
 /* 右侧产品示意卡 */
 .hero-right { display: flex; justify-content: center; }
 .mock {
-  width: 100%; max-width: 380px; background: #fff; border-radius: 14px;
-  padding: 18px 20px; color: #1f2d3d; box-shadow: 0 12px 40px rgba(0,0,0,.35);
+  width: 100%; max-width: 380px; background: var(--bg-card); border-radius: 14px;
+  padding: 18px 20px; color: var(--text-1); box-shadow: 0 12px 40px rgba(0,0,0,.35);
 }
-.mock-title { font-size: 12px; color: #8492a6; letter-spacing: 1px; margin-bottom: 12px; }
-.mock-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px dashed #eef1f5; font-size: 13px; color: #5e6d82; }
-.mock-row b { color: #1f2d3d; font-size: 14px; }
-.c-tag { background: #e8f0fe; color: #1a56db; border-radius: 6px; padding: 2px 8px; font-size: 12px; }
-.r5 { background: #fef0f0; color: #d9534f; border-radius: 6px; padding: 1px 7px; font-size: 12px; font-style: normal; font-weight: 700; }
+.mock-title { font-size: 12px; color: var(--text-3); letter-spacing: 1px; margin-bottom: 12px; }
+.mock-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px dashed var(--border); font-size: 13px; color: var(--text-2); }
+.mock-row b { color: var(--text-1); font-size: 14px; }
+.c-tag { background: var(--tint-blue); color: var(--c-blue); border-radius: 6px; padding: 2px 8px; font-size: 12px; }
+.r5 { background: var(--tint-red); color: var(--c-red); border-radius: 6px; padding: 1px 7px; font-size: 12px; font-style: normal; font-weight: 700; }
 .mock-verdict { margin-top: 10px; border-radius: 10px; padding: 10px 12px; font-size: 12px; }
-.mock-verdict.block { background: #fef0f0; border-left: 3px solid #d9534f; }
-.mock-verdict.warn { background: #fdf6ec; border-left: 3px solid #b8860b; }
-.mock-verdict.allow { background: #f0f9f1; border-left: 3px solid #3f9e63; }
+.mock-verdict.block { background: var(--tint-red); border-left: 3px solid var(--c-red); }
+.mock-verdict.warn { background: var(--tint-amber); border-left: 3px solid var(--c-amber); }
+.mock-verdict.allow { background: var(--tint-green); border-left: 3px solid var(--c-green); }
 .v-line { font-weight: 700; font-size: 13px; }
-.v-line.block, .mock-verdict.block .v-line { color: #d9534f; }
-.mock-verdict.warn .v-line { color: #b8860b; }
-.mock-verdict.allow .v-line { color: #237a48; }
-.rule { font-weight: 400; font-size: 10px; color: #8492a6; margin-left: 6px; }
-.v-reason { color: #5e6d82; margin-top: 3px; line-height: 1.6; }
-.mock-foot { margin-top: 12px; font-size: 11px; color: #1a56db; text-align: center; }
+.v-line.block, .mock-verdict.block .v-line { color: var(--c-red); }
+.mock-verdict.warn .v-line { color: var(--c-amber); }
+.mock-verdict.allow .v-line { color: var(--c-green); }
+.rule { font-weight: 400; font-size: 10px; color: var(--text-3); margin-left: 6px; }
+.v-reason { color: var(--text-2); margin-top: 3px; line-height: 1.6; }
+.mock-foot { margin-top: 12px; font-size: 11px; color: var(--c-blue); text-align: center; }
 
 /* 快捷入口 */
 .entries { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
-.entry { background: #fff; border-radius: 12px; padding: 16px 20px; display: flex; align-items: center; gap: 14px;
-  text-decoration: none; color: inherit; box-shadow: 0 1px 4px rgba(0,0,0,.06); transition: transform .15s; }
+.entry { background: var(--bg-card); border-radius: 12px; padding: 16px 20px; display: flex; align-items: center; gap: 14px;
+  text-decoration: none; color: inherit; box-shadow: var(--shadow-card); transition: transform .15s; }
 .entry:hover { transform: translateY(-2px); }
 .entry .icon { flex: none; width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; }
 .entry h3 { font-size: 15px; margin-bottom: 3px; }
-.entry p { font-size: 12px; color: #5e6d82; }
-.entry .arrow { margin-left: auto; font-size: 20px; color: #b6c6e8; }
+.entry p { font-size: 12px; color: var(--text-2); }
+.entry .arrow { margin-left: auto; font-size: 20px; color: var(--text-3); }
 
-.disclaimer { text-align: center; font-size: 12px; color: #8492a6; padding: 4px 0 12px; }
+.disclaimer { text-align: center; font-size: 12px; color: var(--text-3); padding: 4px 0 12px; }
 </style>

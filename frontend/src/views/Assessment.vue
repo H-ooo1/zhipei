@@ -81,15 +81,15 @@ async function submit() {
 </script>
 
 <style scoped>
-.card { background: #fff; border-radius: 12px; padding: 32px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
-.tip { color: #5e6d82; font-size: 13px; margin: 8px 0 16px; }
+.card { background: var(--bg-card); border-radius: 12px; padding: 32px; box-shadow: var(--shadow-card); }
+.tip { color: var(--text-2); font-size: 13px; margin: 8px 0 16px; }
 .q { margin-bottom: 16px; }
 .q-title { font-weight: 600; margin-bottom: 6px; }
 .q label { display: block; padding: 4px 0; font-size: 14px; cursor: pointer; }
-.btn { background: #1a56db; color: #fff; border: 0; padding: 10px 28px; border-radius: 8px; cursor: pointer; }
-.btn:disabled { background: #b6c6e8; cursor: not-allowed; }
+.btn { background: var(--btn-blue); color: #fff; border: 0; padding: 10px 28px; border-radius: 8px; cursor: pointer; }
+.btn:disabled { background: var(--text-3); cursor: not-allowed; }
 .result { margin-top: 16px; color: #0a7d43; }
 .error { margin-top: 12px; color: #d33; font-size: 13px; }
-.model-line { margin-top: 10px; font-size: 14px; color: #1a56db; }
-.model-diff { color: #b8860b; font-size: 13px; }
+.model-line { margin-top: 10px; font-size: 14px; color: var(--c-blue); }
+.model-diff { color: var(--c-amber); font-size: 13px; }
 </style>

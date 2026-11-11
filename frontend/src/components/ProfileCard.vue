@@ -15,7 +15,7 @@
     <svg v-if="q.spark && q.spark.length > 1" width="100%" height="56" preserveAspectRatio="none"
          :viewBox="'0 0 300 56'">
       <polyline :points="sparkPoints(q.spark, 300, 56)" fill="none"
-                :stroke="q.spark[q.spark.length - 1] >= q.spark[0] ? '#d9534f' : '#21a05a'" stroke-width="2"/>
+                :stroke="q.spark[q.spark.length - 1] >= q.spark[0] ? 'var(--c-red)' : 'var(--c-green)'" stroke-width="2"/>
     </svg>
     <div class="grid4">
       <div><p class="k">年化收益</p><p class="v" :class="q.annual_return >= 0 ? 'up' : 'down'">{{ pct(q.annual_return) }}</p></div>
@@ -49,25 +49,25 @@ const sparkPoints = (arr, w, h) => {
 </script>
 
 <style scoped>
-.profile { border: 1px solid #eef1f5; border-radius: 10px; padding: 14px; }
+.profile { border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
 .p-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .p-ops { display: flex; gap: 6px; }
 .clickable { cursor: pointer; }
 .clickable:hover b { text-decoration: underline; }
-.mini { border: 1px solid #dcdfe6; background: #fff; border-radius: 8px; padding: 4px 12px; cursor: pointer; font-size: 12px; color: #5e6d82; }
-.mini.kline { border-color: #1a56db; color: #1a56db; }
-.mini.star.on { background: #fdf6ec; border-color: #ecd9b0; color: #b8860b; }
+.mini { border: 1px solid var(--border-strong); background: var(--bg-card); border-radius: 8px; padding: 4px 12px; cursor: pointer; font-size: 12px; color: var(--text-2); }
+.mini.kline { border-color: var(--c-blue); color: var(--c-blue); }
+.mini.star.on { background: var(--tint-amber); border-color: var(--tint-amber); color: var(--c-amber); }
 .badge { font-size: 11px; padding: 1px 8px; border-radius: 8px; margin-left: 6px; font-weight: 600; }
-.badge.r1 { background: #eef8f0; color: #237a48; }
-.badge.r2 { background: #e8f4fb; color: #1677a3; }
-.badge.r3 { background: #e8f0fe; color: #1a56db; }
-.badge.r4 { background: #fdf6ec; color: #b8860b; }
-.badge.r5 { background: #fef0f0; color: #d9534f; }
+.badge.r1 { background: var(--tint-green); color: var(--c-green); }
+.badge.r2 { background: var(--tint-blue); color: var(--c-blue); }
+.badge.r3 { background: var(--tint-blue); color: var(--c-blue); }
+.badge.r4 { background: var(--tint-amber); color: var(--c-amber); }
+.badge.r5 { background: var(--tint-red); color: var(--c-red); }
 .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
-.grid4 .k { font-size: 11px; color: #8492a6; }
+.grid4 .k { font-size: 11px; color: var(--text-3); }
 .grid4 .v { font-size: 15px; font-weight: 700; margin-top: 2px; }
-.up { color: #d9534f; }
-.down { color: #21a05a; }
-.flat { color: #8492a6; }
-.src { font-size: 11px; color: #8492a6; margin-top: 10px; }
+.up { color: var(--c-red); }
+.down { color: var(--c-green); }
+.flat { color: var(--text-3); }
+.src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
 </style>

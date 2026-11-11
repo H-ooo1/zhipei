@@ -67,13 +67,13 @@ onBeforeUnmount(() => clearInterval(timer))
 <style scoped>
 .mo-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
 .mo-head h2 { font-size: 16px; }
-.live { color: #21a05a; font-size: 11px; }
-.empty { color: #8492a6; font-size: 13px; padding: 6px 0; }
+.live { color: var(--c-green); font-size: 11px; }
+.empty { color: var(--text-3); font-size: 13px; padding: 6px 0; }
 .idx-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; margin-top: 8px; }
-.idx { background: #f7f9fc; border: 1px solid #e4e8ef; border-radius: 10px; padding: 10px 14px; }
-.idx .k { font-size: 12px; color: #5e6d82; }
+.idx { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+.idx .k { font-size: 12px; color: var(--text-2); }
 .idx .v { font-size: 20px; font-weight: 700; margin: 2px 0; }
 .idx .c { font-size: 12px; line-height: 1.5; }
-.up { color: #d9534f; }
-.down { color: #21a05a; }
+.up { color: var(--c-red); }
+.down { color: var(--c-green); }
 </style>
