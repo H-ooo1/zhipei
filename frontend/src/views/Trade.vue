@@ -8,11 +8,13 @@
       </div>
       <input class="search" v-model.trim="searchQ" maxlength="12"
              placeholder="🔍 搜索代码或名称，可搜全 A 股 5000+（如 600519 / 茅台）" />
+      <p v-if="loadError" class="submit-error">{{ loadError }} <button class="mini" @click="location.reload()">刷新</button></p>
       <div class="chips" v-if="!searching">
         <button v-for="c in categories" :key="c.key" :class="{ active: cat === c.key }" @click="cat = c.key">
           {{ c.label }}
         </button>
       </div>
+      <p v-if="searching && searchError" class="submit-error">{{ searchError }}</p>
       <div class="plist">
         <div v-for="p in displayList" :key="p.id" class="prow" :class="{ selected: p.id === selectedId }" @click="select(p)">
           <div class="prow-main" :title="'点击查看 ' + p.name + ' K线详情'" @click.stop="viewKline(p)">
@@ -140,6 +142,7 @@ const TYPE_LABELS = {
 const products = ref([])
 const cat = ref('all')
 const selectedId = ref(null)
+const loadError = ref('')
 const searchQ = ref('')
 const searchResults = ref([])
 const searching = ref(false)
@@ -185,7 +188,10 @@ watch(searchQ, (v) => {
       const { data } = await api.get('/products', { params: { search: v, limit: 50 } })
       searchResults.value = data
       searching.value = true
-    } catch { /* 保留原列表 */ }
+      searchError.value = data.length ? '' : `没有找到「${v}」相关的标的，换个关键词试试`
+    } catch {
+      searchError.value = '搜索失败，请重试'
+    }
   }, 300)
 })
 
@@ -279,9 +285,18 @@ watch(side, (v) => {
 })
 
 onMounted(async () => {
-  const { data } = await api.get('/products')
-  products.value = data
-  selectedId.value = data.length ? data[0].id : null
+  // 精选池加载：后端短暂不可用时自动重试（最多3次）
+  for (let i = 0; i < 3; i++) {
+    try {
+      const { data } = await api.get('/products')
+      products.value = data
+      selectedId.value = data.length ? data[0].id : null
+      break
+    } catch {
+      if (i === 2) loadError.value = '标的池加载失败，请刷新重试'
+      else await new Promise((r) => setTimeout(r, 800))
+    }
+  }
   loadLevel()
 })
 </script>
