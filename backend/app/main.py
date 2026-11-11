@@ -1,3 +1,29 @@
+# 行情/大模型均为国内源：启动前清掉系统代理，避免本机代理故障拖垮 AKShare（东财）请求
+import os
+
+for _k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
+    os.environ.pop(_k, None)
+
+# AKShare 走 requests：全局伪装浏览器 UA + 东财 Referer，降低被风控概率
+import requests as _requests
+
+_orig_session_request = _requests.Session.request
+
+
+def _patched_session_request(self, method, url, **kwargs):
+    headers = kwargs.pop("headers", None) or {}
+    headers.setdefault(
+        "User-Agent",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    )
+    if "eastmoney" in url:
+        headers.setdefault("Referer", "https://quote.eastmoney.com/")
+    return _orig_session_request(self, method, url, headers=headers, **kwargs)
+
+
+_requests.Session.request = _patched_session_request
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
