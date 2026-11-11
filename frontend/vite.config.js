@@ -7,7 +7,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://localhost:8000',
+      '/api': 'http://127.0.0.1:8000'  // 显式IPv4：Node18+的localhost可能解析成::1而uvicorn只绑IPv4,
     },
   },
 })
