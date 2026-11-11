@@ -705,3 +705,35 @@ def watchlist_realtime_quotes(db, user_id: int) -> list[dict]:
             "amount": q.get("amount") if q else None,
         })
     return out
+
+
+def start_price_refresher() -> None:
+    """交易时段内每 30 分钟把全池价格刷新一遍（daemon 线程）。
+
+    保证 live_price 的回落价（库内静态价）始终足够新鲜：
+    交易时段 = 实时快照价；spot 短暂不可用 = 最近一次刷新价；
+    收盘后 spot 快照的"最新价"即收盘价。三层语义全部覆盖。
+    """
+    import threading
+    import time as _time
+
+    def worker():
+        from app.core.database import SessionLocal
+
+        while True:
+            try:
+                now = datetime.now()
+                weekday = now.weekday() < 5
+                minutes = now.hour * 60 + now.minute
+                if weekday and 9 * 60 + 10 <= minutes <= 15 * 60 + 10:
+                    db = SessionLocal()
+                    try:
+                        n = update_product_prices(db)
+                        logger.info("交易时段价格刷新: %s 条", n)
+                    finally:
+                        db.close()
+            except Exception as exc:
+                logger.warning("价格刷新线程异常: %s", exc)
+            _time.sleep(1800)  # 30 分钟
+
+    threading.Thread(target=worker, daemon=True).start()

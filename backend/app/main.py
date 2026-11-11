@@ -107,6 +107,9 @@ def _ensure_stock_pool():
 @app.on_event("startup")
 def on_startup():
     _ensure_stock_pool()
+    from app.services.quant import start_price_refresher
+
+    start_price_refresher()
 
 
 @app.get("/api/health", summary="健康检查")
