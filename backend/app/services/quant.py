@@ -6,6 +6,7 @@
   并在返回中如实标注 data_source（降级原则：网络故障不阻塞业务）
 """
 
+import logging
 import math
 import threading
 from datetime import datetime, timedelta
@@ -14,6 +15,8 @@ TRADING_DAYS = 244  # A股年交易日
 RISK_FREE = 0.02  # 无风险利率（夏普计算用）
 CACHE_TTL_SECONDS = 3600
 HISTORY_DAYS = 365  # 拉一年日线
+
+logger = logging.getLogger(__name__)
 
 _cache: dict[str, tuple[datetime, list[float]]] = {}
 
@@ -366,7 +369,7 @@ def board_sectors() -> dict:
         rows = [{"name": str(r["板块名称"]), "change_pct": _f(r.get("涨跌幅"))}
                 for _, r in df.iterrows() if r.get("涨跌幅") == r.get("涨跌幅")]
         rows.sort(key=lambda x: x["change_pct"], reverse=True)
-        payload = {"top_gainers": rows[:5], "top_losers": rows[-5:][::-1], "all": rows}
+        payload = {"top_gainers": rows[:20], "top_losers": rows[-20:][::-1], "all": rows}
         _sector_cache["industry"] = (now, payload)
         return {"available": True, **payload}
     except Exception as exc:
@@ -420,7 +423,7 @@ def sector_fund_flow_rank() -> dict:
                 for _, r in df.iterrows()]
         rows = [r for r in rows if r["main_net"] is not None]
         rows.sort(key=lambda x: x["main_net"], reverse=True)
-        payload = {"top_inflow": rows[:5], "top_outflow": rows[-5:][::-1]}
+        payload = {"top_inflow": rows[:20], "top_outflow": rows[-20:][::-1]}
         _sector_cache["flow"] = (now, payload)
         return {"available": True, **payload}
     except Exception as exc:

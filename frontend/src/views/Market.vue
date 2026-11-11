@@ -64,32 +64,53 @@
           <button :class="{ active: boardType === 'concept' }" @click="boardType = 'concept'">概念</button>
         </div>
       </div>
-      <p class="tip">全部板块按涨跌幅排序，红涨绿跌，可作为选股参考。</p>
 
-      <template v-if="boardType === 'industry'">
-        <p v-if="!data.boards.available" class="empty">{{ data.boards.message || '板块数据不可用' }}</p>
-        <div v-else class="board-grid">
-          <div v-for="b in data.boards.all" :key="b.name" class="board"
-               :class="b.change_pct >= 0 ? 'red-bg' : 'green-bg'" :title="b.name">
-            <span class="bname">{{ b.name }}</span>
-            <span class="bpct" :class="b.change_pct >= 0 ? 'up' : 'down'">
-              {{ b.change_pct == null ? '—' : (b.change_pct >= 0 ? '+' : '') + b.change_pct.toFixed(2) + '%' }}
-            </span>
+      <!-- 涨幅大卡（图一风格） -->
+      <p class="sec-title up-t">▲ 领涨板块</p>
+      <p v-if="!data.boards.available" class="empty">{{ data.boards.message || '板块数据不可用' }}</p>
+      <div v-else class="big-grid">
+        <div v-for="b in gainers24" :key="b.name" class="big-card">
+          <p class="bname">{{ b.name }}</p>
+          <p class="big-pct">
+            <span class="tri up">▲</span>
+            <span class="up">+{{ b.change_pct.toFixed(2) }}%</span>
+          </p>
+        </div>
+      </div>
+
+      <p class="sec-title down-t">▼ 领跌板块</p>
+      <div class="big-grid">
+        <div v-for="b in losers24" :key="b.name" class="big-card">
+          <p class="bname">{{ b.name }}</p>
+          <p class="big-pct">
+            <span class="tri down">▼</span>
+            <span class="down">{{ b.change_pct.toFixed(2) }}%</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- 主力资金流 TOP20（图二风格） -->
+      <p class="sec-title">全天主力资金流向 <span class="src">数据来自东方财富，仅作数据分析，不构成理财推荐</span></p>
+      <div class="flow-duo">
+        <div class="flow-col">
+          <p class="flow-t up">主力净流入 TOP20</p>
+          <div v-for="(s, i) in topInflow" :key="'i' + s.name" class="flow-row">
+            <span class="rank" :class="{ hot: i < 3 }">{{ i + 1 }}</span>
+            <span class="fname">{{ s.name }}</span>
+            <div class="fbar"><div class="fbar-in" :style="{ width: barW(s.main_net, topInflow) + '%' }"></div></div>
+            <span class="fval up">+{{ fmtYi(s.main_net) }}</span>
           </div>
         </div>
-      </template>
-      <template v-else>
-        <p v-if="!data.concepts.available" class="empty">{{ data.concepts.message || '概念板块数据不可用' }}</p>
-        <div v-else class="board-grid">
-          <div v-for="b in data.concepts.all" :key="b.name" class="board"
-               :class="b.change_pct >= 0 ? 'red-bg' : 'green-bg'" :title="b.name">
-            <span class="bname">{{ b.name }}</span>
-            <span class="bpct" :class="b.change_pct >= 0 ? 'up' : 'down'">
-              {{ b.change_pct == null ? '—' : (b.change_pct >= 0 ? '+' : '') + b.change_pct.toFixed(2) + '%' }}
-            </span>
+        <div class="flow-col">
+          <p class="flow-t down">主力净流出 TOP20</p>
+          <div v-for="(s, i) in topOutflow" :key="'o' + s.name" class="flow-row">
+            <span class="rank" :class="{ hot: i < 3 }">{{ i + 1 }}</span>
+            <span class="fname">{{ s.name }}</span>
+            <div class="fbar"><div class="fbar-out" :style="{ width: barW(s.main_net, topOutflow) + '%' }"></div></div>
+            <span class="fval down">{{ fmtYi(s.main_net) }}</span>
           </div>
         </div>
-      </template>
+      </div>
     </div>
 
     <!-- 个股 -->
@@ -247,7 +268,7 @@ async function load() {
     const { data: d } = await api.get('/quant/market-tabs')
     data.value = d
   } catch { /* 静默，下轮刷新 */ }
-  if (tab.value === '盯盘' && !monitorLoaded.value) loadMonitor()
+  if (!monitorLoaded.value) loadMonitor()
 }
 
 const monitor = ref(null)
@@ -341,6 +362,28 @@ onBeforeUnmount(() => clearInterval(timer))
 .amount .k { color: #8492a6; font-size: 12px; }
 .tip { color: #5e6d82; font-size: 13px; margin: 6px 0 12px; }
 .empty { color: #8492a6; font-size: 14px; padding: 8px 0; }
+.sec-title { font-size: 15px; font-weight: 700; margin: 18px 0 10px; }
+.sec-title .src { font-size: 11px; color: #8492a6; font-weight: 400; margin-left: 8px; }
+.up-t { color: #d9534f; }
+.down-t { color: #21a05a; }
+.big-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.big-card { background: #f7f9fc; border: 1px solid #eef1f5; border-radius: 12px; padding: 14px 18px; }
+.big-card .bname { font-size: 14px; color: #5e6d82; margin-bottom: 4px; }
+.big-pct { font-size: 24px; font-weight: 800; display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.tri { font-size: 14px; }
+.tri.up { color: #d9534f; }
+.tri.down { color: #21a05a; }
+.flow-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+@media (max-width: 800px) { .flow-duo { grid-template-columns: 1fr; } }
+.flow-t { font-size: 15px; font-weight: 700; margin-bottom: 10px; }
+.flow-row { display: grid; grid-template-columns: 26px 96px 1fr 76px; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px dashed #f0f2f6; }
+.rank { width: 20px; height: 20px; border-radius: 5px; background: #eef1f5; color: #5e6d82; font-size: 11px; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.rank.hot { background: #d9534f; color: #fff; }
+.fname { font-size: 13px; color: #1f2d3d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fbar { height: 8px; border-radius: 4px; background: #f0f2f6; overflow: hidden; }
+.fbar-in { height: 100%; background: linear-gradient(90deg, #f5b5b1, #d9534f); border-radius: 4px; }
+.fbar-out { height: 100%; background: linear-gradient(90deg, #a8d8b9, #21a05a); border-radius: 4px; }
+.fval { font-size: 12px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 .board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .board { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-radius: 10px; padding: 10px 14px; min-width: 0; background: #f7f9fc; border: 1px solid #eef1f5; }
 .board .bname { color: #1f2d3d; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
