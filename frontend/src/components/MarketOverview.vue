@@ -7,7 +7,8 @@
     <p v-if="!market" class="empty">市场概览加载中…</p>
     <template v-else-if="market.indices?.available">
       <div class="idx-row">
-        <div v-for="idx in market.indices.indices" :key="idx.name" class="idx">
+        <div v-for="idx in market.indices.indices" :key="idx.name" class="idx"
+             :class="idx.change_pct >= 0 ? 'red-bg' : 'green-bg'">
           <p class="k">{{ idx.name }}</p>
           <p class="v" :class="idx.change_pct >= 0 ? 'up' : 'down'">{{ idx.price }}</p>
           <p class="c" :class="idx.change_pct >= 0 ? 'up' : 'down'">
@@ -79,6 +80,8 @@ onBeforeUnmount(() => clearInterval(timer))
 .empty { color: var(--text-3); font-size: 13px; padding: 6px 0; }
 .idx-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 8px; }
 .idx { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+.idx.red-bg { background: var(--tint-red); border-color: rgba(217, 83, 79, .3); }
+.idx.green-bg { background: var(--tint-green); border-color: rgba(33, 160, 90, .3); }
 .idx .k { font-size: 12px; color: var(--text-2); }
 .idx .v { font-size: 20px; font-weight: 700; margin: 2px 0; }
 .idx .c { font-size: 12px; }
