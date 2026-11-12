@@ -115,9 +115,10 @@
 
     <!-- 个股 -->
     <div v-else-if="tab === '个股'" class="card">
-      <h2>个股涨跌幅榜（全 A 股实时）</h2>
-      <p class="tip">来自全市场实时快照，与交易页可搜索的标的同源。</p>
-      <div class="rank-duo">
+      <template v-if="data.stock_rank.gainers.length">
+        <h2>个股涨跌幅榜（全 A 股实时）</h2>
+        <p class="tip">来自全市场实时快照，与交易页可搜索的标的同源。点击任意行查看 K 线详情。</p>
+        <div class="rank-duo">
         <div>
           <p class="rank-t up">涨幅榜 TOP15</p>
           <table>
@@ -138,7 +139,34 @@
             </tr>
           </table>
         </div>
-      </div>
+        </div>
+      </template>
+
+      <!-- 东财榜不可用时的热门股实时榜（腾讯源） -->
+      <template v-else>
+        <h2>热门股实时 <span class="src">腾讯源 · 50 只成交活跃股 · 点击行查看详情</span></h2>
+        <p class="tip">全市场榜单源临时限流，已自动切换为热门股实时行情（腾讯源），功能恢复后自动切回。</p>
+        <p v-if="!hot.available" class="empty">{{ hot.message || '加载中…' }}</p>
+        <table v-else class="hot-t">
+          <thead>
+            <tr><th>标的</th><th>现价</th><th>涨跌幅</th><th>最高</th><th>最低</th><th>换手率</th><th>量比</th><th>成交额</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="s in hot.rows" :key="s.code" class="stock-row" @click="viewStockByCode(s.code)">
+              <td><b>{{ s.code }}</b> {{ s.name }}</td>
+              <td>{{ s.price }}</td>
+              <td :class="s.change_pct >= 0 ? 'up' : 'down'">
+                {{ s.change_pct >= 0 ? '+' : '' }}{{ s.change_pct }}%
+              </td>
+              <td>{{ s.high ?? '—' }}</td>
+              <td>{{ s.low ?? '—' }}</td>
+              <td>{{ s.turnover_rate == null ? '—' : s.turnover_rate + '%' }}</td>
+              <td class="hl">{{ s.volume_ratio ?? '—' }}</td>
+              <td>{{ fmtYi(s.amount) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
     </div>
 
     <!-- 盯盘大屏 -->
@@ -269,6 +297,7 @@ async function load() {
     data.value = d
   } catch { /* 静默，下轮刷新 */ }
   if (!monitorLoaded.value) loadMonitor()
+  if (!data.value?.stock_rank?.gainers?.length) loadHot()
 }
 
 const monitor = ref(null)
@@ -395,6 +424,10 @@ onBeforeUnmount(() => clearInterval(timer))
 @media (max-width: 800px) { .rank-duo { grid-template-columns: 1fr; } }
 .rank-t { font-weight: 700; font-size: 14px; margin-bottom: 8px; }
 .rank-duo table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.hot-t { width: 100%; border-collapse: collapse; font-size: 13px; }
+.hot-t th { text-align: left; padding: 8px 10px; color: var(--text-3); border-bottom: 1px solid var(--border); }
+.hot-t td { padding: 6px 10px; border-bottom: 1px dashed var(--border); }
+.hot-t .hl { color: var(--c-gold); font-weight: 700; }
 .rank-duo td { padding: 4px 6px; border-bottom: 1px dashed var(--border); }
 .stock-row { cursor: pointer; }
 .stock-row:hover { background: var(--tint-blue); }

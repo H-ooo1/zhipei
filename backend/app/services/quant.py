@@ -950,3 +950,45 @@ def sina_sectors() -> dict:
     except Exception as exc:
         logger.warning("新浪板块拉取失败: %s", exc)
         return {"available": False, "all": [], "message": "板块数据源暂不可用（东财风控中，新浪亦失败）"}
+
+
+# ==================== 热门股实时榜（腾讯源，东财风控期替代个股榜） ====================
+
+HOT_CODES = [
+    "600519", "000858", "300750", "002594", "600036", "601318", "688981", "600111",
+    "600900", "000333", "000651", "601012", "300059", "600030", "600031", "600276",
+    "603259", "002714", "603288", "600887", "601398", "601939", "601857", "600028",
+    "000002", "600048", "000725", "002415", "002241", "603501", "300782", "601899",
+    "603993", "002460", "002466", "300124", "002008", "601138", "002049", "688012",
+    "688126", "601766", "601668", "601888", "600585", "601633", "600104", "000625",
+    "601127", "002747",
+]
+
+_hot_cache: dict[str, tuple[datetime, list[dict]]] = {}
+
+
+def hot_stocks_realtime() -> dict:
+    """热门股实时行情（腾讯批量，50 只成交活跃股）。缓存 60 秒。"""
+    now = datetime.now()
+    hit = _hot_cache.get("hot")
+    if hit and (now - hit[0]).total_seconds() < SPOT_TTL:
+        return {"available": True, "source": "tencent", "rows": hit[1]}
+
+    q = tx_quotes(HOT_CODES)
+    rows = []
+    for code in HOT_CODES:
+        v = q.get(code)
+        if v and v.get("price"):
+            rows.append({
+                "code": code, "name": v["name"], "price": v["price"],
+                "change_pct": v.get("change_pct") or 0,
+                "high": v.get("high"), "low": v.get("low"),
+                "amount": v.get("amount"),
+                "turnover_rate": v.get("turnover_rate"),
+                "volume_ratio": v.get("volume_ratio"),
+            })
+    rows.sort(key=lambda x: x["change_pct"], reverse=True)
+    if not rows:
+        return {"available": False, "source": "tencent", "rows": [], "message": "热门股行情暂不可用"}
+    _hot_cache["hot"] = (now, rows)
+    return {"available": True, "source": "tencent", "rows": rows}

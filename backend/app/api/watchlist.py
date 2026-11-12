@@ -140,6 +140,11 @@ def market_tabs(user: User = Depends(get_current_user), db: Session = Depends(ge
     return data
 
 
+@quant_router.get("/hot-stocks", summary="热门股实时榜（腾讯源，50只活跃股）")
+def hot_stocks(user: User = Depends(get_current_user)):
+    return quant.hot_stocks_realtime()
+
+
 @quant_router.get("/monitor", summary="盯盘大屏（三大指数分时/领涨板块分时/行业资金流）")
 def monitor(user: User = Depends(get_current_user)):
     return quant.monitor_data()
