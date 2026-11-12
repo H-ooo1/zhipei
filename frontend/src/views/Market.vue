@@ -90,7 +90,10 @@
       </div>
 
       <!-- 主力资金流 TOP20（图二风格） -->
-      <p class="sec-title">全天主力资金流向 <span class="src">数据来自东方财富，仅作数据分析，不构成理财推荐</span></p>
+      <p class="sec-title">全天主力资金流向
+        <span class="src" v-if="data.monitor?.sector_flow?.snapshot">⚠️ 最近快照（数据截至 {{ data.monitor.sector_flow.as_of }}，实时源临时限流）</span>
+        <span class="src" v-else>数据来自东方财富，仅作数据分析，不构成理财推荐</span>
+      </p>
       <div class="flow-duo">
         <div class="flow-col">
           <p class="flow-t up">主力净流入 TOP20</p>

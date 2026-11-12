@@ -6,9 +6,11 @@
   并在返回中如实标注 data_source（降级原则：网络故障不阻塞业务）
 """
 
+import json
 import logging
 import math
 import threading
+from pathlib import Path
 from datetime import datetime, timedelta
 
 TRADING_DAYS = 244  # A股年交易日
@@ -437,8 +439,35 @@ def stock_fund_flow(code: str) -> dict:
         return {"available": False, "message": "该标的资金流向暂不可用（ETF或数据源异常）"}
 
 
+SECTOR_FLOW_SNAPSHOT = Path(__file__).resolve().parents[2] / "data" / "sector_flow_snapshot.json"
+
+
+def _save_flow_snapshot(payload: dict) -> None:
+    """把最近一次成功的资金流数据持久化到本地（封禁期间展示最近快照）。"""
+    try:
+        SECTOR_FLOW_SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
+        SECTOR_FLOW_SNAPSHOT.write_text(
+            json.dumps({"saved_at": datetime.now().isoformat(timespec="seconds"),
+                        "data_date": payload.get("date"), **payload}, ensure_ascii=False),
+            encoding="utf-8")
+    except Exception as exc:
+        logger.warning("资金流快照写入失败: %s", exc)
+
+
+def _load_flow_snapshot() -> dict | None:
+    try:
+        if SECTOR_FLOW_SNAPSHOT.exists():
+            d = json.loads(SECTOR_FLOW_SNAPSHOT.read_text(encoding="utf-8"))
+            d["snapshot"] = True
+            d["as_of"] = d.get("data_date") or d.get("saved_at", "")[:10]
+            return d
+    except Exception as exc:
+        logger.warning("资金流快照读取失败: %s", exc)
+    return None
+
+
 def sector_fund_flow_rank() -> dict:
-    """行业板块资金流向排名（主力净流入前5 / 流出前5）。"""
+    """行业板块资金流向排名（主力净流入 TOP20 / 流出 TOP20）。失败时回落本地最近快照。"""
     now = datetime.now()
     hit = _sector_cache.get("flow")
     if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
@@ -454,9 +483,13 @@ def sector_fund_flow_rank() -> dict:
         rows.sort(key=lambda x: x["main_net"], reverse=True)
         payload = {"top_inflow": rows[:20], "top_outflow": rows[-20:][::-1]}
         _sector_cache["flow"] = (now, payload)
+        _save_flow_snapshot(payload)
         return {"available": True, **payload}
     except Exception as exc:
-        logger.warning("板块资金流拉取失败: %s", exc)
+        logger.warning("板块资金流拉取失败，尝试本地快照: %s", exc)
+        snap = _load_flow_snapshot()
+        if snap:
+            return {"available": True, **snap}
         return {"available": False, "top_inflow": [], "top_outflow": [], "message": "行情源不可用"}
 
 
