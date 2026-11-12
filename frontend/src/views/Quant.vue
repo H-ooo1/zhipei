@@ -93,10 +93,8 @@
             <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="var(--border)" stroke-width="1" />
             <text :x="chartW - 44" :y="g.y + 4" class="plabel">{{ g.label }}</text>
           </g>
-          <polygon :points="areaPoints(detail.bars.map((b) => b.close), chartW, 210)"
-                   fill="rgba(26,86,219,.12)" />
-          <polyline :points="linePoints(detail.bars.map((b) => b.close), chartW, 210)"
-                    fill="none" stroke="var(--c-blue)" stroke-width="2" />
+          <polygon :points="lineArea" fill="var(--tint-blue)" />
+          <polyline :points="linePath" fill="none" stroke="var(--c-blue)" stroke-width="2" />
           <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="var(--c-amber)" stroke-dasharray="3 3" />
           <g v-if="mouseY != null">
             <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="var(--c-amber)" stroke-dasharray="3 3" />
@@ -303,7 +301,7 @@ const maPaths = computed(() => {
     n,
     color: MA_COLORS[n],
     path: arr.map((v, i) => ({ v, i })).filter((d) => d.v != null)
-      .map((d) => `${d.i * 8 + 54},${chartY(d.v).toFixed(1)}`).join(' '),
+      .map((d) => `${xOf(d.i)},${chartY(d.v).toFixed(1)}`).join(' '),
   }))
 })
 
@@ -336,7 +334,7 @@ const bollSeries = computed(() => {
 const bollPath = computed(() => (key) => {
   const bars = detail.value?.bars || []
   return bollSeries.value[key].map((v, i) => ({ v, i })).filter((d) => d.v != null)
-    .map((d) => `${d.i * 8 + 54},${chartY(d.v).toFixed(1)}`).join(' ')
+    .map((d) => `${xOf(d.i)},${chartY(d.v).toFixed(1)}`).join(' ')
 })
 
 const macd = computed(() => {
@@ -362,7 +360,7 @@ const macdLine = computed(() => (key) => {
   const max = Math.max(...vals)
   const range = max - min || 1
   return arr.map((v, i) => ({ v, i })).filter((d) => d.v != null)
-    .map((d) => `${d.i * 8 + 54},${(10 + (1 - (d.v - min) / range) * 90).toFixed(1)}`).join(' ')
+    .map((d) => `${xOf(d.i)},${(10 + (1 - (d.v - min) / range) * 90).toFixed(1)}`).join(' ')
 })
 
 const rsiValue = computed(() => {
@@ -422,25 +420,15 @@ function fmtYi(v) {
   return v >= 1e8 ? (v / 1e8).toFixed(2) + '亿' : v >= 1e4 ? (v / 1e4).toFixed(1) + '万' : v.toFixed(0)
 }
 
-function linePoints(arr, w, h) {
-  const min = Math.min(...arr)
-  const max = Math.max(...arr)
-  const range = max - min || 1
-  return arr.map((v, i) =>
-    `${((i / (arr.length - 1)) * (w - 56) + 52).toFixed(1)},${(10 + (1 - (v - min) / range) * (h - 24)).toFixed(1)}`
-  ).join(' ')
-}
-
-function areaPoints(arr, w, h) {
-  return linePoints(arr, w, h) + ` ${(w - 4).toFixed(1)},${h - 14} 52,${h - 14}`
-}
-
 // 图表几何：统一坐标映射 + 价格轴 + 悬停/点击定位
+// 每根K线像素宽（鼠标滚轮缩放，2.5~30px）
+const spacing = ref(8)
+
 const chartMeta = computed(() => {
   const bars = detail.value?.bars || []
-  const spacing = detail.value?.period === 'minute' ? 6 : 8
-  const w = bars.length * spacing + 96
-  if (!bars.length) return { spacing, w, min: 0, max: 1, y: () => 10 }
+  const sp = spacing.value
+  const w = bars.length * sp + 96
+  if (!bars.length) return { spacing: sp, w, min: 0, max: 1, y: () => 10 }
   const values = detail.value.period === 'minute'
     ? bars.map((b) => b.close)
     : bars.flatMap((b) => [b.high, b.low])
@@ -448,13 +436,39 @@ const chartMeta = computed(() => {
   const min = Math.min(...values)
   const range = max - min || 1
   return {
-    spacing,
+    spacing: sp,
     w,
     min,
     max,
     y: (v) => 10 + (max - v) / range * 200,
   }
 })
+
+function xOf(i) {
+  const sp = chartMeta.value.spacing
+  return i * sp + sp / 2 + 50
+}
+
+function candleW() {
+  return Math.max(1.5, chartMeta.value.spacing * 0.8)
+}
+
+// 鼠标滚轮缩放：以鼠标下的K线为锚点，缩放后保持其视口位置
+function onWheel(e) {
+  e.preventDefault()
+  if (!detail.value?.bars?.length) return
+  const rect = e.currentTarget.getBoundingClientRect()
+  const offsetX = e.clientX - rect.left
+  const oldW = chartW.value
+  const contentX = scrollRef.value.scrollLeft + offsetX
+  const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18
+  spacing.value = Math.min(30, Math.max(2.5, spacing.value * factor))
+  nextTick(() => {
+    if (scrollRef.value) {
+      scrollRef.value.scrollLeft = contentX * (chartW.value / oldW) - offsetX
+    }
+  })
+}
 
 const chartW = computed(() => chartMeta.value.w)
 
@@ -491,7 +505,7 @@ const selChg = computed(() => {
 const selX = computed(() => {
   const bars = detail.value?.bars || []
   const i = selIdx.value >= 0 ? selIdx.value : bars.length - 1
-  return i * chartMeta.value.spacing + 54
+  return xOf(i)
 })
 
 function onChartEvt(e) {
@@ -500,7 +514,7 @@ function onChartEvt(e) {
   const svgY = ((e.clientY - rect.top) / rect.height) * 240
   mouseY.value = Math.max(10, Math.min(210, svgY))
   const bars = detail.value?.bars || []
-  const idx = Math.round((svgX - 50) / chartMeta.value.spacing)
+  const idx = Math.floor((svgX - 50) / chartMeta.value.spacing)
   selIdx.value = Math.max(0, Math.min(bars.length - 1, idx))
 }
 
@@ -578,6 +592,7 @@ async function loadDetail(pid, period) {
 async function setPeriod(period) {
   if (!detail.value) return
   detail.value.period = period
+  spacing.value = { daily: 8, weekly: 10, monthly: 14, minute: 6 }[period] || 8
   await loadDetail(detail.value.product.id, period)
 }
 
