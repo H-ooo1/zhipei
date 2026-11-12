@@ -15,21 +15,25 @@
           </p>
         </div>
         <div class="idx flow">
-          <p class="k">板块主力净流入 TOP</p>
-          <p v-for="s in market.sector_flow.top_inflow?.slice(0, 3)" :key="s.name" class="c up">
-            {{ s.name }} {{ fmtYi(s.main_net) }}
-          </p>
-          <p v-for="s in market.sector_flow.top_outflow?.slice(0, 2)" :key="'o' + s.name" class="c down">
-            {{ s.name }} {{ fmtYi(s.main_net) }}
-          </p>
+          <p class="k">板块主力净流入</p>
+          <div v-for="s in (market.sector_flow.top_inflow || []).slice(0, 3)" :key="s.name" class="row">
+            <span>{{ s.name }}</span><span class="c up">+{{ fmtYi(s.main_net) }}</span>
+          </div>
+          <div v-for="s in (market.sector_flow.top_outflow || []).slice(0, 3)" :key="'o' + s.name" class="row">
+            <span>{{ s.name }}</span><span class="c down">{{ fmtYi(s.main_net) }}</span>
+          </div>
         </div>
         <div class="idx">
           <p class="k">领涨板块</p>
-          <p v-for="s in market.sectors.top_gainers" :key="s.name" class="c up">{{ s.name }} +{{ s.change_pct }}%</p>
+          <div v-for="s in (market.sectors.top_gainers || []).slice(0, 3)" :key="s.name" class="row">
+            <span>{{ s.name }}</span><span class="c up">+{{ fmtPct(s.change_pct) }}</span>
+          </div>
         </div>
         <div class="idx">
           <p class="k">领跌板块</p>
-          <p v-for="s in market.sectors.top_losers" :key="s.name" class="c down">{{ s.name }} {{ s.change_pct }}%</p>
+          <div v-for="s in (market.sectors.top_losers || []).slice(0, 3)" :key="s.name" class="row">
+            <span>{{ s.name }}</span><span class="c down">{{ fmtPct(s.change_pct) }}</span>
+          </div>
         </div>
       </div>
     </template>
@@ -43,6 +47,10 @@ import api from '../api'
 
 const market = ref(null)
 let timer = null
+
+function fmtPct(v) {
+  return v == null ? '—' : v.toFixed(2) + '%'
+}
 
 function fmtYi(v) {
   if (v == null) return '—'
@@ -69,11 +77,13 @@ onBeforeUnmount(() => clearInterval(timer))
 .mo-head h2 { font-size: 16px; }
 .live { color: var(--c-green); font-size: 11px; }
 .empty { color: var(--text-3); font-size: 13px; padding: 6px 0; }
-.idx-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; margin-top: 8px; }
+.idx-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 8px; }
 .idx { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
 .idx .k { font-size: 12px; color: var(--text-2); }
 .idx .v { font-size: 20px; font-weight: 700; margin: 2px 0; }
-.idx .c { font-size: 12px; line-height: 1.5; }
+.idx .c { font-size: 12px; }
+.idx .row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; padding: 2px 0; }
+.idx .row span:first-child { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .up { color: var(--c-red); }
 .down { color: var(--c-green); }
 </style>
