@@ -82,7 +82,7 @@ def submit_assessment(
 
 class AdaptationIn(BaseModel):
     product_id: int
-    amount: float = Field(gt=0, description="模拟买入金额")
+    lots: int = Field(ge=1, le=500, description="买入手数（1手=100股，A股整手交易）")
 
 
 @router.post("/api/adaptation-check", summary="下单前适配性检查（主流程接口，需登录）")
@@ -94,6 +94,11 @@ def adaptation_check(
     product = db.get(Product, body.product_id)
     if not product:
         raise HTTPException(404, "产品不存在")
+
+    # A股整手交易：1手=100股，下单金额按实时价折算
+    trade_price0 = quant.live_price(product.code, product.product_type, product.latest_price)
+    body_amount = round(body.lots * 100 * trade_price0, 2)
+    body_shares = body.lots * 100
 
     # 取该用户最近一次有效测评等级（含行为特征修正后的结果）
     latest = (
@@ -110,7 +115,7 @@ def adaptation_check(
                               product_label=risk_label(product.risk_level))
 
     order = Order(user_id=user.id, product_id=product.id, direction="buy",
-                  amount=body.amount,
+                  amount=body_amount,
                   status="accepted" if result.decision == "allow" else
                          ("pending_review" if result.decision == "block" else "accepted"))
     db.add(order)
@@ -152,7 +157,7 @@ def adaptation_check(
     db.flush()
 
     db.add(AuditLog(user_id=user.id, action="place_order",
-                    detail={"product": product.code, "amount": body.amount,
+                    detail={"product": product.code, "amount": body_amount, "lots": body.lots,
                             "decision": result.decision, "rule_id": result.rule_id}))
     db.flush()
 
@@ -162,18 +167,18 @@ def adaptation_check(
     if result.decision in ("allow", "warn"):
         order.status = "filled"
         trade_price = quant.live_price(product.code, product.product_type, product.latest_price)
-        commission = round(body.amount * product.commission_rate, 2)
-        quantity = round(body.amount / trade_price, 4)
+        commission = round(body_amount * product.commission_rate, 2)
+        quantity = body_shares
         db.add(Trade(order_id=order.id, user_id=user.id, product_id=product.id,
                      direction="buy", quantity=quantity, price=trade_price,
-                     amount=body.amount, commission=commission))
+                     amount=body_amount, commission=commission))
 
         position = (db.query(Position)
                     .filter(Position.user_id == user.id, Position.product_id == product.id)
                     .first())
         if position is None:
             position = Position(user_id=user.id, product_id=product.id,
-                                quantity=quantity, principal=body.amount,
+                                quantity=quantity, principal=body_amount,
                                 commission_paid=commission,
                                 first_bought_at=datetime.now())
             db.add(position)
@@ -181,7 +186,7 @@ def adaptation_check(
             if position.first_bought_at is None:
                 position.first_bought_at = datetime.now()
             position.quantity = round(position.quantity + quantity, 4)
-            position.principal = round(position.principal + body.amount, 2)
+            position.principal = round(position.principal + body_amount, 2)
             position.commission_paid = round(position.commission_paid + commission, 2)
 
     # 超两级拦截 → 自动生成人工复核任务（完整闭环：拦截→复核→处置）
@@ -201,7 +206,7 @@ def adaptation_check(
         # 费用揭示：本次成交的佣金与份额
         "commission": commission,
         "quantity": quantity,
-        "amount": body.amount,
+        "amount": body_amount, "lots": body.lots,
     }
 
 
@@ -250,7 +255,7 @@ def my_positions(user: User = Depends(get_current_user), db: Session = Depends(g
 
 class SellIn(BaseModel):
     product_id: int
-    quantity: float = Field(gt=0, description="卖出份额")
+    shares: int = Field(ge=1, description="卖出股数")
 
 
 @router.post("/api/orders/sell", summary="卖出平仓（降低风险敞口，无需适配检查）")
@@ -264,10 +269,10 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
     position = (db.query(Position)
                 .filter(Position.user_id == user.id, Position.product_id == product.id)
                 .first())
-    if not position or position.quantity < body.quantity - 1e-9:
-        raise HTTPException(400, "持仓份额不足")
+    if not position or position.quantity < body.shares - 1e-9:
+        raise HTTPException(400, "持仓股数不足")
 
-    qty = round(body.quantity, 4)
+    qty = body.shares
     sell_price = quant.live_price(product.code, product.product_type, product.latest_price)
     sell_amount = round(qty * sell_price, 2)
     commission = round(sell_amount * product.commission_rate, 2)

@@ -45,7 +45,7 @@
     <table v-else>
       <thead>
         <tr>
-          <th>产品</th><th>份额</th><th>本金(不含费)</th><th>佣金</th><th>管理费</th>
+          <th>产品</th><th>股数</th><th>本金(不含费)</th><th>佣金</th><th>管理费</th>
           <th>最新价</th><th>市值</th><th>不含费盈亏</th><th>含费盈亏</th><th>总费用</th>
         </tr>
       </thead>

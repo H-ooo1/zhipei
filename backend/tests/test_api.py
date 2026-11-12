@@ -41,7 +41,7 @@ def test_tc19_login_wrong_password(client):
 
 def test_tc20_protected_endpoint_without_token(client):
     """TC-20 异常：未登录访问受保护接口返回 401。"""
-    assert client.post("/api/adaptation-check", json={"product_id": 1, "amount": 100}).status_code == 401
+    assert client.post("/api/adaptation-check", json={"product_id": 1, "lots": 1}).status_code == 401
 
 
 def test_tc21_tampered_token_rejected(client):
@@ -76,7 +76,7 @@ def test_tc24_adaptation_without_assessment(client, user_token, seed_products):
     """TC-24 异常：未测评用户下单被业务拒绝（400 而非误放行）。"""
     _, headers = user_token
     resp = client.post("/api/adaptation-check", headers=headers,
-                       json={"product_id": seed_products[1], "amount": 1000})
+                       json={"product_id": seed_products[1], "lots": 10})
     assert resp.status_code == 400
     assert "测评" in resp.json()["detail"]
 
@@ -86,7 +86,7 @@ def test_tc25_adaptation_allow_path(client, user_token, seed_products):
     _, headers = user_token
     _assess(client, headers, 80)  # C4
     resp = client.post("/api/adaptation-check", headers=headers,
-                       json={"product_id": seed_products[3], "amount": 1000})
+                       json={"product_id": seed_products[3], "lots": 10})
     assert resp.status_code == 200
     data = resp.json()
     assert data["decision"] == "allow"
@@ -99,7 +99,7 @@ def test_tc26_adaptation_warn_path(client, user_token, seed_products):
     _, headers = user_token
     _assess(client, headers, 40)  # C4
     resp = client.post("/api/adaptation-check", headers=headers,
-                       json={"product_id": seed_products[3], "amount": 1000})
+                       json={"product_id": seed_products[3], "lots": 10})
     assert resp.status_code == 200
     assert resp.json()["decision"] == "warn"
 
@@ -111,7 +111,7 @@ def test_tc27_adaptation_block_creates_review_task(client, user_token, seed_prod
     _, headers = user_token
     _assess(client, headers, 20)  # C1
     resp = client.post("/api/adaptation-check", headers=headers,
-                       json={"product_id": seed_products[5], "amount": 1000})
+                       json={"product_id": seed_products[5], "lots": 10})
     assert resp.status_code == 200
     data = resp.json()
     assert data["decision"] == "block"
@@ -128,9 +128,9 @@ def test_tc28_adaptation_invalid_amount(client, user_token, seed_products):
     """TC-28 异常：金额为 0 或负数返回 422。"""
     _, headers = user_token
     _assess(client, headers, 80)
-    for bad_amount in (0, -100):
+    for bad_lots in (0, -100):
         resp = client.post("/api/adaptation-check", headers=headers,
-                           json={"product_id": seed_products[3], "amount": bad_amount})
+                           json={"product_id": seed_products[3], "lots": bad_lots})
         assert resp.status_code == 422
 
 
@@ -139,7 +139,7 @@ def test_tc29_adaptation_nonexistent_product(client, user_token):
     _, headers = user_token
     _assess(client, headers, 80)
     resp = client.post("/api/adaptation-check", headers=headers,
-                       json={"product_id": 999999, "amount": 100})
+                       json={"product_id": 999999, "lots": 1})
     assert resp.status_code == 404
 
 

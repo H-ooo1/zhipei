@@ -10,16 +10,19 @@ def test_tc32_buy_creates_trade_and_position_with_commission(client, user_token,
     _, headers = user_token
     _assess(client, headers, 80)  # C4
     product = db_session.get(Product, seed_products[3])
-    amount = 1000.0
+    lots = 10  # 10手 = 1000股
     resp = client.post("/api/adaptation-check", headers=headers,
-                       json={"product_id": product.id, "amount": amount})
+                       json={"product_id": product.id, "lots": lots})
     assert resp.status_code == 200
     data = resp.json()
 
+    from app.services.quant import live_price
+    trade_price = live_price(product.code, product.product_type, product.latest_price)
+    amount = round(lots * 100 * trade_price, 2)
     expected_commission = round(amount * product.commission_rate, 2)
-    expected_qty = round(amount / product.latest_price, 4)
     assert data["commission"] == expected_commission
-    assert data["quantity"] == expected_qty
+    assert data["quantity"] == lots * 100
+    assert abs(data["amount"] - amount) < 0.05
 
     trade = (db_session.query(Trade).filter(Trade.order_id == data["order_id"]).first())
     assert trade is not None
@@ -40,7 +43,7 @@ def test_tc33_positions_fee_disclosure(client, user_token, seed_products):
     _assess(client, headers, 80)
     product_id = seed_products[3]
     resp = client.post("/api/adaptation-check", headers=headers,
-                       json={"product_id": product_id, "amount": 2000})
+                       json={"product_id": product_id, "lots": 10})
     assert resp.status_code == 200
 
     resp = client.get("/api/positions", headers=headers)
@@ -66,7 +69,9 @@ def test_management_fee_accrues_by_holding_days(client, user_token, seed_product
     _assess(client, headers, 80)
     product = db_session.get(Product, seed_products[3])  # T3 管理费率 0.005
     client.post("/api/adaptation-check", headers=headers,
-                json={"product_id": product.id, "amount": 1000})
+                json={"product_id": product.id, "lots": 10})
+    from app.services.quant import live_price as _lp
+    principal = round(10 * 100 * _lp(product.code, product.product_type, product.latest_price), 2)
 
     pos = (db_session.query(Position)
            .filter(Position.user_id == user_id, Position.product_id == product.id)
@@ -76,6 +81,6 @@ def test_management_fee_accrues_by_holding_days(client, user_token, seed_product
 
     resp = client.get("/api/positions", headers=headers)
     p = next(x for x in resp.json() if x["product_id"] == product.id)
-    expected = round(1000 * product.management_fee_rate * 100 / 244, 2)
+    expected = round(principal * product.management_fee_rate * 100 / 244, 2)
     assert abs(p["management_fee"] - expected) < 0.02, "管理费应按持有天数计提"
     assert p["management_fee"] > 0

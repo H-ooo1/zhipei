@@ -13,14 +13,15 @@ def test_tc38_sell_reduces_position_and_records_realized_pnl(client, user_token,
     _assess(client, headers, 80)  # C4
     product = db_session.get(Product, seed_products[3])
     client.post("/api/adaptation-check", headers=headers,
-                json={"product_id": product.id, "amount": 2000})
+                json={"product_id": product.id, "lots": 10})
 
     positions = client.get("/api/positions", headers=headers).json()
     pos = next(p for p in positions if p["product_id"] == product.id)
     qty = pos["quantity"]
 
+    sell_shares = 500  # 卖500股（持仓1000股的一半）
     resp = client.post("/api/orders/sell", headers=headers,
-                       json={"product_id": product.id, "quantity": qty / 2})
+                       json={"product_id": product.id, "shares": sell_shares})
     assert resp.status_code == 200
     data = resp.json()
     sell_commission = round(data["sell_amount"] * product.commission_rate, 2)
@@ -33,8 +34,8 @@ def test_tc38_sell_reduces_position_and_records_realized_pnl(client, user_token,
     sell_trade = db_session.query(Trade).filter(Trade.direction == "sell").first()
     assert sell_trade is not None
     assert sell_trade.realized_pnl == data["realized_pnl"]
-    # 实现盈亏 = (卖出价 - 均价) × 份额 - 卖出佣金
-    expected = round((product.latest_price - pos["principal"] / qty) * (qty / 2) - sell_commission, 2)
+    # 实现盈亏 = (卖出价 - 均价) × 股数 - 卖出佣金（卖出价与买入价均为实时价，与库内 latest_price 一致）
+    expected = round((product.latest_price - pos["principal"] / qty) * sell_shares - sell_commission, 2)
     assert abs(sell_trade.realized_pnl - expected) < 0.02
 
 
@@ -43,7 +44,7 @@ def test_tc39_portfolio_summary_fields(client, user_token, seed_products):
     _, headers = user_token
     _assess(client, headers, 80)
     client.post("/api/adaptation-check", headers=headers,
-                json={"product_id": seed_products[3], "amount": 1000})
+                json={"product_id": seed_products[3], "lots": 10})
 
     resp = client.get("/api/portfolio/summary", headers=headers)
     assert resp.status_code == 200
@@ -62,9 +63,9 @@ def test_tc40_audit_logs_written_and_protected(client, user_token, seed_products
     user_id = decode_token(token)
     _assess(client, headers, 80)
     client.post("/api/adaptation-check", headers=headers,
-                json={"product_id": seed_products[3], "amount": 500})
+                json={"product_id": seed_products[3], "lots": 5})
     client.post("/api/orders/sell", headers=headers,
-                json={"product_id": seed_products[3], "quantity": 1})
+                json={"product_id": seed_products[3], "shares": 100})
 
     actions = {a for (a,) in db_session.query(AuditLog.action)
                .filter(AuditLog.user_id == user_id).all()}

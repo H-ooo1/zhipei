@@ -48,13 +48,13 @@
             <span class="badge" :class="'r' + selected.risk_level">{{ selected.risk_label }}</span>
             <p class="price">最新价 ¥{{ selected.latest_price }} ｜ 佣金 {{ fmtRate(selected.commission_rate) }}</p>
           </div>
-          <label>投入金额（元）</label>
-          <input v-model.number="amount" type="number" min="100" step="100" :disabled="busy" />
+          <label>买入手数（1 手 = 100 股，A股整手交易）</label>
+          <input v-model.number="lots" type="number" min="1" step="1" :disabled="busy" />
           <div class="quick">
-            <button v-for="q in [500, 1000, 5000, 10000]" :key="q" @click="amount = q">¥{{ q }}</button>
+            <button v-for="q in [1, 5, 10, 20]" :key="q" @click="lots = q">{{ q }} 手</button>
           </div>
-          <p class="estimate" v-if="selected && amount > 0">
-            预估份额 {{ (amount / selected.latest_price).toFixed(2) }} ｜ 预估佣金 ¥{{ (amount * selected.commission_rate).toFixed(2) }}
+          <p class="estimate" v-if="selected && lots > 0">
+            买入 {{ lots * 100 }} 股 ｜ 预估金额 ¥{{ buyAmount.toFixed(2) }} ｜ 预估佣金 ¥{{ (buyAmount * selected.commission_rate).toFixed(2) }}
           </p>
           <button class="btn" :disabled="busy || !selected" @click="placeOrder">
             {{ busy ? 'AI 分析中…(约20秒)' : '提交适配检查并买入' }}
@@ -68,7 +68,7 @@
             </p>
             <p class="reason">{{ result.reason }}</p>
             <p v-if="result.commission > 0 || result.quantity > 0" class="fee">
-              💰 已成交：{{ result.quantity }} 份 ｜ 佣金 <b>¥{{ result.commission }}</b>
+              💰 已成交：{{ result.quantity }} 股 ｜ 佣金 <b>¥{{ result.commission }}</b>
             </p>
             <div v-if="result.ai_explanation" class="ai-box">
               <p class="ai-title">
@@ -88,11 +88,12 @@
           <label>选择持仓</label>
           <select v-model.number="sellPosId" :disabled="busy">
             <option v-for="p in myPositions" :key="p.position_id" :value="p.position_id">
-              {{ p.code }} {{ p.name }} ｜ 持有 {{ p.quantity }} 份 ｜ 市值 ¥{{ p.market_value }}
+              {{ p.code }} {{ p.name }} ｜ 持有 {{ Math.floor(p.quantity) }} 股 ｜ 市值 ¥{{ p.market_value }}
             </option>
           </select>
-          <label>卖出份额</label>
-          <input v-model.number="sellQty" type="number" min="0" step="1" :disabled="busy" />
+          <label>卖出股数</label>
+          <input v-model.number="sellQty" type="number" min="1" step="100" :disabled="busy" />
+          <button class="mini" v-if="sellPos" @click="sellQty = Math.floor(sellPos.quantity)">全部清仓（{{ Math.floor(sellPos.quantity) }} 股）</button>
           <button class="btn sell" :disabled="busy || !myPositions.length" @click="doSell">
             {{ busy ? '处理中…' : '卖出' }}
           </button>
@@ -148,7 +149,12 @@ const searchResults = ref([])
 const searching = ref(false)
 let searchTimer = null
 const side = ref('buy')
-const amount = ref(1000)
+const lots = ref(1)
+
+const buyAmount = computed(() => {
+  const p = selected.value?.latest_price || 0
+  return Math.round(lots.value * 100 * p * 100) / 100
+})
 const result = ref(null)
 const busy = ref(false)
 const error = ref('')
@@ -157,6 +163,8 @@ const userLevel = ref(null)          // {risk_level, risk_label, score} 或 null
 const myPositions = ref([])
 const sellPosId = ref(null)
 const sellQty = ref(null)
+
+const sellPos = computed(() => myPositions.value.find((p) => p.position_id === sellPosId.value) || null)
 const sellResult = ref(null)
 const sellError = ref('')
 const sellLoading = ref(false)
@@ -248,7 +256,7 @@ async function placeOrder() {
   try {
     const { data } = await api.post('/adaptation-check', {
       product_id: selectedId.value,
-      amount: amount.value,
+      lots: lots.value,
     })
     result.value = data
     loadLevel()
@@ -268,7 +276,7 @@ async function doSell() {
     const pos = myPositions.value.find((p) => p.position_id === sellPosId.value)
     const { data } = await api.post('/orders/sell', {
       product_id: pos?.product_id,
-      quantity: sellQty.value,
+      shares: sellQty.value,
     })
     sellResult.value = data
     sellQty.value = null
