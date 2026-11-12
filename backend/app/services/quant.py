@@ -396,8 +396,14 @@ def board_sectors() -> dict:
         _sector_cache["industry"] = (now, payload)
         return {"available": True, **payload}
     except Exception as exc:
-        logger.warning("板块涨跌幅拉取失败: %s", exc)
-        return {"available": False, "top_gainers": [], "top_losers": [], "message": "行情源不可用"}
+        logger.warning("东财板块拉取失败，切新浪: %s", exc)
+        sina = sina_sectors()
+        if sina["available"]:
+            rows = sina["all"]
+            return {"available": True, "top_gainers": rows[:20], "top_losers": rows[-20:][::-1],
+                    "all": rows, "source": "sina"}
+        return {"available": False, "top_gainers": [], "top_losers": [], "all": [],
+                "message": "板块数据源暂不可用（东财风控中）"}
 
 
 def _flow_market(code: str) -> str:
@@ -890,3 +896,57 @@ def tx_indices_realtime() -> list[dict]:
     except Exception as exc:
         logger.warning("腾讯指数拉取失败: %s", exc)
     return out
+
+
+def sina_sectors() -> dict:
+    """新浪行业板块实时（东财板块被封时的备用源）。"""
+    now = datetime.now()
+    hit = _sector_cache.get("sina")
+    if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
+        return {"available": True, "all": hit[1]}
+    try:
+        import akshare as ak
+
+        df = ak.stock_sector_spot(indicator="新浪行业")
+        rows = []
+        for _, r in df.iterrows():
+            raw = str(r.get("涨跌幅", "")).replace("%", "").strip()
+            pct = _f(raw)
+            name = str(r.get("板块", "")).strip()
+            if name and pct is not None:
+                rows.append({"name": name, "change_pct": pct})
+        rows.sort(key=lambda x: x["change_pct"], reverse=True)
+        if len(rows) < 5:
+            raise ValueError("新浪板块数据过少")
+        _sector_cache["sina"] = (now, rows)
+        return {"available": True, "all": rows, "source": "sina"}
+    except Exception as exc:
+        logger.warning("新浪板块拉取失败: %s", exc)
+        return {"available": False, "all": [], "message": "板块数据源暂不可用（东财风控中，新浪亦失败）"}
+
+
+def sina_sectors() -> dict:
+    """新浪行业板块实时（东财板块被封时的备用源）。"""
+    now = datetime.now()
+    hit = _sector_cache.get("sina")
+    if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
+        return {"available": True, "all": hit[1]}
+    try:
+        import akshare as ak
+
+        df = ak.stock_sector_spot(indicator="新浪行业")
+        rows = []
+        for _, r in df.iterrows():
+            raw = str(r.get("涨跌幅", "")).replace("%", "").strip()
+            pct = _f(raw)
+            name = str(r.get("板块", "")).strip()
+            if name and pct is not None:
+                rows.append({"name": name, "change_pct": pct})
+        rows.sort(key=lambda x: x["change_pct"], reverse=True)
+        if len(rows) < 5:
+            raise ValueError("新浪板块数据过少")
+        _sector_cache["sina"] = (now, rows)
+        return {"available": True, "all": rows, "source": "sina"}
+    except Exception as exc:
+        logger.warning("新浪板块拉取失败: %s", exc)
+        return {"available": False, "all": [], "message": "板块数据源暂不可用（东财风控中，新浪亦失败）"}
