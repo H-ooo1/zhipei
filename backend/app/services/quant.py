@@ -232,6 +232,15 @@ def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
         source = source if src_daily == "akshare" else "offline_sim（行情源不可用，降级为模拟K线）"
         bars = daily if period == "daily" else _resample_kline(daily, period)
 
+    # 腾讯源优先（不受东财风控影响）
+    tx_map = {"daily": ("day", 700), "weekly": ("week", 260), "monthly": ("month", 100)}
+    if period in tx_map:
+        kt, cnt = tx_map[period]
+        tx_bars = tx_kline_bars(code, kt, cnt)
+        if tx_bars:
+            _kline_cache[key] = (now, tx_bars)
+            return {"bars": tx_bars, "data_source": "tencent（腾讯财经真实行情）"}
+
     _kline_cache[key] = (now, bars)
     return {"bars": bars, "data_source": source}
 
@@ -316,7 +325,10 @@ def _f(v):
 
 
 def realtime_quote(code: str, product_type: str) -> dict | None:
-    """单只标的实时快照（量比/换手率/成交额等）；不可用返回 None。"""
+    """单只标的实时快照（量比/换手率/成交额等）：腾讯优先，东财兜底。"""
+    tx = tx_quote_one(code)
+    if tx:
+        return tx
     spot = _fetch_spot(product_type)
     if spot is None or code not in spot:
         return None
@@ -337,7 +349,10 @@ _depth_cache: dict[str, tuple[datetime, dict]] = {}
 
 
 def market_indices() -> dict:
-    """大盘指数：上证指数 / 深证成指 / 创业板指 最新价与涨跌幅。"""
+    """大盘指数：腾讯优先，东财兜底。"""
+    tx = tx_indices_realtime()
+    if tx:
+        return {"available": True, "indices": tx}
     now = datetime.now()
     hit = _index_cache.get("main")
     if hit and (now - hit[0]).total_seconds() < INDEX_TTL:
@@ -528,7 +543,10 @@ def stock_rank() -> dict:
 
 
 def live_price(code: str, product_type: str, fallback: float) -> float:
-    """实时价：优先取行情快照（1 分钟内新鲜），取不到回落到库内静态价。"""
+    """实时价：腾讯报价优先（单只，秒级），失败回落东财快照，再回落库内静态价。"""
+    q = tx_quote_one(code)
+    if q and q.get("price"):
+        return q["price"]
     spot = _fetch_spot(product_type)
     if spot and code in spot and spot[code].get("price"):
         return spot[code]["price"]
@@ -536,12 +554,20 @@ def live_price(code: str, product_type: str, fallback: float) -> float:
 
 
 def update_product_prices(db) -> int:
-    """启动时把全池股票与精选 ETF 的 latest_price 刷新为实时价。返回更新条数。"""
+    """把全池股票与精选 ETF 的 latest_price 刷新为实时价（腾讯批量优先）。返回更新条数。"""
     from sqlalchemy import text as _text
 
     from app.models import Product
 
     updated = 0
+    all_codes = [c for (c,) in db.query(Product.code).all()]
+    tx = tx_quotes(all_codes)
+    if tx:
+        params = [{"c": c, "p": v["price"]} for c, v in tx.items() if v.get("price")]
+        if params:
+            db.execute(_text("UPDATE products SET latest_price = :p WHERE code = :c"), params)
+            updated += len(params)
+
     spot = _fetch_spot("stock")
     if spot:
         params = [{"c": c, "p": v["price"]} for c, v in spot.items() if v.get("price")]
@@ -623,7 +649,10 @@ INDEX_SYMBOLS = [("上证指数", "sh000001"), ("深证成指", "sz399001"), ("�
 
 
 def index_minute(name: str, symbol: str) -> dict | None:
-    """指数当日1分钟分时（收盘价序列）。"""
+    """指数当日分时：腾讯分钟接口优先，东财兜底。"""
+    tx = tx_index_minutes(symbol)
+    if tx:
+        return {"name": name, "points": tx}
     try:
         import akshare as ak
 
@@ -684,12 +713,15 @@ def watchlist_realtime_quotes(db, user_id: int) -> list[dict]:
             .join(Product, WatchlistItem.product_id == Product.id)
             .filter(WatchlistItem.user_id == user_id)
             .all())
+    tx = tx_quotes([p.code for _, p in rows]) or {}
     spot_stock = _fetch_spot("stock") or {}
     spot_fund = _fetch_spot("fund") or {}
     out = []
     for _, p in rows:
-        spot = spot_stock if p.product_type == "stock" else spot_fund
-        q = spot.get(p.code)
+        q = tx.get(p.code)
+        if q is None:
+            spot = spot_stock if p.product_type == "stock" else spot_fund
+            q = spot.get(p.code)
         out.append({
             "product_id": p.id,
             "code": p.code,
@@ -737,3 +769,124 @@ def start_price_refresher() -> None:
             _time.sleep(1800)  # 30 分钟
 
     threading.Thread(target=worker, daemon=True).start()
+
+
+# ==================== 腾讯财经备用源（摆脱东财单点依赖） ====================
+
+def _tx_prefix(code: str) -> str:
+    if code.startswith(("5", "6", "9")):
+        return "sh"
+    if code.startswith(("8", "4")):
+        return "bj"
+    return "sz"
+
+
+def tx_quotes(codes: list[str]) -> dict[str, dict]:
+    """腾讯批量实时报价（qt.gtimg.cn，一次最多约 60 只）。"""
+    import requests
+
+    out: dict[str, dict] = {}
+    codes = [c for c in codes if c]
+    for i in range(0, len(codes), 60):
+        batch = codes[i:i + 60]
+        q = ",".join(_tx_prefix(c) + c for c in batch)
+        try:
+            resp = requests.get(f"http://qt.gtimg.cn/q={q}", timeout=10)
+            text = resp.content.decode("gbk", errors="replace")
+            for line in text.strip().split(";"):
+                line = line.strip()
+                if '="' not in line or line.startswith("v_s_"):
+                    continue
+                var, payload = line.split('="', 1)
+                f = payload.rstrip('"').split("~")
+                if len(f) < 35:
+                    continue
+                code = var.replace("v_", "")[2:]
+                price, prev = _f(f[3]), _f(f[4])
+                out[code] = {
+                    "name": f[1],
+                    "price": price,
+                    "prev_close": prev,
+                    "open": _f(f[5]),
+                    "change_pct": _f(f[32]),
+                    "high": _f(f[33]) if len(f) > 33 else None,
+                    "low": _f(f[34]) if len(f) > 34 else None,
+                    "amount": (_f(f[37]) or 0) * 1e4 if len(f) > 37 else None,
+                    "turnover_rate": _f(f[38]) if len(f) > 38 else None,
+                    "volume_ratio": _f(f[49]) if len(f) > 49 else None,
+                }
+        except Exception as exc:
+            logger.warning("腾讯批量报价失败: %s", exc)
+    return out
+
+
+def tx_quote_one(code: str) -> dict | None:
+    return tx_quotes([code]).get(code)
+
+
+def tx_kline_bars(code: str, ktype: str = "day", count: int = 700) -> list[dict] | None:
+    """腾讯 K线（web.ifzq.gtimg.cn，day/week/month，前复权）。"""
+    import requests
+
+    sym = _tx_prefix(code) + code
+    try:
+        r = requests.get(
+            f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},{ktype},,,{count},qfq",
+            timeout=15,
+        )
+        d = r.json().get("data", {}).get(sym, {})
+        arr = d.get(f"qfq{ktype}") or d.get(ktype) or []
+        bars = [{"date": row[0], "open": float(row[1]), "close": float(row[2]),
+                 "high": float(row[3]), "low": float(row[4]), "volume": float(row[5])}
+                for row in arr if len(row) >= 6]
+        return bars if len(bars) >= 10 else None
+    except Exception as exc:
+        logger.warning("腾讯K线拉取失败 %s: %s", code, exc)
+        return None
+
+
+def tx_index_minutes(symbol: str) -> list[dict] | None:
+    """腾讯指数/板块当日分时（minute/queryPro）。symbol 如 sh000001。"""
+    import requests
+
+    try:
+        r = requests.get(f"https://web.ifzq.gtimg.cn/appstock/app/minute/queryPro?code={symbol}", timeout=15)
+        node = r.json().get("data", {}).get(symbol, {})
+        if not isinstance(node, dict):
+            return None
+        rows = node.get("minute", {}).get("data") or []
+        points = [{"t": f"{row[0][:2]}:{row[0][2:]}",
+                   "close": float(row[1]) if len(row) > 1 else None}
+                  for row in rows if row]
+        points = [p for p in points if p["close"] is not None]
+        return points if len(points) >= 10 else None
+    except Exception as exc:
+        logger.warning("腾讯分时拉取失败 %s: %s", symbol, exc)
+        return None
+
+
+def tx_indices_realtime() -> list[dict]:
+    """腾讯指数实时（s_ 简版）：上证/深证/创业板/科创50/沪深300/中证500。"""
+    import requests
+
+    pairs = [("上证指数", "s_sh000001"), ("深证成指", "s_sz399001"), ("创业板指", "s_sz399006"),
+             ("科创50", "s_sh000688"), ("沪深300", "s_sh000300"), ("中证500", "s_sh000905")]
+    out = []
+    try:
+        q = ",".join(s for _, s in pairs)
+        resp = requests.get(f"http://qt.gtimg.cn/q={q}", timeout=10)
+        text = resp.content.decode("gbk", errors="replace")
+        by_sym = {}
+        for line in text.strip().split(";"):
+            line = line.strip()
+            if '="' not in line:
+                continue
+            var, payload = line.split('="', 1)
+            by_sym[var.replace("v_", "")] = payload.rstrip('"').split("~")
+        for name, sym in pairs:
+            f = by_sym.get(sym)
+            if f and len(f) > 5:
+                out.append({"name": name, "price": _f(f[3]), "change_pct": _f(f[5])})
+    except Exception as exc:
+        logger.warning("腾讯指数拉取失败: %s", exc)
+    return out
