@@ -113,7 +113,7 @@
         <!-- 分时：价格折线 + 面积 -->
         <svg v-if="detail.period === 'minute'" :viewBox="`0 0 ${chartW} 240`"
              :width="chartW" height="240" preserveAspectRatio="none"
-             @click="onChartEvt" @mousemove="onChartEvt" @mouseleave="mouseY = null">
+             @mousedown="onChartDown" @mousemove="onChartDrag" @mouseup="onChartUp" @mouseleave="onLeave" @click="onChartEvt">
           <g v-for="g in priceGrid" :key="'g' + g.p">
             <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#232a36" stroke-width="1" />
             <text :x="chartW - 44" :y="g.y + 4" class="plabel dk">{{ g.label }}</text>
@@ -133,7 +133,7 @@
         </svg>
         <!-- 日K：蜡烛图 -->
         <svg v-else :viewBox="`0 0 ${chartW} 240`" :width="chartW" height="240" preserveAspectRatio="none"
-             @click="onChartEvt" @mousemove="onChartEvt" @mouseleave="mouseY = null">
+             @mousedown="onChartDown" @mousemove="onChartDrag" @mouseup="onChartUp" @mouseleave="onLeave" @click="onChartEvt">
           <g v-for="g in priceGrid" :key="'g' + g.p">
             <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#232a36" stroke-width="1" />
             <text :x="chartW - 44" :y="g.y + 4" class="plabel dk">{{ g.label }}</text>
@@ -541,6 +541,29 @@ const selX = computed(() => {
   return xOf(i)
 })
 
+let dragState = null
+
+function onChartDown(e) {
+  if (e.button !== 0) return
+  dragState = { x: e.clientX, left: scrollRef.value?.scrollLeft || 0 }
+}
+
+function onChartDrag(e) {
+  if (!dragState) return onChartEvt(e)
+  if (scrollRef.value) {
+    scrollRef.value.scrollLeft = dragState.left - (e.clientX - dragState.x)
+  }
+}
+
+function onChartUp() {
+  dragState = null
+}
+
+function onLeave() {
+  dragState = null
+  mouseY.value = null
+}
+
 function onChartEvt(e) {
   const rect = e.currentTarget.getBoundingClientRect()
   const svgX = ((e.clientX - rect.left) / rect.width) * chartW.value
@@ -760,9 +783,29 @@ onBeforeUnmount(() => {
 .up { color: var(--c-red); }
 .down { color: var(--c-green); }
 .kline-src { font-size: 11px; color: var(--text-3); margin-bottom: 6px; }
-.chart-scroll { overflow-x: auto; }
-.chart-scroll::-webkit-scrollbar { height: 10px; }
-.chart-scroll::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 5px; }
+.kline-dark { background: #0b0e14; border-radius: 12px; padding: 14px 16px; }
+.kq-bar { display: flex; justify-content: space-between; align-items: stretch; margin-bottom: 10px; }
+.kq-price { flex: none; }
+.kq-price .big { font-size: 34px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.kq-price .chg { font-size: 13px; font-weight: 700; }
+.kq-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 20px; align-content: center; font-size: 12px; }
+.kq-grid div { display: flex; gap: 8px; }
+.kq-grid span { color: #6b7688; }
+.kq-grid b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.kq-grid .up { color: #ef5350; }
+.kq-grid .down { color: #26a69a; }
+.kq-grid .gold { color: #f0b429; }
+.ma-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #6b7688; margin-bottom: 8px; }
+.ma-legend .ml b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.chart-scroll { overflow-x: auto; scrollbar-width: none; }
+.chart-scroll::-webkit-scrollbar { display: none; }
+.sel-bar.dk { background: #161b24; border-color: #2a3140; color: #d5dae6; }
+.sel-bar.dk .k { color: #6b7688; }
+.sel-bar.dk .up { color: #ef5350; }
+.sel-bar.dk .down { color: #26a69a; }
+.tlabel.dk { fill: #6b7688; }
+.plabel.dk { fill: #9ca3af; }
+
 .vol-title { font-size: 11px; color: var(--text-3); margin: 4px 0 2px; }
 .kline-note { font-size: 11px; color: var(--text-3); margin-top: 6px; }
 .sel-bar { display: flex; flex-wrap: wrap; gap: 12px; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 13px; color: var(--text-1); margin-bottom: 8px; }
