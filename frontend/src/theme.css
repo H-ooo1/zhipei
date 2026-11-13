@@ -13,7 +13,9 @@
 
   --c-blue: #0f766e;
   --btn-blue: #0f766e;
-  --nav-bg: #1c1917;
+  --nav-bg: #ffffff;
+  --nav-fg: #1f2d3d;
+  --nav-fg-muted: #5e6d82;
   --c-red: #d9534f;
   --c-green: #21a05a;
   --c-amber: #b8860b;
@@ -46,6 +48,8 @@ html.dark {
   --c-blue: #2dd4bf;
   --btn-blue: #115e59;
   --nav-bg: #111827;
+  --nav-fg: #e8eaf0;
+  --nav-fg-muted: #a8b3c5;
   --c-red: #ff7b72;
   --c-green: #4ade80;
   --c-amber: #fbbf24;
