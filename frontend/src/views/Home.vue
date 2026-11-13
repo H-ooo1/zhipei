@@ -98,7 +98,7 @@ onMounted(async () => {
 /* Hero：左右两栏 */
 .hero {
   border-radius: 16px; padding: 48px 44px 40px;
-  background: linear-gradient(120deg, #101a33 0%, var(--c-blue) 130%);
+  background: linear-gradient(150deg, #0f172a 0%, #134e4a 120%);
   color: #fff; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 44px; align-items: center;
 }
 @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
