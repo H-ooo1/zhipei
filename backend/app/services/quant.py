@@ -346,6 +346,7 @@ DEPTH_TTL = 15
 
 _index_cache: dict[str, tuple[datetime, list[dict]]] = {}
 _sector_cache: dict[str, tuple[datetime, list[dict]]] = {}
+_sector_fail_until: dict[str, datetime] = {}  # 东财板块/资金流失败冷却（1小时内直接走备用源/快照）
 _flow_cache: dict[str, tuple[datetime, dict]] = {}
 _depth_cache: dict[str, tuple[datetime, dict]] = {}
 
@@ -382,8 +383,10 @@ def market_indices() -> dict:
 
 
 def board_sectors() -> dict:
-    """行业板块涨跌幅榜（涨前5 + 跌前5）。"""
+    """行业板块涨跌幅榜：东财优先（1小时冷却），失败切新浪行业板块。"""
     now = datetime.now()
+    if now < _sector_fail_until.get("industry", datetime.min):
+        return sina_sectors()
     hit = _sector_cache.get("industry")
     if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
         return {"available": True, **hit[1]}
@@ -399,6 +402,7 @@ def board_sectors() -> dict:
         return {"available": True, **payload}
     except Exception as exc:
         logger.warning("东财板块拉取失败，切新浪: %s", exc)
+        _sector_fail_until["industry"] = now + timedelta(minutes=60)
         sina = sina_sectors()
         if sina["available"]:
             rows = sina["all"]
@@ -467,8 +471,13 @@ def _load_flow_snapshot() -> dict | None:
 
 
 def sector_fund_flow_rank() -> dict:
-    """行业板块资金流向排名（主力净流入 TOP20 / 流出 TOP20）。失败时回落本地最近快照。"""
+    """行业板块资金流向排名：东财优先（1小时冷却），失败回落本地最近快照。"""
     now = datetime.now()
+    if now < _sector_fail_until.get("flow", datetime.min):
+        snap = _load_flow_snapshot()
+        if snap:
+            return {"available": True, **snap}
+        return {"available": False, "top_inflow": [], "top_outflow": [], "message": "行情源不可用"}
     hit = _sector_cache.get("flow")
     if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
         return {"available": True, **hit[1]}
@@ -487,6 +496,7 @@ def sector_fund_flow_rank() -> dict:
         return {"available": True, **payload}
     except Exception as exc:
         logger.warning("板块资金流拉取失败，尝试本地快照: %s", exc)
+        _sector_fail_until["flow"] = now + timedelta(minutes=60)
         snap = _load_flow_snapshot()
         if snap:
             return {"available": True, **snap}
