@@ -68,9 +68,34 @@
       <p v-if="detail.loading" class="empty">K线数据加载中…</p>
       <p v-else-if="detail.error" class="error">{{ detail.error }}</p>
       <template v-else>
-        <p class="kline-src">数据源：{{ detail.data_source.startsWith('akshare') ? '东方财富真实行情' : '模拟K线（源不可用已降级）' }}</p>
+        <p class="kline-src">数据源：{{ detail.data_source.startsWith('akshare') ? '真实行情（腾讯/东方财富）' : '模拟K线（源不可用已降级）' }}</p>
+        <div class="kline-dark">
+        <!-- 行情条：官方式大字现价 + 高低开/量比/换手/额 -->
+        <div class="kq-bar">
+          <div class="kq-price">
+            <p class="big" :class="priceUp ? 'up' : 'down'">{{ detail.rt?.price ?? selected.latest_price }}</p>
+            <p class="chg" :class="priceUp ? 'up' : 'down'">
+              {{ (detail.rt?.change_pct ?? 0) >= 0 ? '+' : '' }}{{ detail.rt?.change_pct ?? 0 }}%
+            </p>
+          </div>
+          <div class="kq-grid">
+            <div><span>高</span><b class="up">{{ detail.rt?.high ?? '—' }}</b></div>
+            <div><span>低</span><b class="down">{{ detail.rt?.low ?? '—' }}</b></div>
+            <div><span>开</span><b>{{ detail.rt?.open ?? '—' }}</b></div>
+            <div><span>量比</span><b class="gold">{{ detail.rt?.volume_ratio ?? '—' }}</b></div>
+            <div><span>换手</span><b>{{ detail.rt?.turnover_rate == null ? '—' : detail.rt.turnover_rate + '%' }}</b></div>
+            <div><span>总额</span><b>{{ fmtYi(detail.rt?.amount) }}</b></div>
+          </div>
+        </div>
+        <!-- 均线图例条（随十字线更新，官方样式） -->
+        <div class="ma-legend" v-if="detail.period !== 'minute'">
+          <span class="ml">MA5 <b style="color:#e8eaf0">{{ maAtSel[5]?.v ?? '—' }}</b></span>
+          <span class="ml">MA10 <b style="color:var(--c-gold)">{{ maAtSel[10]?.v ?? '—' }}</b></span>
+          <span class="ml">MA20 <b style="color:#b03bd4">{{ maAtSel[20]?.v ?? '—' }}</b></span>
+          <span class="ml">MA60 <b style="color:#26a69a">{{ maAtSel[60]?.v ?? '—' }}</b></span>
+        </div>
         <!-- 选中时刻信息条（悬停/点击更新） -->
-        <div v-if="selBar" class="sel-bar">
+        <div v-if="selBar" class="sel-bar dk">
           <b>{{ selBar.date }}</b>
           <span>开 ¥{{ selBar.open }}</span>
           <span>高 ¥{{ selBar.high }}</span>
@@ -90,28 +115,28 @@
              :width="chartW" height="240" preserveAspectRatio="none"
              @click="onChartEvt" @mousemove="onChartEvt" @mouseleave="mouseY = null">
           <g v-for="g in priceGrid" :key="'g' + g.p">
-            <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="var(--border)" stroke-width="1" />
-            <text :x="chartW - 44" :y="g.y + 4" class="plabel">{{ g.label }}</text>
+            <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#232a36" stroke-width="1" />
+            <text :x="chartW - 44" :y="g.y + 4" class="plabel dk">{{ g.label }}</text>
           </g>
-          <polygon :points="lineArea" fill="var(--tint-blue)" />
-          <polyline :points="linePath" fill="none" stroke="var(--c-blue)" stroke-width="2" />
-          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="var(--c-amber)" stroke-dasharray="3 3" />
+          <polygon :points="lineArea" fill="rgba(74,158,255,.14)" />
+          <polyline :points="linePath" fill="none" stroke="#4a9eff" stroke-width="2" />
+          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#f0b429" stroke-dasharray="3 3" />
           <g v-if="mouseY != null">
-            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="var(--c-amber)" stroke-dasharray="3 3" />
-            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="var(--c-amber)" rx="2" />
+            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="#f0b429" stroke-dasharray="3 3" />
+            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="#f0b429" rx="2" />
             <text :x="chartW - 24" :y="mouseY + 3" text-anchor="middle" class="axis-tag">{{ mouseYPrice?.toFixed(2) }}</text>
           </g>
           <g v-for="(c, i) in detail.bars" :key="i">
             <text v-if="i % timeTick === 0" :x="i * 6 + 50" y="236" text-anchor="middle"
-                  class="tlabel">{{ c.date }}</text>
+                  class="tlabel dk">{{ c.date }}</text>
           </g>
         </svg>
         <!-- 日K：蜡烛图 -->
         <svg v-else :viewBox="`0 0 ${chartW} 240`" :width="chartW" height="240" preserveAspectRatio="none"
              @click="onChartEvt" @mousemove="onChartEvt" @mouseleave="mouseY = null">
           <g v-for="g in priceGrid" :key="'g' + g.p">
-            <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="var(--border)" stroke-width="1" />
-            <text :x="chartW - 44" :y="g.y + 4" class="plabel">{{ g.label }}</text>
+            <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#232a36" stroke-width="1" />
+            <text :x="chartW - 44" :y="g.y + 4" class="plabel dk">{{ g.label }}</text>
           </g>
           <g v-if="showBOLL">
             <polyline :points="bollPath('mid')" fill="none" stroke="#8a94a8" stroke-width="1" />
@@ -131,14 +156,14 @@
                   :height="Math.max(1, Math.abs(chartY(c.open) - chartY(c.close)))"
                   :fill="c.close >= c.open ? 'var(--c-red)' : 'var(--c-green)'" />
             <text v-if="i % timeTick === 0" :x="i * 8 + 54" y="236" text-anchor="middle"
-                  class="tlabel">{{ c.date.slice(5) }}</text>
+                  class="tlabel dk">{{ c.date.slice(5) }}</text>
           </g>
           <g v-if="mouseY != null">
-            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="var(--c-amber)" stroke-dasharray="3 3" />
-            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="var(--c-amber)" rx="2" />
+            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="#f0b429" stroke-dasharray="3 3" />
+            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="#f0b429" rx="2" />
             <text :x="chartW - 24" :y="mouseY + 3" text-anchor="middle" class="axis-tag">{{ mouseYPrice?.toFixed(2) }}</text>
           </g>
-          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="var(--c-amber)" stroke-dasharray="3 3" />
+          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#f0b429" stroke-dasharray="3 3" />
         </svg>
         <!-- 成交量柱 -->
         <p class="vol-title">成交量</p>
@@ -151,13 +176,14 @@
         <div v-if="showMACD && detail.period !== 'minute'" class="macd-wrap">
           <p class="vol-title">MACD(12,26,9) <span class="macd-legend">DIF:{{ fmtN(macd.difLast) }} DEA:{{ fmtN(macd.deaLast) }}</span></p>
           <svg :viewBox="`0 0 ${chartW} 110`" :width="chartW" height="110" preserveAspectRatio="none">
-            <line x1="50" :x2="chartW - 46" y1="55" y2="55" stroke="var(--border-strong)" stroke-width="1" />
+            <line x1="50" :x2="chartW - 46" y1="55" y2="55" stroke="#39424f" stroke-width="1" />
             <rect v-for="(v, i) in macd.hist" :key="i" :x="i * 8 + 50" width="8"
                   :y="v >= 0 ? 55 - macd.hv(i) : 55" :height="macd.hv(i)"
-                  :fill="v >= 0 ? 'var(--c-red)' : 'var(--c-green)'" opacity="0.85" />
+                  :fill="v >= 0 ? '#ef5350' : '#26a69a'" opacity="0.85" />
             <polyline :points="macdLine('dif')" fill="none" stroke="var(--c-gold)" stroke-width="1.3" />
             <polyline :points="macdLine('dea')" fill="none" stroke="var(--c-blue)" stroke-width="1.3" />
           </svg>
+        </div>
         </div>
         </div>
         <p class="kline-note">红=收涨，绿=收跌；右轴为价格；图表可左右滑动回看更早日期（{{ periodLabel }}）。鼠标悬停/点击可定位任一时刻。</p>
@@ -492,6 +518,8 @@ const priceGrid = computed(() => {
 })
 
 const selIdx = ref(-1)
+
+const priceUp = computed(() => (detail.value?.rt?.change_pct ?? 0) >= 0)
 
 const selBar = computed(() => {
   const bars = detail.value?.bars || []
