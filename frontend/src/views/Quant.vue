@@ -242,10 +242,15 @@ const route = useRoute()
 
 async function handleQueryPid() {
   const pid = Number(route.query.pid)
-  if (!pid) return
+  const code = route.query.code
   try {
-    const { data } = await api.get(`/products/by-id/${pid}`)
-    await openDetail(data)
+    if (pid) {
+      const { data } = await api.get(`/products/by-id/${pid}`)
+      await openDetail(data)
+    } else if (code) {
+      const { data } = await api.get('/products', { params: { search: code } })
+      if (data.length) await openDetail(data[0])
+    }
   } catch { /* 产品不存在则忽略 */ }
 }
 let refreshTimer = null
