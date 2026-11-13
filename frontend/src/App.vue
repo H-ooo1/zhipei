@@ -48,14 +48,17 @@ function logout() {
 <style>
 * { margin: 0; box-sizing: border-box; }
 body { font-family: 'Microsoft YaHei', system-ui, sans-serif; background: var(--bg-page); color: var(--text-1); }
-.nav { display: flex; align-items: center; gap: 24px; padding: 14px 32px; background: var(--btn-blue); color: #fff; }
-.nav .logo { font-size: 20px; font-weight: 700; }
+.nav { display: flex; align-items: center; gap: 24px; padding: 12px 32px; background: var(--nav-bg); color: var(--nav-fg); border-bottom: 1px solid var(--border); }
+.nav .logo { font-size: 20px; font-weight: 700; color: var(--c-blue); }
 .nav nav { display: flex; gap: 16px; }
-.nav a { color: rgba(255,255,255,.85); text-decoration: none; font-size: 14px; }
-.nav a.router-link-active { color: #fff; font-weight: 600; }
+.nav a { color: var(--nav-fg-muted); text-decoration: none; font-size: 14px; }
+.nav a:hover { color: var(--nav-fg); }
+.nav a.router-link-active { color: var(--c-blue); font-weight: 600; }
 .spacer { flex: 1; }
 .user { font-size: 14px; }
-.user a { color: rgba(255,255,255,.85); margin-left: 8px; }
-.login-link { font-size: 14px; }
+.user a { color: var(--nav-fg-muted); margin-left: 8px; }
+.user a:hover { color: var(--nav-fg); }
+.login-link { font-size: 14px; color: var(--nav-fg); text-decoration: none; }
+.theme-btn { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 14px; }
 .page { max-width: 1080px; margin: 24px auto; padding: 0 16px; }
 </style>
