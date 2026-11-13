@@ -303,6 +303,30 @@ async function load() {
   if (!data.value?.stock_rank?.gainers?.length) loadHot()
 }
 
+const topInflow = computed(() => data.value?.monitor?.sector_flow?.top_inflow || [])
+const topOutflow = computed(() => data.value?.monitor?.sector_flow?.top_outflow || [])
+const hot = ref({ available: false, rows: [], message: '加载中…' })
+
+async function loadHot() {
+  try {
+    const { data: h } = await api.get('/quant/hot-stocks')
+    hot.value = h
+  } catch { /* 静默，下轮刷新 */ }
+}
+
+function viewStockByCode(code) {
+  router.push({ path: '/quant', query: { code } })
+}
+
+function barW(v, rows) {
+  const vals = (rows || []).map((r) => Math.abs(r.main_net || 0))
+  const max = Math.max(...vals, 1e-9)
+  return Math.max(4, Math.abs(v || 0) / max * 100)
+}
+
+const gainers24 = computed(() => (data.value?.boards?.all || []).filter((b) => b.change_pct != null).slice(0, 24))
+const losers24 = computed(() => (data.value?.boards?.all || []).filter((b) => b.change_pct != null).slice(-24).reverse())
+
 const monitor = ref(null)
 const wlQuotes = ref([])
 
