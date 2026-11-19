@@ -637,7 +637,7 @@ async function loadDetail(pid, period) {
 async function setPeriod(period) {
   if (!detail.value) return
   detail.value.period = period
-  spacing.value = { daily: 8, weekly: 10, monthly: 14, minute: 6 }[period] || 8
+  viewCount.value = (detail.value.bars || []).length || 120  // 切周期默认全览铺满
   await loadDetail(detail.value.product.id, period)
 }
 

@@ -171,7 +171,7 @@ def _synthetic_kline(code: str, n: int = 120) -> list[dict]:
         hi = max(o, c) * (1 + abs(rng.gauss(0, 0.004)))
         lo = min(o, c) * (1 - abs(rng.gauss(0, 0.004)))
         vol = rng.uniform(5e5, 3e6)
-        bars.append({"date": f"D+{i}", "open": round(o, 3), "close": round(c, 3),
+        bars.append({"date": f"{9 + i // 60:02d}:{30 + i % 60:02d}", "open": round(o, 3), "close": round(c, 3),
                      "low": round(lo, 3), "high": round(hi, 3), "volume": round(vol)})
         base = c
     return bars
@@ -212,7 +212,13 @@ def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
 
     source = "akshare（东方财富真实行情）"
     if period == "minute":
-        bars = _kline_minute(code, product_type)
+        # 腾讯分时优先（真实当日价格序列，不受东财风控影响）
+        tx_min = tx_stock_minutes(code)
+        if tx_min:
+            bars = tx_min
+            source = "tencent（腾讯财经真实分时）"
+        else:
+            bars = _kline_minute(code, product_type)
         if bars is None:
             bars = _synthetic_kline(code, 240)
             source = "offline_sim（行情源不可用，降级为模拟K线）"
@@ -920,6 +926,32 @@ def tx_index_minutes(symbol: str) -> list[dict] | None:
         return points if len(points) >= 10 else None
     except Exception as exc:
         logger.warning("腾讯分时拉取失败 %s: %s", symbol, exc)
+        return None
+
+
+def tx_stock_minutes(code: str) -> list[dict] | None:
+    """腾讯个股当日分时（minute/queryPro）→ 分钟K线 bars。"""
+    import requests
+
+    sym = _tx_prefix(code) + code
+    try:
+        r = requests.get(f"https://web.ifzq.gtimg.cn/appstock/app/minute/queryPro?code={sym}", timeout=15)
+        node = r.json().get("data", {}).get(sym, {})
+        if not isinstance(node, dict):
+            return None
+        rows = node.get("minute", {}).get("data") or []
+        bars = []
+        for row in rows:
+            if not row or len(row) < 2:
+                continue
+            hhmm = str(row[0])
+            t = f"{hhmm[:2]}:{hhmm[2:]}" if len(hhmm) >= 4 else hhmm
+            p = float(row[1])
+            v = float(row[2]) if len(row) > 2 else 0.0
+            bars.append({"date": t, "open": p, "close": p, "high": p, "low": p, "volume": v})
+        return bars if len(bars) >= 10 else None
+    except Exception as exc:
+        logger.warning("腾讯个股分时拉取失败 %s: %s", code, exc)
         return None
 
 
