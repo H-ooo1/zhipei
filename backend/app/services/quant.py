@@ -171,7 +171,7 @@ def _synthetic_kline(code: str, n: int = 120) -> list[dict]:
         hi = max(o, c) * (1 + abs(rng.gauss(0, 0.004)))
         lo = min(o, c) * (1 - abs(rng.gauss(0, 0.004)))
         vol = rng.uniform(5e5, 3e6)
-        bars.append({"date": f"{9 + i // 60:02d}:{30 + i % 60:02d}", "open": round(o, 3), "close": round(c, 3),
+        bars.append({"date": f"{(570 + i) // 60:02d}:{(570 + i) % 60:02d}", "open": round(o, 3), "close": round(c, 3),
                      "low": round(lo, 3), "high": round(hi, 3), "volume": round(vol)})
         base = c
     return bars
@@ -212,13 +212,18 @@ def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
 
     source = "akshare（东方财富真实行情）"
     if period == "minute":
-        # 腾讯分时优先（真实当日价格序列，不受东财风控影响）
+        # 分时源链：腾讯盘中分时 → 新浪1分钟（收盘后可用）→ 东财 → 模拟
         tx_min = tx_stock_minutes(code)
         if tx_min:
             bars = tx_min
             source = "tencent（腾讯财经真实分时）"
         else:
-            bars = _kline_minute(code, product_type)
+            sina_min = sina_minutes(code)
+            if sina_min:
+                bars = sina_min
+                source = "sina（新浪财经真实1分钟线）"
+            else:
+                bars = _kline_minute(code, product_type)
         if bars is None:
             bars = _synthetic_kline(code, 240)
             source = "offline_sim（行情源不可用，降级为模拟K线）"
@@ -926,6 +931,24 @@ def tx_index_minutes(symbol: str) -> list[dict] | None:
         return points if len(points) >= 10 else None
     except Exception as exc:
         logger.warning("腾讯分时拉取失败 %s: %s", symbol, exc)
+        return None
+
+
+def sina_minutes(code: str, n: int = 240) -> list[dict] | None:
+    """新浪 1 分钟线（收盘后仍可取当日全天），取最近 n 根转分钟 bars。"""
+    import akshare as ak
+
+    try:
+        df = ak.stock_zh_a_minute(period="1", symbol=_tx_prefix(code) + code, adjust="")
+        rows = []
+        for _, r in df.tail(n).iterrows():
+            t = str(r["day"])[-8:-3]  # "HH:MM:SS" -> "HH:MM"
+            rows.append({"date": t, "open": float(r["open"]), "close": float(r["close"]),
+                         "high": float(r["high"]), "low": float(r["low"]),
+                         "volume": float(r["volume"] or 0)})
+        return rows if len(rows) >= 10 else None
+    except Exception as exc:
+        logger.warning("新浪分钟拉取失败 %s: %s", code, exc)
         return None
 
 
