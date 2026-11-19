@@ -1,6 +1,6 @@
 <template>
   <header class="nav">
-    <span class="logo">适投</span>
+    <span class="logo">适投官</span>
     <nav>
       <RouterLink to="/">首页</RouterLink>
       <RouterLink to="/market">行情</RouterLink>
