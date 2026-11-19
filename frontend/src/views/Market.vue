@@ -61,33 +61,46 @@
         <h2>{{ boardType === 'industry' ? '行业板块' : '概念板块' }}涨跌幅</h2>
         <div class="sub-tabs">
           <button :class="{ active: boardType === 'industry' }" @click="boardType = 'industry'">行业</button>
-          <button :class="{ active: boardType === 'concept' }" @click="boardType = 'concept'">概念</button>
+          <button :class="{ active: boardType === 'concept' }" :disabled="!(data.concepts?.available)"
+                  :title="data.concepts?.available ? '' : '概念数据源暂不可用（东财风控中）'"
+                  @click="data.concepts?.available && (boardType = 'concept')">概念</button>
         </div>
       </div>
 
       <!-- 涨幅大卡（图一风格） -->
       <p class="sec-title up-t">▲ 领涨板块</p>
-      <p v-if="!data.boards.available" class="empty">{{ data.boards.message || '板块数据不可用' }}</p>
-      <div v-else class="big-grid">
-        <div v-for="b in gainers24" :key="b.name" class="big-card">
-          <p class="bname">{{ b.name }}</p>
-          <p class="big-pct">
-            <span class="tri up">▲</span>
-            <span class="up">+{{ b.change_pct.toFixed(2) }}%</span>
-          </p>
+      <p v-if="conceptUnavailable" class="empty">
+        概念板块数据源暂不可用（东财风控中）——请切换「行业」查看实时板块行情
+      </p>
+      <template v-else>
+        <p class="sec-title up-t">▲ 领涨板块</p>
+        <p v-if="!upBoards.length" class="empty">今日暂无上涨板块</p>
+        <div v-else class="big-grid">
+          <div v-for="b in upBoards" :key="b.name" class="big-card">
+            <p class="bname">{{ b.name }}</p>
+            <p class="big-pct">
+              <span class="tri" :class="b.change_pct >= 0 ? 'up' : 'down'">{{ b.change_pct >= 0 ? '▲' : '▼' }}</span>
+              <span :class="b.change_pct >= 0 ? 'up' : 'down'">
+                {{ b.change_pct >= 0 ? '+' : '' }}{{ b.change_pct.toFixed(2) }}%
+              </span>
+            </p>
+          </div>
         </div>
-      </div>
 
-      <p class="sec-title down-t">▼ 领跌板块</p>
-      <div class="big-grid">
-        <div v-for="b in losers24" :key="b.name" class="big-card">
-          <p class="bname">{{ b.name }}</p>
-          <p class="big-pct">
-            <span class="tri down">▼</span>
-            <span class="down">{{ b.change_pct.toFixed(2) }}%</span>
-          </p>
+        <p class="sec-title down-t">▼ 领跌板块</p>
+        <p v-if="!downBoards.length" class="empty">今日暂无下跌板块</p>
+        <div v-else class="big-grid">
+          <div v-for="b in downBoards" :key="b.name" class="big-card">
+            <p class="bname">{{ b.name }}</p>
+            <p class="big-pct">
+              <span class="tri" :class="b.change_pct >= 0 ? 'up' : 'down'">{{ b.change_pct >= 0 ? '▲' : '▼' }}</span>
+              <span :class="b.change_pct >= 0 ? 'up' : 'down'">
+                {{ b.change_pct >= 0 ? '+' : '' }}{{ b.change_pct.toFixed(2) }}%
+              </span>
+            </p>
+          </div>
         </div>
-      </div>
+      </template>
 
       <!-- 主力资金流 TOP20（图二风格） -->
       <p class="sec-title">全天主力资金流向
@@ -324,8 +337,16 @@ function barW(v, rows) {
   return Math.max(4, Math.abs(v || 0) / max * 100)
 }
 
-const gainers24 = computed(() => (data.value?.boards?.all || []).filter((b) => b.change_pct != null).slice(0, 24))
-const losers24 = computed(() => (data.value?.boards?.all || []).filter((b) => b.change_pct != null).slice(-24).reverse())
+const curBoards = computed(() => {
+  if (boardType.value === 'concept') {
+    const c = data.value?.concepts
+    return c?.available ? (c.all || []) : []
+  }
+  return data.value?.boards?.all || []
+})
+const conceptUnavailable = computed(() => boardType.value === 'concept' && !(data.value?.concepts?.available))
+const upBoards = computed(() => curBoards.value.filter((b) => b.change_pct != null && b.change_pct >= 0).slice(0, 24))
+const downBoards = computed(() => curBoards.value.filter((b) => b.change_pct != null && b.change_pct < 0).sort((a, b) => a.change_pct - b.change_pct).slice(0, 24))
 
 const monitor = ref(null)
 const wlQuotes = ref([])
