@@ -115,15 +115,15 @@
              width="100%" height="240" preserveAspectRatio="none"
              @mousedown="onChartDown" @mousemove="onChartDrag" @mouseup="onChartUp" @mouseleave="onLeave" @click="onChartEvt">
           <g v-for="g in priceGrid" :key="'g' + g.p">
-            <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#232a36" stroke-width="1" />
+            <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#21262d" stroke-width="1" />
             <text :x="chartW - 44" :y="g.y + 4" class="plabel dk">{{ g.label }}</text>
           </g>
-          <polygon :points="lineArea" fill="rgba(74,158,255,.14)" />
-          <polyline :points="linePath" fill="none" stroke="#4a9eff" stroke-width="2" />
-          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#f0b429" stroke-dasharray="3 3" />
+          <polygon :points="lineArea" fill="rgba(46,224,200,.10)" />
+          <polyline :points="linePath" fill="none" stroke="#2ee0c8" stroke-width="2" />
+          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#e3b341" stroke-dasharray="3 3" />
           <g v-if="mouseY != null">
-            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="#f0b429" stroke-dasharray="3 3" />
-            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="#f0b429" rx="2" />
+            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="#e3b341" stroke-dasharray="3 3" />
+            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="#e3b341" rx="2" />
             <text :x="chartW - 24" :y="mouseY + 3" text-anchor="middle" class="axis-tag">{{ mouseYPrice?.toFixed(2) }}</text>
           </g>
           <g v-for="(c, i) in detail.bars" :key="i">
@@ -135,7 +135,7 @@
         <svg v-else :viewBox="`0 0 ${chartW} 240`" width="100%" height="240" preserveAspectRatio="none"
              @mousedown="onChartDown" @mousemove="onChartDrag" @mouseup="onChartUp" @mouseleave="onLeave" @click="onChartEvt">
           <g v-for="g in priceGrid" :key="'g' + g.p">
-            <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#232a36" stroke-width="1" />
+            <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#21262d" stroke-width="1" />
             <text :x="chartW - 44" :y="g.y + 4" class="plabel dk">{{ g.label }}</text>
           </g>
           <g v-if="showBOLL">
@@ -159,11 +159,11 @@
                   class="tlabel dk">{{ c.date.slice(5) }}</text>
           </g>
           <g v-if="mouseY != null">
-            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="#f0b429" stroke-dasharray="3 3" />
-            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="#f0b429" rx="2" />
+            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="#e3b341" stroke-dasharray="3 3" />
+            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="#e3b341" rx="2" />
             <text :x="chartW - 24" :y="mouseY + 3" text-anchor="middle" class="axis-tag">{{ mouseYPrice?.toFixed(2) }}</text>
           </g>
-          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#f0b429" stroke-dasharray="3 3" />
+          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#e3b341" stroke-dasharray="3 3" />
         </svg>
         <!-- 成交量柱 -->
         <p class="vol-title">成交量</p>
@@ -176,10 +176,10 @@
         <div v-if="showMACD && detail.period !== 'minute'" class="macd-wrap">
           <p class="vol-title">MACD(12,26,9) <span class="macd-legend">DIF:{{ fmtN(macd.difLast) }} DEA:{{ fmtN(macd.deaLast) }}</span></p>
           <svg :viewBox="`0 0 ${chartW} 110`" width="100%" height="110" preserveAspectRatio="none">
-            <line x1="50" :x2="chartW - 46" y1="55" y2="55" stroke="#39424f" stroke-width="1" />
+            <line x1="50" :x2="chartW - 46" y1="55" y2="55" stroke="#3d444d" stroke-width="1" />
             <rect v-for="(v, j) in macd.hist.slice(viewStart)" :key="j" :x="xOf(j) - candleW() / 2" :width="candleW()"
                   :y="v >= 0 ? 55 - macd.hv(i) : 55" :height="macd.hv(i)"
-                  :fill="v >= 0 ? '#ef5350' : '#26a69a'" opacity="0.85" />
+                  :fill="v >= 0 ? '#f2545b' : '#2fbf71'" opacity="0.85" />
             <polyline :points="macdLine('dif')" fill="none" stroke="var(--c-gold)" stroke-width="1.3" />
             <polyline :points="macdLine('dea')" fill="none" stroke="var(--c-blue)" stroke-width="1.3" />
           </svg>
@@ -772,7 +772,7 @@ onBeforeUnmount(() => {
 .up { color: var(--c-red); }
 .down { color: var(--c-green); }
 .kline-src { font-size: 11px; color: var(--text-3); margin-bottom: 6px; }
-.kline-dark { background: #0b0e14; border-radius: 12px; padding: 14px 16px; }
+.kline-dark { background: #0d1117; border-radius: 12px; padding: 14px 16px; }
 .kq-bar { display: flex; justify-content: space-between; align-items: stretch; margin-bottom: 10px; }
 .kq-price { flex: none; }
 .kq-price .big { font-size: 34px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -783,16 +783,16 @@ onBeforeUnmount(() => {
 .kq-grid b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .kq-grid .up { color: #ef5350; }
 .kq-grid .down { color: #26a69a; }
-.kq-grid .gold { color: #f0b429; }
+.kq-grid .gold { color: #e3b341; }
 .ma-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #6b7688; margin-bottom: 8px; }
 .ma-legend .ml b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .chart-scroll { overflow-x: auto; scrollbar-width: none; }
 .chart-scroll::-webkit-scrollbar { display: none; }
-.sel-bar.dk { background: #161b24; border-color: #2a3140; color: #d5dae6; }
+.sel-bar.dk { background: #161b22; border-color: #2a3140; color: #d5dae6; }
 .sel-bar.dk .k { color: #6b7688; }
 .sel-bar.dk .up { color: #ef5350; }
 .sel-bar.dk .down { color: #26a69a; }
-.tlabel.dk { fill: #6b7688; }
+.tlabel.dk { fill: #656d76; }
 .plabel.dk { fill: #9ca3af; }
 
 .vol-title { font-size: 11px; color: var(--text-3); margin: 4px 0 2px; }
