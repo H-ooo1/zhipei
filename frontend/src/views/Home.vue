@@ -97,28 +97,29 @@ onMounted(async () => {
 
 /* Hero：左右两栏 */
 .hero {
-  border-radius: 16px; padding: 48px 44px 40px;
-  background: linear-gradient(150deg, #0f172a 0%, #134e4a 120%);
-  color: #fff; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 44px; align-items: center;
+  border-radius: 16px; padding: 44px 44px 36px;
+  background: linear-gradient(150deg, #f0fdfa 0%, #ffffff 70%);
+  border: 1px solid var(--border);
+  color: var(--text-1); display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 44px; align-items: center;
 }
 @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
-.eyebrow { font-size: 13px; opacity: .8; letter-spacing: 2px; margin-bottom: 14px; }
+.eyebrow { font-size: 13px; color: var(--c-blue); letter-spacing: 2px; margin-bottom: 14px; font-weight: 600; }
 .hero h1 { font-size: 36px; line-height: 1.4; margin-bottom: 16px; }
-.sub { font-size: 14px; line-height: 2; opacity: .92; max-width: 480px; margin-bottom: 24px; }
+.sub { font-size: 14px; line-height: 2; color: var(--text-2); max-width: 480px; margin-bottom: 24px; }
 .cta { display: flex; gap: 12px; margin-bottom: 30px; }
 .btn { padding: 12px 28px; border-radius: 10px; text-decoration: none; font-size: 15px; font-weight: 600; }
-.btn.primary { background: #fff; color: var(--c-blue); }
-.btn.ghost { border: 1.5px solid rgba(255,255,255,.65); color: #fff; }
+.btn.primary { background: var(--btn-blue); color: #fff; }
+.btn.ghost { border: 1.5px solid var(--c-blue); color: var(--c-blue); background: transparent; }
 .hero-stats { display: flex; gap: 34px; }
 .hero-stats div { display: flex; flex-direction: column; }
-.hero-stats b { font-size: 20px; }
-.hero-stats span { font-size: 11px; opacity: .75; margin-top: 2px; }
+.hero-stats b { font-size: 20px; color: var(--c-blue); }
+.hero-stats span { font-size: 11px; color: var(--text-3); margin-top: 2px; }
 
 /* 右侧产品示意卡 */
 .hero-right { display: flex; justify-content: center; }
 .mock {
   width: 100%; max-width: 380px; background: var(--bg-card); border-radius: 14px;
-  padding: 18px 20px; color: var(--text-1); box-shadow: 0 12px 40px rgba(0,0,0,.35);
+  padding: 18px 20px; color: var(--text-1); box-shadow: var(--shadow-card);
 }
 .mock-title { font-size: 12px; color: var(--text-3); letter-spacing: 1px; margin-bottom: 12px; }
 .mock-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px dashed var(--border); font-size: 13px; color: var(--text-2); }
