@@ -60,5 +60,5 @@ body { font-family: 'Microsoft YaHei', system-ui, sans-serif; background: var(--
 .user a:hover { color: var(--nav-fg); }
 .login-link { font-size: 14px; color: var(--nav-fg); text-decoration: none; }
 .theme-btn { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 14px; }
-.page { max-width: 1080px; margin: 24px auto; padding: 0 16px; }
+.page { max-width: 1360px; margin: 24px auto; padding: 0 20px; }
 </style>

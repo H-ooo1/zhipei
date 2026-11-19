@@ -109,10 +109,10 @@
           <span class="k">← 移动鼠标或点击查看任一时刻</span>
         </div>
         <!-- 图表区（横向滚动，可回看历史日期） -->
-        <div class="chart-scroll" ref="scrollRef">
+        <div class="chart-scroll" ref="scrollRef" @wheel.prevent="onWheel">
         <!-- 分时：价格折线 + 面积 -->
         <svg v-if="detail.period === 'minute'" :viewBox="`0 0 ${chartW} 240`"
-             :width="chartW" height="240" preserveAspectRatio="none"
+             width="100%" height="240" preserveAspectRatio="none"
              @mousedown="onChartDown" @mousemove="onChartDrag" @mouseup="onChartUp" @mouseleave="onLeave" @click="onChartEvt">
           <g v-for="g in priceGrid" :key="'g' + g.p">
             <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#232a36" stroke-width="1" />
@@ -132,7 +132,7 @@
           </g>
         </svg>
         <!-- 日K：蜡烛图 -->
-        <svg v-else :viewBox="`0 0 ${chartW} 240`" :width="chartW" height="240" preserveAspectRatio="none"
+        <svg v-else :viewBox="`0 0 ${chartW} 240`" width="100%" height="240" preserveAspectRatio="none"
              @mousedown="onChartDown" @mousemove="onChartDrag" @mouseup="onChartUp" @mouseleave="onLeave" @click="onChartEvt">
           <g v-for="g in priceGrid" :key="'g' + g.p">
             <line :x1="50" :x2="chartW - 46" :y1="g.y" :y2="g.y" stroke="#232a36" stroke-width="1" />
@@ -147,15 +147,15 @@
             <polyline v-for="line in maPaths" :key="line.n" :points="line.path"
                       fill="none" :stroke="line.color" stroke-width="1.3" />
           </g>
-          <g v-for="(c, i) in detail.bars" :key="i">
-            <line :x1="i * 8 + 54" :x2="i * 8 + 54"
+          <g v-for="(c, i) in viewBars" :key="i">
+            <line :x1="xOf(i)" :x2="xOf(i)"
                   :y1="chartY(c.high)" :y2="chartY(c.low)"
                   :stroke="c.close >= c.open ? 'var(--c-red)' : 'var(--c-green)'" stroke-width="1" />
-            <rect :x="i * 8 + 50" :width="8"
+            <rect :x="xOf(i) - candleW() / 2" :width="candleW()"
                   :y="chartY(Math.max(c.open, c.close))"
                   :height="Math.max(1, Math.abs(chartY(c.open) - chartY(c.close)))"
                   :fill="c.close >= c.open ? 'var(--c-red)' : 'var(--c-green)'" />
-            <text v-if="i % timeTick === 0" :x="i * 8 + 54" y="236" text-anchor="middle"
+            <text v-if="i % timeTick === 0" :x="xOf(i)" y="236" text-anchor="middle"
                   class="tlabel dk">{{ c.date.slice(5) }}</text>
           </g>
           <g v-if="mouseY != null">
@@ -167,17 +167,17 @@
         </svg>
         <!-- 成交量柱 -->
         <p class="vol-title">成交量</p>
-        <svg :viewBox="`0 0 ${chartW} 60`" :width="chartW" height="60" preserveAspectRatio="none">
-          <rect v-for="(c, i) in detail.bars" :key="i" :x="i * 8 + 50" width="8"
+        <svg :viewBox="`0 0 ${chartW} 60`" width="100%" height="60" preserveAspectRatio="none">
+          <rect v-for="(c, i) in viewBars" :key="i" :x="xOf(i) - candleW() / 2" :width="candleW()"
                 :y="60 - volH(c.volume, detail.bars)" :height="volH(c.volume, detail.bars)"
                 :fill="c.close >= c.open ? 'var(--c-red)' : 'var(--c-green)'" opacity="0.7" />
         </svg>
         <!-- MACD 副图 -->
         <div v-if="showMACD && detail.period !== 'minute'" class="macd-wrap">
           <p class="vol-title">MACD(12,26,9) <span class="macd-legend">DIF:{{ fmtN(macd.difLast) }} DEA:{{ fmtN(macd.deaLast) }}</span></p>
-          <svg :viewBox="`0 0 ${chartW} 110`" :width="chartW" height="110" preserveAspectRatio="none">
+          <svg :viewBox="`0 0 ${chartW} 110`" width="100%" height="110" preserveAspectRatio="none">
             <line x1="50" :x2="chartW - 46" y1="55" y2="55" stroke="#39424f" stroke-width="1" />
-            <rect v-for="(v, i) in macd.hist" :key="i" :x="i * 8 + 50" width="8"
+            <rect v-for="(v, j) in macd.hist.slice(viewStart)" :key="j" :x="xOf(j) - candleW() / 2" :width="candleW()"
                   :y="v >= 0 ? 55 - macd.hv(i) : 55" :height="macd.hv(i)"
                   :fill="v >= 0 ? '#ef5350' : '#26a69a'" opacity="0.85" />
             <polyline :points="macdLine('dif')" fill="none" stroke="var(--c-gold)" stroke-width="1.3" />
@@ -451,18 +451,26 @@ function fmtYi(v) {
   return v >= 1e8 ? (v / 1e8).toFixed(2) + '亿' : v >= 1e4 ? (v / 1e4).toFixed(1) + '万' : v.toFixed(0)
 }
 
-// 图表几何：统一坐标映射 + 价格轴 + 悬停/点击定位
-// 每根K线像素宽（鼠标滚轮缩放，2.5~30px）
-const spacing = ref(8)
+// 图表几何：无滚动铺满模式——滚轮缩放调整可见根数，图表始终占满容器
+const VIEW_W = 1000
+const viewCount = ref(120)
+
+const viewBars = computed(() => {
+  const bars = detail.value?.bars || []
+  const n = Math.min(viewCount.value, bars.length)
+  return bars.slice(bars.length - n)
+})
+
+const viewStart = computed(() => (detail.value?.bars?.length || 0) - viewBars.value.length)
 
 const chartMeta = computed(() => {
-  const bars = detail.value?.bars || []
-  const sp = spacing.value
-  const w = bars.length * sp + 96
-  if (!bars.length) return { spacing: sp, w, min: 0, max: 1, y: () => 10 }
+  const vb = viewBars.value
+  const sp = (VIEW_W - 96) / Math.max(vb.length, 1)
+  const w = VIEW_W
+  if (!vb.length) return { spacing: sp, w, min: 0, max: 1, y: () => 10 }
   const values = detail.value.period === 'minute'
-    ? bars.map((b) => b.close)
-    : bars.flatMap((b) => [b.high, b.low])
+    ? vb.map((b) => b.close)
+    : vb.flatMap((b) => [b.high, b.low])
   const max = Math.max(...values)
   const min = Math.min(...values)
   const range = max - min || 1
@@ -484,21 +492,13 @@ function candleW() {
   return Math.max(1.5, chartMeta.value.spacing * 0.8)
 }
 
-// 鼠标滚轮缩放：以鼠标下的K线为锚点，缩放后保持其视口位置
+// 鼠标滚轮缩放：调整可见根数（放大看最近几十根，缩小看全部铺满）
 function onWheel(e) {
   e.preventDefault()
-  if (!detail.value?.bars?.length) return
-  const rect = e.currentTarget.getBoundingClientRect()
-  const offsetX = e.clientX - rect.left
-  const oldW = chartW.value
-  const contentX = scrollRef.value.scrollLeft + offsetX
-  const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18
-  spacing.value = Math.min(30, Math.max(2.5, spacing.value * factor))
-  nextTick(() => {
-    if (scrollRef.value) {
-      scrollRef.value.scrollLeft = contentX * (chartW.value / oldW) - offsetX
-    }
-  })
+  const total = detail.value?.bars?.length || 0
+  if (!total) return
+  const factor = e.deltaY < 0 ? 1 / 1.25 : 1.25
+  viewCount.value = Math.max(15, Math.min(total, Math.round(viewCount.value * factor)))
 }
 
 const chartW = computed(() => chartMeta.value.w)
@@ -523,8 +523,9 @@ const priceUp = computed(() => (detail.value?.rt?.change_pct ?? 0) >= 0)
 
 const selBar = computed(() => {
   const bars = detail.value?.bars || []
-  if (selIdx.value < 0 || selIdx.value >= bars.length) return bars.at(-1) || null
-  return bars[selIdx.value]
+  const idx = viewStart.value + selIdx.value
+  if (selIdx.value < 0 || idx >= bars.length) return bars.at(-1) || null
+  return bars[idx]
 })
 
 const selChg = computed(() => {
@@ -535,43 +536,20 @@ const selChg = computed(() => {
   return ((bars[i].close - prev) / prev * 100).toFixed(2) + '%'
 })
 
-const selX = computed(() => {
-  const bars = detail.value?.bars || []
-  const i = selIdx.value >= 0 ? selIdx.value : bars.length - 1
-  return xOf(i)
-})
-
-let dragState = null
-
-function onChartDown(e) {
-  if (e.button !== 0) return
-  dragState = { x: e.clientX, left: scrollRef.value?.scrollLeft || 0 }
-}
-
-function onChartDrag(e) {
-  if (!dragState) return onChartEvt(e)
-  if (scrollRef.value) {
-    scrollRef.value.scrollLeft = dragState.left - (e.clientX - dragState.x)
-  }
-}
-
-function onChartUp() {
-  dragState = null
-}
+const selX = computed(() => xOf(Math.max(selIdx.value, 0)))
 
 function onLeave() {
-  dragState = null
   mouseY.value = null
 }
 
 function onChartEvt(e) {
   const rect = e.currentTarget.getBoundingClientRect()
-  const svgX = ((e.clientX - rect.left) / rect.width) * chartW.value
+  const svgX = ((e.clientX - rect.left) / rect.width) * VIEW_W
   const svgY = ((e.clientY - rect.top) / rect.height) * 240
   mouseY.value = Math.max(10, Math.min(210, svgY))
-  const bars = detail.value?.bars || []
-  const idx = Math.floor((svgX - 50) / chartMeta.value.spacing)
-  selIdx.value = Math.max(0, Math.min(bars.length - 1, idx))
+  const n = viewBars.value.length
+  const j = Math.floor((svgX - 50) / chartMeta.value.spacing)
+  selIdx.value = Math.max(0, Math.min(n - 1, j))
 }
 
 // 鼠标 Y 位置反算的价格（显示在十字线右端标签）
