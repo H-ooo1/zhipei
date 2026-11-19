@@ -218,6 +218,40 @@ def _management_fee(position, product) -> float:
     return round(position.principal * product.management_fee_rate * days / 244, 2)
 
 
+def _fit_status(user_level, product_risk):
+    """持仓适配状态：用户等级 vs 产品R级（差值规则与 rule_engine 一致）。"""
+    if user_level is None or product_risk is None:
+        return "unknown"
+    diff = product_risk - user_level
+    if diff >= 2:
+        return "block"
+    if diff == 1:
+        return "warn"
+    return "ok"
+
+
+@router.get("/api/adaptation/stats", summary="我的适配中心（等级+今日检查/拦截/警示/放行统计）")
+def adaptation_stats(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    latest = (db.query(RiskAssessment)
+              .filter(RiskAssessment.user_id == user.id)
+              .order_by(RiskAssessment.assessed_at.desc())
+              .first())
+    level = latest.risk_level if latest else None
+    today = datetime.now().date()
+    checks = (db.query(AdaptationCheck)
+              .filter(AdaptationCheck.user_id == user.id,
+                      AdaptationCheck.created_at >= datetime.combine(today, datetime.min.time()))
+              .all())
+    return {
+        "user_level": level,
+        "today_checks": len(checks),
+        "block": sum(1 for c in checks if c.decision == "block"),
+        "warn": sum(1 for c in checks if c.decision == "warn"),
+        "allow": sum(1 for c in checks if c.decision == "allow"),
+        "assessed_at": latest.assessed_at.strftime("%Y-%m-%d") if latest else None,
+    }
+
+
 @router.get("/api/positions", summary="我的持仓（费用揭示：佣金+管理费，含费/不含费盈亏对比）")
 def my_positions(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     positions = (
@@ -226,6 +260,12 @@ def my_positions(user: User = Depends(get_current_user), db: Session = Depends(g
         .filter(Position.user_id == user.id)
         .all()
     )
+    latest = (db.query(RiskAssessment)
+              .filter(RiskAssessment.user_id == user.id)
+              .order_by(RiskAssessment.assessed_at.desc())
+              .first())
+    user_level = latest.risk_level if latest else None
+
     result = []
     for pos, product in positions:
         price = quant.live_price(product.code, product.product_type, product.latest_price)
@@ -240,6 +280,8 @@ def my_positions(user: User = Depends(get_current_user), db: Session = Depends(g
             "code": product.code,
             "name": product.name,
             "risk_label": risk_label(product.risk_level),
+            "product_risk_level": product.risk_level,
+            "fit_status": _fit_status(user_level, product.risk_level),
             "quantity": pos.quantity,
             "principal": principal,               # 累计本金（不含费用）
             "commission_paid": commission,        # 累计佣金

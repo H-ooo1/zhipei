@@ -51,6 +51,25 @@
     <!-- 市场概览 -->
     <MarketOverview />
 
+    <!-- 风险适配中心（登录后显示） -->
+    <section v-if="token" class="adapt-center">
+      <div class="ac-left">
+        <p class="ac-title">🛡️ 我的适配中心</p>
+        <p class="ac-sub">
+          <template v-if="adapt.user_level">当前等级 <b>C{{ adapt.user_level }}</b>
+            <span v-if="adapt.assessed_at" class="muted">（{{ adapt.assessed_at }} 测评）</span></template>
+          <template v-else>尚未完成风险测评——完成测评后交易将按等级判定</template>
+        </p>
+      </div>
+      <div class="ac-stats">
+        <div><b>{{ adapt.today_checks }}</b><span>今日检查</span></div>
+        <div class="allow"><b>{{ adapt.allow }}</b><span>适配放行</span></div>
+        <div class="warn"><b>{{ adapt.warn }}</b><span>警示</span></div>
+        <div class="block"><b>{{ adapt.block }}</b><span>拦截</span></div>
+      </div>
+      <RouterLink class="ac-btn" to="/assessment">重新测评</RouterLink>
+    </section>
+
     <!-- 快捷入口 -->
     <section class="entries">
       <RouterLink v-for="e in entries" :key="e.title" :to="e.to" class="entry">
@@ -74,6 +93,17 @@ import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import api from '../api'
 import MarketOverview from '../components/MarketOverview.vue'
+
+const token = localStorage.getItem('token')
+const adapt = ref({ user_level: null, today_checks: 0, allow: 0, warn: 0, block: 0, assessed_at: null })
+
+onMounted(async () => {
+  if (!token) return
+  try {
+    const { data } = await api.get('/adaptation/stats')
+    adapt.value = data
+  } catch { /* 未登录或异常静默 */ }
+})
 
 const curatedCount = ref(21)
 
@@ -139,6 +169,22 @@ onMounted(async () => {
 .mock-foot { margin-top: 12px; font-size: 11px; color: var(--c-blue); text-align: center; }
 
 /* 快捷入口 */
+.adapt-center { display: flex; align-items: center; gap: 26px; flex-wrap: wrap;
+  background: var(--tint-blue); border: 1px solid var(--border); border-radius: 12px; padding: 14px 22px; }
+.ac-title { font-size: 15px; font-weight: 700; color: var(--text-1); }
+.ac-sub { font-size: 12px; color: var(--text-2); }
+.ac-sub b { color: var(--c-blue); font-size: 14px; }
+.ac-sub .muted { color: var(--text-3); }
+.ac-stats { display: flex; gap: 24px; margin-left: auto; }
+.ac-stats div { display: flex; flex-direction: column; align-items: center; }
+.ac-stats b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.ac-stats span { font-size: 11px; color: var(--text-3); }
+.ac-stats .allow b { color: var(--c-green); }
+.ac-stats .warn b { color: var(--c-amber); }
+.ac-stats .block b { color: var(--c-red); }
+.ac-btn { background: var(--btn-blue); color: #fff; border-radius: 8px; padding: 8px 16px;
+  text-decoration: none; font-size: 13px; font-weight: 600; }
+
 .entries { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
 .entry { background: var(--bg-card); border-radius: 12px; padding: 16px 20px; display: flex; align-items: center; gap: 14px;
   text-decoration: none; color: inherit; box-shadow: var(--shadow-card); transition: transform .15s; }

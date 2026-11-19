@@ -42,10 +42,35 @@
     <p v-if="error" class="error">{{ error }}</p>
     <p v-else-if="!positions.length" class="empty">暂无持仓，去「模拟交易」买入一笔试试。</p>
 
+    <!-- 风险敞口总览：持仓持续适配监控 -->
+    <div v-if="positions.length" class="exposure">
+      <div class="exp-item">
+        <span class="exp-k">我的等级</span>
+        <b class="exp-badge">{{ stats.user_level ? 'C' + stats.user_level : '未测评' }}</b>
+      </div>
+      <div class="exp-item">
+        <span class="exp-k">适配正常</span><b class="ok-c">{{ fitCount.ok }} 笔</b>
+      </div>
+      <div class="exp-item">
+        <span class="exp-k">超一级 ⚠</span><b class="warn-c">{{ fitCount.warn }} 笔</b>
+      </div>
+      <div class="exp-item">
+        <span class="exp-k">超两级 ⛔</span><b class="block-c">{{ fitCount.block }} 笔</b>
+      </div>
+      <div class="exp-item">
+        <span class="exp-k">风险等级分布</span>
+        <b class="dist">R{{ distStr }}</b>
+      </div>
+      <p class="exp-note" v-if="fitCount.warn + fitCount.block > 0">
+        ⚠ 存在 {{ fitCount.warn + fitCount.block }} 笔超出当前承受能力的持仓（买入时等级可能不同），建议关注风险敞口。
+      </p>
+      <p class="exp-note" v-else>✓ 全部持仓与当前风险等级适配。</p>
+    </div>
+
     <table v-else>
       <thead>
         <tr>
-          <th>产品</th><th>股数</th><th>本金(不含费)</th><th>佣金</th><th>管理费</th>
+          <th>产品</th><th>股数</th><th>适配</th><th>本金(不含费)</th><th>佣金</th><th>管理费</th>
           <th>最新价</th><th>市值</th><th>不含费盈亏</th><th>含费盈亏</th><th>总费用</th>
         </tr>
       </thead>
@@ -53,6 +78,8 @@
         <tr v-for="p in positions" :key="p.position_id" class="stock-row"
             :title="'点击查看 ' + p.name + ' 详情'" @click="viewStock(p.product_id)">
           <td>{{ p.code }} {{ p.name }}<span class="tag">{{ p.risk_label }}</span></td>
+          <td>{{ p.quantity }}</td>
+          <td><span class="fit" :class="p.fit_status">{{ fitText(p.fit_status) }}</span></td>
           <td>{{ p.quantity }}</td>
           <td>¥{{ p.principal.toFixed(2) }}</td>
           <td>¥{{ p.commission_paid.toFixed(2) }}</td>
@@ -87,6 +114,20 @@ function pnlClass(v) {
   return v > 0 ? 'up' : v < 0 ? 'down' : 'flat'
 }
 
+const stats = ref({ user_level: null })
+const fitCount = computed(() => {
+  const c = { ok: 0, warn: 0, block: 0 }
+  for (const p of positions.value) c[p.fit_status] = (c[p.fit_status] || 0) + 1
+  return c
+})
+const distStr = computed(() => {
+  const levels = [...new Set(positions.value.map((p) => p.product_risk_level).filter(Boolean))].sort()
+  return levels.join('/R') || '—'
+})
+function fitText(st) {
+  return { ok: '适配 ✓', warn: '超一级 ⚠', block: '超两级 ⛔', unknown: '—' }[st] || '—'
+}
+
 onMounted(async () => {
   try {
     const { data } = await api.get('/positions')
@@ -95,6 +136,8 @@ onMounted(async () => {
     error.value = e.response?.data?.detail || '加载失败，请刷新重试'
   }
   try {
+    const { data: st } = await api.get('/adaptation/stats')
+    stats.value = st
     const { data } = await api.get('/portfolio/summary')
     summary.value = data
   } catch {
@@ -116,6 +159,20 @@ th { color: var(--text-2); font-weight: 600; }
 .down { color: var(--c-green); font-weight: 600; }
 .flat { color: var(--text-3); }
 .erosion { color: var(--c-amber); }
+.exposure { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; background: var(--tint-blue);
+  border: 1px solid var(--border); border-radius: 12px; padding: 12px 18px; margin-bottom: 14px; }
+.exp-item { display: flex; flex-direction: column; gap: 2px; }
+.exp-k { font-size: 11px; color: var(--text-3); }
+.exp-badge { font-size: 16px; color: var(--c-blue); }
+.ok-c { color: var(--c-green); }
+.warn-c { color: var(--c-amber); }
+.block-c { color: var(--c-red); }
+.dist { font-size: 14px; }
+.exp-note { flex-basis: 100%; font-size: 12px; color: var(--text-2); margin: 0; }
+.fit { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.fit.ok { color: var(--c-green); }
+.fit.warn { color: var(--c-amber); }
+.fit.block { color: var(--c-red); }
 .stock-row { cursor: pointer; }
 .stock-row:hover { background: var(--tint-blue); }
 .note { margin-top: 14px; font-size: 12px; color: var(--text-3); }
@@ -128,6 +185,20 @@ th { color: var(--text-2); font-weight: 600; }
 .stat .value { font-size: 17px; font-weight: 700; margin-top: 4px; }
 .stat .sub { font-size: 11px; color: var(--text-3); margin-top: 2px; }
 .erosion { color: var(--c-amber); }
+.exposure { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; background: var(--tint-blue);
+  border: 1px solid var(--border); border-radius: 12px; padding: 12px 18px; margin-bottom: 14px; }
+.exp-item { display: flex; flex-direction: column; gap: 2px; }
+.exp-k { font-size: 11px; color: var(--text-3); }
+.exp-badge { font-size: 16px; color: var(--c-blue); }
+.ok-c { color: var(--c-green); }
+.warn-c { color: var(--c-amber); }
+.block-c { color: var(--c-red); }
+.dist { font-size: 14px; }
+.exp-note { flex-basis: 100%; font-size: 12px; color: var(--text-2); margin: 0; }
+.fit { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.fit.ok { color: var(--c-green); }
+.fit.warn { color: var(--c-amber); }
+.fit.block { color: var(--c-red); }
 .stock-row { cursor: pointer; }
 .stock-row:hover { background: var(--tint-blue); }
 .src { color: var(--text-3); font-size: 12px; }

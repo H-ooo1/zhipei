@@ -47,6 +47,12 @@
             <b>{{ selected.code }} {{ selected.name }}</b>
             <span class="badge" :class="'r' + selected.risk_level">{{ selected.risk_label }}</span>
             <p class="price">最新价 ¥{{ selected.latest_price }} ｜ 佣金 {{ fmtRate(selected.commission_rate) }}</p>
+            <p v-if="preJudge" class="prejudge" :class="preJudge.cls">
+              {{ preJudge.icon }} 适配预判：{{ preJudge.text }}
+            </p>
+            <p v-else-if="!userLevel" class="prejudge unknown">
+              ℹ 您尚未完成风险测评——完成测评后系统将按 C1–C10 等级判定本笔交易能否执行
+            </p>
           </div>
           <label>买入手数（1 手 = 100 股，A股整手交易）</label>
           <input v-model.number="lots" type="number" min="1" step="1" :disabled="busy" />
@@ -150,6 +156,18 @@ const searching = ref(false)
 let searchTimer = null
 const side = ref('buy')
 const lots = ref(1)
+
+const preJudge = computed(() => {
+  const lv = userLevel.value?.risk_level
+  if (!selected.value || !lv) return null
+  const diff = selected.value.risk_level - lv
+  if (diff >= 2) return { cls: 'block', icon: '⛔',
+    text: `您的等级 C${lv}，产品 R${selected.value.risk_level}——超出承受能力两级，提交后将被拦截` }
+  if (diff === 1) return { cls: 'warn', icon: '⚠️',
+    text: `您的等级 C${lv}，产品 R${selected.value.risk_level}——超出一级，提交后需谨慎确认并留痕` }
+  return { cls: 'ok', icon: '✅',
+    text: `您的等级 C${lv}，产品 R${selected.value.risk_level}——适配，可正常提交` }
+})
 
 const buyAmount = computed(() => {
   const p = selected.value?.latest_price || 0
@@ -346,6 +364,11 @@ label { display: block; font-size: 13px; color: var(--text-2); margin: 12px 0 4p
 input, select { width: 100%; padding: 9px 12px; border: 1px solid var(--border-strong); border-radius: 8px; box-sizing: border-box; }
 .quick { display: flex; gap: 8px; margin-top: 8px; }
 .quick button { flex: 1; border: 1px solid var(--border-strong); background: var(--bg-card); border-radius: 8px; padding: 5px 0; cursor: pointer; font-size: 12px; color: var(--text-2); }
+.prejudge { font-size: 12px; font-weight: 600; border-radius: 8px; padding: 8px 10px; line-height: 1.6; }
+.prejudge.block { background: var(--tint-red); color: var(--c-red); }
+.prejudge.warn { background: var(--tint-amber); color: var(--c-amber); }
+.prejudge.ok { background: var(--tint-green); color: var(--c-green); }
+.prejudge.unknown { background: var(--bg-subtle); color: var(--text-2); font-weight: 400; }
 .estimate { font-size: 12px; color: var(--text-2); margin-top: 10px; }
 .btn { margin-top: 14px; width: 100%; background: var(--btn-blue); color: #fff; border: 0; padding: 11px; border-radius: 8px; cursor: pointer; font-size: 15px; }
 .btn:disabled { background: var(--btn-blue); cursor: wait; }
