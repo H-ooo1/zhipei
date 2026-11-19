@@ -281,7 +281,18 @@ async function handleQueryPid() {
 }
 let refreshTimer = null
 
-const timeTick = computed(() => Math.max(1, Math.ceil((detail.value?.bars?.length || 120) / 10)))
+const timeTick = computed(() => Math.max(1, Math.ceil(viewBars.value.length / 10)))
+
+const linePath = computed(() => {
+  const arr = viewBars.value.map((b) => b.close)
+  if (arr.length < 2) return ''
+  return arr.map((v, j) => `${xOf(j).toFixed(1)},${chartY(v).toFixed(1)}`).join(' ')
+})
+
+const lineArea = computed(() => {
+  if (!linePath.value) return ''
+  return linePath.value + ` ${(VIEW_W - 4).toFixed(1)},210 50,210`
+})
 
 const periodLabel = computed(() => ({
   daily: '日K，近3年，前复权', weekly: '周K，由日K聚合，近3年',
