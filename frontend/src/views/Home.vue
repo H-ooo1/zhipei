@@ -98,7 +98,7 @@ onMounted(async () => {
 /* Hero：左右两栏 */
 .hero {
   border-radius: 16px; padding: 44px 44px 36px;
-  background: linear-gradient(150deg, #f0fdfa 0%, #ffffff 70%);
+  background: var(--hero-grad);
   border: 1px solid var(--border);
   color: var(--text-1); display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 44px; align-items: center;
 }
