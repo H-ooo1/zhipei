@@ -940,13 +940,14 @@ def sina_minutes(code: str, n: int = 240) -> list[dict] | None:
 
     try:
         df = ak.stock_zh_a_minute(period="1", symbol=_tx_prefix(code) + code, adjust="")
-        rows = []
-        for _, r in df.tail(n).iterrows():
+        rows = {}
+        for _, r in df.iterrows():
             t = str(r["day"])[-8:-3]  # "HH:MM:SS" -> "HH:MM"
-            rows.append({"date": t, "open": float(r["open"]), "close": float(r["close"]),
-                         "high": float(r["high"]), "low": float(r["low"]),
-                         "volume": float(r["volume"] or 0)})
-        return rows if len(rows) >= 10 else None
+            rows[t] = {"date": t, "open": float(r["open"]), "close": float(r["close"]),
+                       "high": float(r["high"]), "low": float(r["low"]),
+                       "volume": float(r["volume"] or 0)}  # 同一分钟保留最后一行（去重）
+        ordered = [rows[k] for k in sorted(rows)][-n:]
+        return ordered if len(ordered) >= 10 else None
     except Exception as exc:
         logger.warning("新浪分钟拉取失败 %s: %s", code, exc)
         return None
