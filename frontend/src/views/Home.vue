@@ -3,7 +3,7 @@
     <!-- Hero：左文案 + 右产品示意 -->
     <section class="hero">
       <div class="hero-left">
-        <p class="eyebrow">适投官官 · 投资者风险适配与模拟交易系统</p>
+        <p class="eyebrow">适投官 · 投资者风险适配与模拟交易系统</p>
         <h1>把适当性管理<br/>做成每一次交易的<br/>默认动作</h1>
         <p class="sub">
           风险测评定位你的承受能力，规则引擎逐笔判定，
