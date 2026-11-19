@@ -636,8 +636,13 @@ def update_product_prices(db) -> int:
 
 
 def board_concepts() -> dict:
-    """概念板块涨跌幅全量（东财概念板块）。"""
+    """概念板块涨跌幅全量：东财优先（1小时冷却），失败切新浪概念。"""
     now = datetime.now()
+    if now < _sector_fail_until.get("concept", datetime.min):
+        sina_c = sina_sectors("concept")
+        if sina_c["available"]:
+            return {"available": True, "all": sina_c["all"], "source": "sina"}
+        return {"available": False, "all": [], "message": "概念板块数据不可用（东财风控中）"}
     hit = _sector_cache.get("concept")
     if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
         return {"available": True, "all": hit[1]}
@@ -651,8 +656,12 @@ def board_concepts() -> dict:
         _sector_cache["concept"] = (now, rows)
         return {"available": True, "all": rows}
     except Exception as exc:
-        logger.warning("概念板块拉取失败: %s", exc)
-        return {"available": False, "all": [], "message": "概念板块数据不可用"}
+        logger.warning("东财概念拉取失败，切新浪: %s", exc)
+        _sector_fail_until["concept"] = now + timedelta(minutes=60)
+        sina_c = sina_sectors("concept")
+        if sina_c["available"]:
+            return {"available": True, "all": sina_c["all"], "source": "sina"}
+        return {"available": False, "all": [], "message": "概念板块数据不可用（东财风控中）"}
 
 
 def market_tabs() -> dict:
@@ -941,16 +950,20 @@ def tx_indices_realtime() -> list[dict]:
     return out
 
 
-def sina_sectors() -> dict:
-    """新浪行业板块实时（东财板块被封时的备用源）。"""
+SINA_SECTOR_INDICATOR = {"industry": "新浪行业", "concept": "概念"}
+
+
+def sina_sectors(kind: str = "industry") -> dict:
+    """新浪板块实时（东财板块风控时的备用源）：kind = industry / concept。"""
     now = datetime.now()
-    hit = _sector_cache.get("sina")
+    cache_key = f"sina_{kind}"
+    hit = _sector_cache.get(cache_key)
     if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
-        return {"available": True, "all": hit[1]}
+        return {"available": True, "all": hit[1], "source": "sina"}
     try:
         import akshare as ak
 
-        df = ak.stock_sector_spot(indicator="新浪行业")
+        df = ak.stock_sector_spot(indicator=SINA_SECTOR_INDICATOR[kind])
         rows = []
         for _, r in df.iterrows():
             raw = str(r.get("涨跌幅", "")).replace("%", "").strip()
@@ -961,23 +974,27 @@ def sina_sectors() -> dict:
         rows.sort(key=lambda x: x["change_pct"], reverse=True)
         if len(rows) < 5:
             raise ValueError("新浪板块数据过少")
-        _sector_cache["sina"] = (now, rows)
+        _sector_cache[cache_key] = (now, rows)
         return {"available": True, "all": rows, "source": "sina"}
     except Exception as exc:
-        logger.warning("新浪板块拉取失败: %s", exc)
-        return {"available": False, "all": [], "message": "板块数据源暂不可用（东财风控中，新浪亦失败）"}
+        logger.warning("新浪板块(%s)拉取失败: %s", kind, exc)
+        return {"available": False, "all": [], "message": "板块数据源暂不可用"}
 
 
-def sina_sectors() -> dict:
-    """新浪行业板块实时（东财板块被封时的备用源）。"""
+SINA_SECTOR_INDICATOR = {"industry": "新浪行业", "concept": "概念"}
+
+
+def sina_sectors(kind: str = "industry") -> dict:
+    """新浪板块实时（东财板块风控时的备用源）：kind = industry / concept。"""
     now = datetime.now()
-    hit = _sector_cache.get("sina")
+    cache_key = f"sina_{kind}"
+    hit = _sector_cache.get(cache_key)
     if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
-        return {"available": True, "all": hit[1]}
+        return {"available": True, "all": hit[1], "source": "sina"}
     try:
         import akshare as ak
 
-        df = ak.stock_sector_spot(indicator="新浪行业")
+        df = ak.stock_sector_spot(indicator=SINA_SECTOR_INDICATOR[kind])
         rows = []
         for _, r in df.iterrows():
             raw = str(r.get("涨跌幅", "")).replace("%", "").strip()
@@ -988,11 +1005,11 @@ def sina_sectors() -> dict:
         rows.sort(key=lambda x: x["change_pct"], reverse=True)
         if len(rows) < 5:
             raise ValueError("新浪板块数据过少")
-        _sector_cache["sina"] = (now, rows)
+        _sector_cache[cache_key] = (now, rows)
         return {"available": True, "all": rows, "source": "sina"}
     except Exception as exc:
-        logger.warning("新浪板块拉取失败: %s", exc)
-        return {"available": False, "all": [], "message": "板块数据源暂不可用（东财风控中，新浪亦失败）"}
+        logger.warning("新浪板块(%s)拉取失败: %s", kind, exc)
+        return {"available": False, "all": [], "message": "板块数据源暂不可用"}
 
 
 # ==================== 热门股实时榜（腾讯源，东财风控期替代个股榜） ====================
