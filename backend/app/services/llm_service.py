@@ -255,7 +255,7 @@ def generate_daily_comment(ctx: dict) -> tuple[str, str]:
             {"role": "user", "content": user_prompt},
         ],
         "temperature": 0.6,
-        "max_tokens": 1024,
+        "max_tokens": 4096,
         "thinking": {"type": "enabled", "effort": "low"},
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
