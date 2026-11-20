@@ -642,6 +642,7 @@ async function loadDetail(pid, period) {
   } finally {
     detail.value.loading = false
   }
+  viewCount.value = (detail.value?.bars || []).length || 120  // 默认全览铺满
 }
 
 async function setPeriod(period) {
