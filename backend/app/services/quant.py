@@ -255,7 +255,7 @@ def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
         return {"bars": bars, "data_source": source}
 
     # ---- daily / weekly / monthly ----
-    # 1) 腾讯直接拉对应周期（不受东财风控影响）
+    # 1) 腾讯直接拉对应周期（当前处于WAF风控时自动跳过）
     tx_map = {"daily": ("day", 700), "weekly": ("week", 260), "monthly": ("month", 100)}
     kt, cnt = tx_map[period]
     tx_bars = tx_kline_bars(code, kt, cnt)
@@ -263,7 +263,18 @@ def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
         _kline_cache[key] = (now, tx_bars)
         return {"bars": tx_bars, "data_source": "tencent（腾讯财经真实行情）"}
 
-    # 2) 东财日K（weekly/monthly 由日K聚合）
+    # 2) 新浪日K（daily 直接用；weekly/monthly 由新浪日K聚合）
+    sd = sina_daily_kline(code)
+    if sd:
+        _kline_cache[(code, "daily")] = (now, sd)
+        bars = sd if period == "daily" else _resample_kline(sd, period)
+        src = "sina（新浪财经真实日K）"
+        if period != "daily":
+            src = "sina（新浪日K聚合）"
+        _kline_cache[key] = (now, bars)
+        return {"bars": bars, "data_source": src}
+
+    # 3) 东财日K（weekly/monthly 由日K聚合）
     daily = _kline_daily(code, product_type)
     if daily:
         _kline_cache[(code, "daily")] = (now, daily)
@@ -271,7 +282,7 @@ def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
         _kline_cache[key] = (now, bars)
         return {"bars": bars, "data_source": "akshare（东方财富真实行情）"}
 
-    # 3) 最终兜底：模拟（不写缓存——源恢复后自动切回真实数据）
+    # 4) 最终兜底：模拟（不写缓存——源恢复后自动切回真实数据）
     bars = _synthetic_kline(code, 120)
     if period != "daily":
         bars = _resample_kline(bars, period)
@@ -980,6 +991,25 @@ def sina_minutes(code: str, n: int = 240) -> list[dict] | None:
         return ordered if len(ordered) >= 10 else None
     except Exception as exc:
         logger.warning("新浪分钟拉取失败 %s: %s", code, exc)
+        return None
+
+
+def sina_daily_kline(code: str, days: int = 1100) -> list[dict] | None:
+    """新浪日K（前复权，约3年，收盘后可用；腾讯WAF风控时的备用源）。"""
+    import akshare as ak
+    import datetime as _dt
+
+    start = (_dt.datetime.now() - _dt.timedelta(days=days)).strftime("%Y%m%d")
+    end = _dt.datetime.now().strftime("%Y%m%d")
+    try:
+        df = ak.stock_zh_a_daily(symbol=_tx_prefix(code) + code, start_date=start,
+                                 end_date=end, adjust="qfq")
+        bars = [{"date": str(r["date"])[:10], "open": float(r["open"]), "close": float(r["close"]),
+                 "high": float(r["high"]), "low": float(r["low"]), "volume": float(r["volume"])}
+                for _, r in df.iterrows()]
+        return bars if len(bars) >= 10 else None
+    except Exception as exc:
+        logger.warning("新浪日K拉取失败 %s: %s", code, exc)
         return None
 
 
