@@ -26,7 +26,7 @@ const router = createRouter({
     { path: '/positions', component: Positions, meta: { auth: true } },
     { path: '/quant', component: Quant, meta: { auth: true } },
     { path: '/market', component: Market },
-    { path: '/history', component: History },
+    { path: '/history', component: History, meta: { auth: true } },
     { path: '/watchlist', component: Watchlist, meta: { auth: true } },
     { path: '/daily', component: DailyReport },
     { path: '/ai', component: Ai, meta: { auth: true } },
