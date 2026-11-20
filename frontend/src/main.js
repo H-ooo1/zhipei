@@ -7,6 +7,8 @@ import Assessment from './views/Assessment.vue'
 import Trade from './views/Trade.vue'
 import Login from './views/Login.vue'
 import Admin from './views/Admin.vue'
+import History from './views/History.vue'
+import DailyReport from './views/DailyReport.vue'
 import Positions from './views/Positions.vue'
 import Quant from './views/Quant.vue'
 import Market from './views/Market.vue'
@@ -24,7 +26,9 @@ const router = createRouter({
     { path: '/positions', component: Positions, meta: { auth: true } },
     { path: '/quant', component: Quant, meta: { auth: true } },
     { path: '/market', component: Market },
+    { path: '/history', component: History },
     { path: '/watchlist', component: Watchlist, meta: { auth: true } },
+    { path: '/daily', component: DailyReport },
     { path: '/ai', component: Ai, meta: { auth: true } },
     { path: '/admin', component: Admin, meta: { auth: true, admin: true } },
   ],

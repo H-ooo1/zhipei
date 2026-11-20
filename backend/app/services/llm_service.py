@@ -179,3 +179,107 @@ def ask_ai(question: str, user_level: int | None) -> tuple[str, str]:
     except Exception as exc:
         logger.warning("问AI调用异常(降级): %s: %s", type(exc).__name__, exc)
         return ASK_OFFLINE, "offline"
+
+
+MONTHLY_SYSTEM = (
+    "你是投资者适当性管理系统的风控分析师。根据用户的本月交易与持仓数据，"
+    "生成一段简明的月度投资行为分析（200字以内）。必须包含：交易频率评价、"
+    "风险适配状态（超风险尝试要明确指出）、费用对收益的侵蚀提醒、以及一条改进建议。"
+    "语气客观温和，不构成投资建议。"
+)
+
+
+def generate_monthly_report(ctx: dict) -> tuple[str, str]:
+    """AI 持仓月报。返回 (报告, 来源)：ai / offline。任何异常不抛出。"""
+    settings = get_settings()
+    lines = [f"{k}：{v}" for k, v in ctx.items()]
+    user_prompt = "本月数据如下：\n" + "\n".join(lines)
+    if not settings.llm_api_key:
+        return offline_template(ctx), "offline"
+    payload = {
+        "model": settings.llm_model,
+        "stream": True,
+        "messages": [
+            {"role": "system", "content": MONTHLY_SYSTEM},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 0.5,
+        "max_tokens": 2048,
+        "thinking": {"type": "enabled", "effort": "low"},
+    }
+    headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
+    try:
+        text = ""
+        with httpx.Client(timeout=TIMEOUT_SECONDS) as client:
+            with client.stream(
+                "POST",
+                f"{settings.llm_base_url.rstrip('/')}/chat/completions",
+                json=payload,
+                headers=headers,
+            ) as resp:
+                resp.raise_for_status()
+                for line in resp.iter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    import json
+
+                    text += json.loads(data)["choices"][0].get("delta", {}).get("content") or ""
+        return (text.strip() or offline_template(ctx), "ai") if text.strip() else (offline_template(ctx), "offline")
+    except Exception:
+        return offline_template(ctx), "offline"
+
+
+DAILY_SYSTEM = (
+    "你是财经市场日报编辑。基于给定的当日市场数据（指数收盘、领涨领跌板块、热门股表现），"
+    "生成一段 150 字以内的市场日评：先概括当日市场基调，再点出最显著的结构性特征，"
+    "结尾加一句面向普通投资者的风险提示。客观克制，不预测涨跌。"
+)
+
+
+def generate_daily_comment(ctx: dict) -> tuple[str, str]:
+    """AI 日报点评。返回 (点评, 来源)。任何异常不抛出。"""
+    settings = get_settings()
+    lines = [f"{k}：{v}" for k, v in ctx.items()]
+    user_prompt = "当日市场数据：\n" + "\n".join(lines)
+    if not settings.llm_api_key:
+        fallback = "今日市场数据已汇总（AI 点评服务暂不可用）。请以收盘数据为准理性看待单日波动，注意仓位与风险控制。"
+        return fallback, "offline"
+    payload = {
+        "model": settings.llm_model,
+        "stream": True,
+        "messages": [
+            {"role": "system", "content": DAILY_SYSTEM},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 0.6,
+        "max_tokens": 1024,
+        "thinking": {"type": "enabled", "effort": "low"},
+    }
+    headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
+    try:
+        text = ""
+        with httpx.Client(timeout=TIMEOUT_SECONDS) as client:
+            with client.stream(
+                "POST",
+                f"{settings.llm_base_url.rstrip('/')}/chat/completions",
+                json=payload,
+                headers=headers,
+            ) as resp:
+                resp.raise_for_status()
+                for line in resp.iter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    import json
+
+                    text += json.loads(data)["choices"][0].get("delta", {}).get("content") or ""
+        if not text.strip():
+            return "今日市场数据已汇总（AI 点评生成为空）。请理性看待单日波动，注意风险控制。", "offline"
+        return text.strip(), "ai"
+    except Exception:
+        return "今日市场数据已汇总（AI 点评服务暂不可用）。请理性看待单日波动，注意风险控制。", "offline"

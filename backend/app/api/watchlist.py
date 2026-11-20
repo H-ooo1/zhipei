@@ -25,6 +25,8 @@ def my_watchlist(user: User = Depends(get_current_user), db: Session = Depends(g
             .all())
     return [
         {
+            "item_id": w.id,
+            "group": w.group or "默认",
             "product_id": p.id,
             "code": p.code,
             "name": p.name,
@@ -34,7 +36,7 @@ def my_watchlist(user: User = Depends(get_current_user), db: Session = Depends(g
             "latest_price": p.latest_price,
             "curated": bool(p.curated),
         }
-        for _, p in rows
+        for w, p in rows
     ]
 
 

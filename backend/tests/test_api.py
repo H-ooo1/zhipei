@@ -76,7 +76,7 @@ def test_tc24_adaptation_without_assessment(client, user_token, seed_products):
     """TC-24 异常：未测评用户下单被业务拒绝（400 而非误放行）。"""
     _, headers = user_token
     resp = client.post("/api/adaptation-check", headers=headers,
-                       json={"product_id": seed_products[1], "lots": 10})
+                       json={"product_id": seed_products[1], "lots": 10, "risk_acked": True})
     assert resp.status_code == 400
     assert "测评" in resp.json()["detail"]
 
@@ -100,6 +100,9 @@ def test_tc26_adaptation_warn_path(client, user_token, seed_products):
     _assess(client, headers, 40)  # C4
     resp = client.post("/api/adaptation-check", headers=headers,
                        json={"product_id": seed_products[3], "lots": 10})
+    assert resp.status_code == 400, "未确认风险时应拒绝"
+    resp = client.post("/api/adaptation-check", headers=headers,
+                       json={"product_id": seed_products[3], "lots": 10, "risk_acked": True})
     assert resp.status_code == 200
     assert resp.json()["decision"] == "warn"
 

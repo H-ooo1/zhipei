@@ -62,7 +62,11 @@
           <p class="estimate" v-if="selected && lots > 0">
             买入 {{ lots * 100 }} 股 ｜ 预估金额 ¥{{ buyAmount.toFixed(2) }} ｜ 预估佣金 ¥{{ (buyAmount * selected.commission_rate).toFixed(2) }}
           </p>
-          <button class="btn" :disabled="busy || !selected" @click="placeOrder">
+          <label v-if="preJudge && preJudge.cls === 'warn'" class="ack">
+            <input type="checkbox" v-model="riskAcked" :disabled="busy" />
+            我已理解该产品超出我的风险承受等级一级的后果，自愿承担相应风险
+          </label>
+          <button class="btn" :disabled="busy || !selected || (preJudge && preJudge.cls === 'warn' && !riskAcked)" @click="placeOrder">
             {{ busy ? 'AI 分析中…(约20秒)' : '提交适配检查并买入' }}
           </button>
           <p v-if="error" class="submit-error">{{ error }}</p>
@@ -164,6 +168,7 @@ const side = ref('buy')
 const lots = ref(1)
 
 const fb = ref(null)
+const riskAcked = ref(false)
 
 async function sendFb(v) {
   if (fb.value !== null || !result.value?.check_id) return
@@ -291,7 +296,9 @@ async function placeOrder() {
     const { data } = await api.post('/adaptation-check', {
       product_id: selectedId.value,
       lots: lots.value,
+      risk_acked: riskAcked.value,
     })
+    riskAcked.value = false
     result.value = data
     loadLevel()
   } catch (e) {
@@ -385,6 +392,8 @@ input, select { width: 100%; padding: 9px 12px; border: 1px solid var(--border-s
 .prejudge.warn { background: var(--tint-amber); color: var(--c-amber); }
 .prejudge.ok { background: var(--tint-green); color: var(--c-green); }
 .prejudge.unknown { background: var(--bg-subtle); color: var(--text-2); font-weight: 400; }
+.ack { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--c-amber);
+  background: var(--tint-amber); border-radius: 8px; padding: 8px 12px; cursor: pointer; line-height: 1.6; }
 .estimate { font-size: 12px; color: var(--text-2); margin-top: 10px; }
 .btn { margin-top: 14px; width: 100%; background: var(--btn-blue); color: #fff; border: 0; padding: 11px; border-radius: 8px; cursor: pointer; font-size: 15px; }
 .btn:disabled { background: var(--btn-blue); cursor: wait; }

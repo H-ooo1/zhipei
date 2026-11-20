@@ -106,6 +106,7 @@ def _ensure_stock_pool():
 
 @app.on_event("startup")
 def on_startup():
+    _migrate_columns()
     _ensure_stock_pool()
     from app.services.quant import start_price_refresher
 
@@ -115,3 +116,39 @@ def on_startup():
 @app.get("/api/health", summary="健康检查")
 def health():
     return {"status": "ok", "app": settings.app_name}
+
+import sqlite3
+
+def _migrate_columns() -> None:
+    """轻量迁移：SQLite ALTER TABLE ADD COLUMN（幂等）。内存库/非文件库跳过。"""
+    from app.core.config import get_settings
+
+    db_url = get_settings().database_url
+    if ":memory:" in db_url or not db_url.startswith("sqlite"):
+        return
+    db_path = db_url.replace("sqlite:///", "")
+    try:
+        conn = sqlite3.connect(db_path)
+    except Exception:
+        return
+    try:
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(watchlist_items)")}
+        if "group" not in cols:
+            conn.execute("ALTER TABLE watchlist_items ADD COLUMN `group` VARCHAR(20) DEFAULT '默认'")
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(price_alerts)")}
+        if not cols:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS price_alerts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    product_id INTEGER NOT NULL,
+                    direction VARCHAR(10) NOT NULL,
+                    target_price REAL NOT NULL,
+                    active BOOLEAN DEFAULT 1,
+                    triggered_at DATETIME,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+        conn.commit()
+    finally:
+        conn.close()

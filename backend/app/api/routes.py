@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models import (AdaptationCheck, AuditLog, Order, Position, Product,
+from app.models import (AdaptationCheck, AuditLog, Order, Position, PriceAlert, Product, WatchlistItem,
                         ReviewTask, RiskAssessment, Trade, User, risk_label, user_level_label)
 from app.services import llm_service, quant
 from app.services.rule_engine import check_adaptation
@@ -83,6 +83,7 @@ def submit_assessment(
 class AdaptationIn(BaseModel):
     product_id: int
     lots: int = Field(ge=1, le=500, description="买入手数（1手=100股，A股整手交易）")
+    risk_acked: bool = Field(default=False, description="警示单：已确认理解超风险后果")
 
 
 @router.post("/api/adaptation-check", summary="下单前适配性检查（主流程接口，需登录）")
@@ -157,9 +158,12 @@ def adaptation_check(
     db.flush()
 
     db.add(AuditLog(user_id=user.id, action="place_order",
-                    detail={"product": product.code, "amount": body_amount, "lots": body.lots,
+                    detail={"product": product.code, "amount": body_amount, "lots": body.lots, "risk_acked": body.risk_acked,
                             "decision": result.decision, "rule_id": result.rule_id}))
     db.flush()
+
+    if result.decision == "warn" and not body.risk_acked:
+        raise HTTPException(400, "本产品超出您的风险承受等级一级，请先勾选「已理解超风险后果」再提交")
 
     # 放行/警示的订单立即成交（模拟盘），计算佣金并更新持仓（费用揭示）
     commission = 0.0
@@ -206,7 +210,7 @@ def adaptation_check(
         # 费用揭示：本次成交的佣金与份额
         "commission": commission,
         "quantity": quantity,
-        "amount": body_amount, "lots": body.lots,
+        "amount": body_amount, "lots": body.lots, "risk_acked": body.risk_acked,
     }
 
 
@@ -252,6 +256,67 @@ def adaptation_stats(user: User = Depends(get_current_user), db: Session = Depen
     }
 
 
+class AlertIn(BaseModel):
+    product_id: int
+    direction: str = Field(pattern="^(above|below)$", description="above=涨破目标 / below=跌破目标")
+    target_price: float = Field(gt=0)
+
+
+@router.get("/api/alerts", summary="我的价格预警（含触发状态）")
+def list_alerts(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    alerts = (db.query(PriceAlert, Product)
+              .join(Product, PriceAlert.product_id == Product.id)
+              .filter(PriceAlert.user_id == user.id)
+              .order_by(PriceAlert.id.desc())
+              .all())
+    out = []
+    for a, p in alerts:
+        price = quant.live_price(p.code, p.product_type, p.latest_price)
+        hit = (a.direction == "above" and price >= a.target_price) or \
+              (a.direction == "below" and price <= a.target_price)
+        out.append({
+            "id": a.id, "code": p.code, "name": p.name,
+            "direction": a.direction, "target_price": a.target_price,
+            "current_price": price, "hit": hit and a.active,
+            "active": a.active,
+            "triggered_at": a.triggered_at.strftime("%m-%d %H:%M") if a.triggered_at else None,
+        })
+    return out
+
+
+@router.post("/api/alerts", summary="添加价格预警")
+def add_alert(body: AlertIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    a = PriceAlert(user_id=user.id, product_id=body.product_id,
+                   direction=body.direction, target_price=body.target_price)
+    db.add(a)
+    db.commit()
+    return {"ok": True, "id": a.id}
+
+
+@router.delete("/api/alerts/{alert_id}", summary="删除价格预警")
+def del_alert(alert_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    a = db.get(PriceAlert, alert_id)
+    if not a or a.user_id != user.id:
+        raise HTTPException(404, "预警不存在")
+    db.delete(a)
+    db.commit()
+    return {"ok": True}
+
+
+class GroupIn(BaseModel):
+    group: str = Field(pattern="^(默认|稳健|激进|观察)$")
+
+
+@router.put("/api/watchlist/{item_id}/group", summary="设置自选分组（默认/稳健/激进/观察）")
+def set_group(item_id: int, body: GroupIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.get(WatchlistItem, item_id)
+    if not item or item.user_id != user.id:
+        raise HTTPException(404, "自选不存在")
+    item.group = body.group
+    db.commit()
+    return {"ok": True}
+
+
 class FeedbackIn(BaseModel):
     check_id: int = Field(gt=0)
     vote: int = Field(ge=-1, le=1, description="+1 有帮助 / -1 没帮助")
@@ -267,6 +332,100 @@ def ai_feedback(body: FeedbackIn, user: User = Depends(get_current_user), db: Se
                             "ai_source": check.ai_source, "decision": check.decision}))
     db.commit()
     return {"ok": True}
+
+
+@router.get("/api/orders/history", summary="交易记录（订单+成交明细，含被拦截单，留痕完整可查）")
+def order_history(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    orders = (db.query(Order, Product)
+              .join(Product, Order.product_id == Product.id)
+              .filter(Order.user_id == user.id)
+              .order_by(Order.id.desc())
+              .limit(200)
+              .all())
+    trades = {t.order_id: t for t in db.query(Trade).filter(Trade.user_id == user.id)}
+    checks = {c.order_id: c for c in db.query(AdaptationCheck).filter(AdaptationCheck.user_id == user.id)}
+    out = []
+    for o, p in orders:
+        t = trades.get(o.id)
+        ck = checks.get(o.id)
+        out.append({
+            "order_id": o.id,
+            "time": o.created_at.strftime("%m-%d %H:%M") if o.created_at else "—",
+            "code": p.code, "name": p.name,
+            "direction": o.direction,
+            "lots": round(o.amount / max(p.latest_price, 0.01) / 100) if o.direction == "buy" else None,
+            "status": o.status,
+            "decision": ck.decision if ck else None,
+            "rule_id": ck.rule_id if ck else None,
+            "price": t.price if t else None,
+            "quantity": t.quantity if t else None,
+            "amount": t.amount if t else o.amount,
+            "commission": t.commission if t else 0,
+            "realized_pnl": t.realized_pnl if t else None,
+            "ai_source": ck.ai_source if ck else None,
+        })
+    return out
+
+
+@router.get("/api/portfolio/curve", summary="收益曲线（按成交回放+日K收盘价回算历史账户净值）")
+def portfolio_curve(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    trades = (db.query(Trade, Product)
+              .join(Product, Trade.product_id == Product.id)
+              .filter(Trade.user_id == user.id)
+              .order_by(Trade.id.asc())
+              .all())
+    if not trades:
+        return {"available": False, "points": []}
+
+    # 每只产品的持仓量按成交重放；产品日K收盘价用于回算历史市值
+    import datetime as _dt
+
+    by_product: dict[int, list] = {}
+    for t, p in trades:
+        by_product.setdefault(p.id, []).append(t)
+
+    # x 轴：全部产品日K日期并集（限制在首笔成交之后）
+    first_day = min(t.created_at.date() for t, _ in trades) if trades[0][0].created_at else None
+    calendars: dict[int, dict[str, float]] = {}
+    all_days: set[str] = set()
+    for pid, ts in by_product.items():
+        product = next(p for tt, p in trades if p.id == pid)
+        k = quant.get_kline(product.code, product.product_type, "daily")
+        if not k["bars"]:
+            continue
+        cal = {b["date"]: b["close"] for b in k["bars"]}
+        calendars[pid] = cal
+        all_days |= set(cal.keys())
+    if not all_days:
+        return {"available": False, "points": []}
+    days = sorted(d for d in all_days if (not first_day or _dt.date.fromisoformat(d) >= first_day))
+
+    points = []
+    cum_realized = 0.0
+    for d in days:
+        holdings_value = 0.0
+        net_invest = 0.0
+        realized_to_date = 0.0
+        for pid, ts in by_product.items():
+            cal = calendars.get(pid, {})
+            qty = 0.0
+            for t in ts:
+                tdate = t.created_at.date().isoformat() if t.created_at else ""
+                if tdate <= d and t.direction == "buy":
+                    qty += t.quantity
+                    net_invest += t.amount
+                elif tdate <= d and t.direction == "sell":
+                    qty -= t.quantity
+                    net_invest -= t.amount
+                    realized_to_date += (t.realized_pnl or 0)
+            if qty > 1e-9 and d in cal:
+                holdings_value += qty * cal[d]
+        cum_realized = realized_to_date
+        net = holdings_value + realized_to_date
+        pnl = round(net - net_invest, 2)
+        points.append({"date": d, "net_invest": round(net_invest, 2),
+                       "value": round(net, 2), "pnl": pnl})
+    return {"available": True, "points": points}
 
 
 @router.get("/api/positions", summary="我的持仓（费用揭示：佣金+管理费，含费/不含费盈亏对比）")

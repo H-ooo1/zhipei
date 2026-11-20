@@ -7,8 +7,10 @@
       <RouterLink to="/assessment">风险测评</RouterLink>
       <RouterLink to="/trade">模拟交易</RouterLink>
       <RouterLink to="/positions">我的持仓</RouterLink>
-      <RouterLink to="/quant">风险画像</RouterLink>
+      <RouterLink to="/history">交易记录</RouterLink>
       <RouterLink to="/watchlist">自选</RouterLink>
+      <RouterLink to="/daily">日报</RouterLink>
+      <RouterLink to="/quant">风险画像</RouterLink>
       <RouterLink to="/ai">问AI</RouterLink>
       <RouterLink v-if="user?.is_reviewer" to="/admin">管理端</RouterLink>
     </nav>
@@ -48,10 +50,10 @@ function logout() {
 <style>
 * { margin: 0; box-sizing: border-box; }
 body { font-family: 'Microsoft YaHei', system-ui, sans-serif; background: var(--bg-page); color: var(--text-1); }
-.nav { display: flex; align-items: center; gap: 24px; padding: 12px 32px; background: var(--nav-bg); color: var(--nav-fg); border-bottom: 1px solid var(--border); }
+.nav { display: flex; align-items: center; gap: 18px; padding: 12px 28px; background: var(--nav-bg); color: var(--nav-fg); border-bottom: 1px solid var(--border); }
 .nav .logo { font-size: 20px; font-weight: 700; color: var(--c-blue); }
-.nav nav { display: flex; gap: 16px; }
-.nav a { color: var(--nav-fg-muted); text-decoration: none; font-size: 14px; }
+.nav nav { display: flex; gap: 14px; flex-wrap: wrap; }
+.nav a { color: var(--nav-fg-muted); text-decoration: none; font-size: 13px; white-space: nowrap; }
 .nav a:hover { color: var(--nav-fg); }
 .nav a.router-link-active { color: var(--c-blue); font-weight: 600; }
 .spacer { flex: 1; }

@@ -67,7 +67,46 @@
       <p class="exp-note" v-else>✓ 全部持仓与当前风险等级适配。</p>
     </div>
 
-    <table v-else>
+    <!-- 收益曲线 -->
+    <div v-if="curve.length" class="curve-card">
+      <div class="cc-head">
+        <p class="cc-title">📈 账户收益曲线 <span class="muted">（按成交回放 + 日K收盘价回算）</span></p>
+        <span class="cc-legend"><i class="dot value"></i>账户净值 <i class="dot inv"></i>累计净投入</span>
+      </div>
+      <svg viewBox="0 0 1000 220" width="100%" height="220" preserveAspectRatio="none" class="curve-svg">
+        <polyline :points="invLine" fill="none" stroke="var(--text-3)" stroke-width="1.5" stroke-dasharray="4 3" />
+        <polygon :points="valArea" fill="var(--tint-blue)" />
+        <polyline :points="valLine" fill="none" stroke="var(--c-blue)" stroke-width="2.5" />
+      </svg>
+      <div class="cc-foot">
+        <span>最新净值 ¥{{ fmtN(curve.at(-1)?.value) }}</span>
+        <span>累计净投入 ¥{{ fmtN(curve.at(-1)?.net_invest) }}</span>
+        <span :class="lastPnl >= 0 ? 'up' : 'down'">累计盈亏 {{ lastPnl >= 0 ? '+' : '' }}¥{{ fmtN(lastPnl) }}</span>
+      </div>
+    </div>
+
+    <!-- AI 月报 -->
+    <div class="monthly-card">
+      <div class="mc-head">
+        <p class="cc-title">🤖 AI 持仓月报</p>
+        <button class="mini" :disabled="mLoading" @click="genMonthly">
+          {{ mLoading ? 'AI 分析中…（约20秒）' : monthly.report ? '重新生成' : '生成本月报告' }}
+        </button>
+      </div>
+      <p v-if="mError" class="m-err">{{ mError }}</p>
+      <p v-else-if="!monthly.report" class="m-empty">基于本月交易频率、风险适配状态与费用侵蚀，AI 生成的行为分析月报。</p>
+      <template v-else>
+        <p class="m-src">来源：{{ monthly.source === 'ai' ? '大模型生成' : '规则模板（AI 服务降级）' }}<span v-if="monthly.cached"> · 本月已缓存</span></p>
+        <p class="m-body">{{ monthly.report }}</p>
+        <p class="m-ctx" v-if="monthly.ctx">买入 {{ monthly.ctx['本月买入笔数'] }} 笔 / 卖出 {{ monthly.ctx['本月卖出笔数'] }} 笔 / 佣金 ¥{{ monthly.ctx['本月佣金合计'] }}</p>
+      </template>
+    </div>
+
+    <div class="tbl-head">
+      <p class="tbl-title">当前持仓</p>
+      <button class="mini" @click="exportCsv">⬇ 导出 CSV</button>
+    </div>
+    <table v-if="positions.length">
       <thead>
         <tr>
           <th>产品</th><th>股数</th><th>适配</th><th>本金(不含费)</th><th>佣金</th><th>管理费</th>
@@ -102,7 +141,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import api from '../api'
 
@@ -115,6 +154,56 @@ function pnlClass(v) {
 }
 
 const stats = ref({ user_level: null })
+const curve = ref([])
+const monthly = reactive({ report: null, source: '', cached: false, ctx: null })
+const mLoading = ref(false)
+const mError = ref('')
+
+const valLine = computed(() => {
+  const pts = curve.value
+  if (pts.length < 2) return ''
+  const vals = pts.flatMap((p) => [p.value, p.net_invest])
+  const min = Math.min(...vals)
+  const max = Math.max(...vals)
+  const range = max - min || 1
+  return pts.map((p, i) => `${(i / (pts.length - 1)) * 990 + 5},${(10 + (1 - (p.value - min) / range) * 190).toFixed(1)}`).join(' ')
+})
+const invLine = computed(() => {
+  const pts = curve.value
+  if (pts.length < 2) return ''
+  const vals = pts.flatMap((p) => [p.value, p.net_invest])
+  const min = Math.min(...vals)
+  const max = Math.max(...vals)
+  const range = max - min || 1
+  return pts.map((p, i) => `${(i / (pts.length - 1)) * 990 + 5},${(10 + (1 - (p.net_invest - min) / range) * 190).toFixed(1)}`).join(' ')
+})
+const valArea = computed(() => valLine.value ? valLine.value + ` 995,210 5,210` : '')
+const lastPnl = computed(() => curve.value.at(-1)?.pnl ?? 0)
+function fmtN(v) { return v == null ? '—' : Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) }
+
+async function genMonthly() {
+  mLoading.value = true
+  mError.value = ''
+  try {
+    const { data } = await api.get('/ai/monthly-report')
+    if (!data.available) mError.value = data.message || '本月暂无数据'
+    else Object.assign(monthly, data)
+  } catch { mError.value = '生成失败，请重试' }
+  mLoading.value = false
+}
+
+function exportCsv() {
+  const head = '代码,名称,股数,适配,本金,佣金,管理费,最新价,市值,不含费盈亏,含费盈亏,总费用'
+  const lines = positions.value.map((p) =>
+    [p.code, p.name, p.quantity, fitText(p.fit_status), p.principal, p.commission_paid,
+     p.management_fee, p.latest_price, p.market_value, p.pnl_ex_fee, p.pnl_in_fee, p.total_fee].join(','))
+  const blob = new Blob(['\ufeff' + head + '\n' + lines.join('\n')], { type: 'text/csv;charset=utf-8' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = '持仓导出.csv'
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
 const fitCount = computed(() => {
   const c = { ok: 0, warn: 0, block: 0 }
   for (const p of positions.value) c[p.fit_status] = (c[p.fit_status] || 0) + 1
@@ -138,6 +227,10 @@ onMounted(async () => {
   try {
     const { data: st } = await api.get('/adaptation/stats')
     stats.value = st
+    try {
+      const { data: cv } = await api.get('/portfolio/curve')
+      if (cv.available) curve.value = cv.points
+    } catch { /* 曲线为增强项 */ }
     const { data } = await api.get('/portfolio/summary')
     summary.value = data
   } catch {
@@ -159,6 +252,28 @@ th { color: var(--text-2); font-weight: 600; }
 .down { color: var(--c-green); font-weight: 600; }
 .flat { color: var(--text-3); }
 .erosion { color: var(--c-amber); }
+.curve-card { background: var(--bg-card); border-radius: 12px; padding: 18px 20px; box-shadow: var(--shadow-card); margin-bottom: 14px; }
+.cc-head { display: flex; justify-content: space-between; align-items: baseline; }
+.cc-title { font-size: 15px; font-weight: 700; }
+.cc-title .muted { font-size: 11px; color: var(--text-3); font-weight: 400; }
+.cc-legend { font-size: 11px; color: var(--text-3); }
+.cc-legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 4px 0 10px; }
+.dot.value { background: var(--c-blue); }
+.dot.inv { background: var(--text-3); }
+.curve-svg { margin: 10px 0 6px; }
+.cc-foot { display: flex; gap: 24px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.cc-foot .up { color: var(--c-red); }
+.cc-foot .down { color: var(--c-green); }
+.monthly-card { background: var(--bg-card); border-radius: 12px; padding: 18px 20px; box-shadow: var(--shadow-card); margin-bottom: 14px; }
+.mc-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.mini { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 6px 14px; cursor: pointer; font-size: 13px; color: var(--text-1); }
+.mini:disabled { opacity: .5; cursor: wait; }
+.m-err, .m-empty { font-size: 13px; color: var(--text-3); }
+.m-src { font-size: 11px; color: var(--text-3); margin-bottom: 6px; }
+.m-body { font-size: 14px; line-height: 1.9; white-space: pre-wrap; }
+.m-ctx { font-size: 12px; color: var(--text-3); margin-top: 10px; }
+.tbl-head { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 8px; }
+.tbl-title { font-size: 15px; font-weight: 700; }
 .exposure { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; background: var(--tint-blue);
   border: 1px solid var(--border); border-radius: 12px; padding: 12px 18px; margin-bottom: 14px; }
 .exp-item { display: flex; flex-direction: column; gap: 2px; }
@@ -185,6 +300,28 @@ th { color: var(--text-2); font-weight: 600; }
 .stat .value { font-size: 17px; font-weight: 700; margin-top: 4px; }
 .stat .sub { font-size: 11px; color: var(--text-3); margin-top: 2px; }
 .erosion { color: var(--c-amber); }
+.curve-card { background: var(--bg-card); border-radius: 12px; padding: 18px 20px; box-shadow: var(--shadow-card); margin-bottom: 14px; }
+.cc-head { display: flex; justify-content: space-between; align-items: baseline; }
+.cc-title { font-size: 15px; font-weight: 700; }
+.cc-title .muted { font-size: 11px; color: var(--text-3); font-weight: 400; }
+.cc-legend { font-size: 11px; color: var(--text-3); }
+.cc-legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 4px 0 10px; }
+.dot.value { background: var(--c-blue); }
+.dot.inv { background: var(--text-3); }
+.curve-svg { margin: 10px 0 6px; }
+.cc-foot { display: flex; gap: 24px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.cc-foot .up { color: var(--c-red); }
+.cc-foot .down { color: var(--c-green); }
+.monthly-card { background: var(--bg-card); border-radius: 12px; padding: 18px 20px; box-shadow: var(--shadow-card); margin-bottom: 14px; }
+.mc-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.mini { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 6px 14px; cursor: pointer; font-size: 13px; color: var(--text-1); }
+.mini:disabled { opacity: .5; cursor: wait; }
+.m-err, .m-empty { font-size: 13px; color: var(--text-3); }
+.m-src { font-size: 11px; color: var(--text-3); margin-bottom: 6px; }
+.m-body { font-size: 14px; line-height: 1.9; white-space: pre-wrap; }
+.m-ctx { font-size: 12px; color: var(--text-3); margin-top: 10px; }
+.tbl-head { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 8px; }
+.tbl-title { font-size: 15px; font-weight: 700; }
 .exposure { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; background: var(--tint-blue);
   border: 1px solid var(--border); border-radius: 12px; padding: 12px 18px; margin-bottom: 14px; }
 .exp-item { display: flex; flex-direction: column; gap: 2px; }
