@@ -126,9 +126,9 @@
             <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="#e3b341" rx="2" />
             <text :x="chartW - 24" :y="mouseY + 3" text-anchor="middle" class="axis-tag">{{ mouseYPrice?.toFixed(2) }}</text>
           </g>
-          <g v-for="(c, i) in detail.bars" :key="i">
-            <text v-if="i % timeTick === 0" :x="i * 6 + 50" y="236" text-anchor="middle"
-                  class="tlabel dk">{{ c.date }}</text>
+          <g v-for="(c, i) in viewBars" :key="i">
+            <text v-if="i % timeTick === 0" :x="xOf(i)" y="236" text-anchor="middle"
+                  class="tlabel dk">{{ tickLabel(c.date) }}</text>
           </g>
         </svg>
         <!-- 日K：蜡烛图 -->
@@ -156,7 +156,7 @@
                   :height="Math.max(1, Math.abs(chartY(c.open) - chartY(c.close)))"
                   :fill="c.close >= c.open ? 'var(--c-red)' : 'var(--c-green)'" />
             <text v-if="i % timeTick === 0" :x="xOf(i)" y="236" text-anchor="middle"
-                  class="tlabel dk">{{ c.date.slice(5) }}</text>
+                  class="tlabel dk">{{ tickLabel(c.date) }}</text>
           </g>
           <g v-if="mouseY != null">
             <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="#e3b341" stroke-dasharray="3 3" />
@@ -497,6 +497,16 @@ const chartMeta = computed(() => {
 function xOf(i) {
   const sp = chartMeta.value.spacing
   return i * sp + sp / 2 + 50
+}
+
+function tickLabel(dateStr) {
+  const period = detail.value?.period
+  if (period === 'minute') return dateStr                    // 分时：HH:MM
+  if (period === 'monthly') return dateStr.slice(0, 7)       // 月K：2024-01
+  const first = viewBars.value[0]?.date || ''
+  const last = viewBars.value.at(-1)?.date || ''
+  if (first.slice(0, 4) !== last.slice(0, 4)) return dateStr.slice(0, 4)  // 跨年：显示年份
+  return dateStr.slice(5)                                    // 同年：MM-DD
 }
 
 function candleW() {
