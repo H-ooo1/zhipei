@@ -202,7 +202,11 @@ def _resample_kline(bars: list[dict], kind: str) -> list[dict]:
 
 
 def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
-    """K线数据（带缓存 + 降级）。daily 3年；weekly/monthly 由日K聚合。"""
+    """K线数据（缓存 + 多源降级）。
+
+    daily/weekly/monthly：腾讯直接拉对应周期 → 东财日K（周/月由日K聚合）→ 模拟（不缓存，源恢复后自愈）
+    minute：腾讯盘中分时 → 新浪1分钟 → 东财 → 模拟
+    """
     now = datetime.now()
     key = (code, period)
     ttl = MINUTE_TTL if period == "minute" else KLINE_TTL
@@ -210,52 +214,46 @@ def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
     if hit and (now - hit[0]).total_seconds() < ttl:
         return {"bars": hit[1], "data_source": "cache"}
 
-    source = "akshare（东方财富真实行情）"
     if period == "minute":
         # 分时源链：腾讯盘中分时 → 新浪1分钟（收盘后可用）→ 东财 → 模拟
-        tx_min = tx_stock_minutes(code)
-        if tx_min:
-            bars = tx_min
+        bars = tx_stock_minutes(code)
+        if bars:
             source = "tencent（腾讯财经真实分时）"
         else:
-            sina_min = sina_minutes(code)
-            if sina_min:
-                bars = sina_min
+            bars = sina_minutes(code)
+            if bars:
                 source = "sina（新浪财经真实1分钟线）"
             else:
                 bars = _kline_minute(code, product_type)
+                source = "akshare（东方财富真实行情）"
         if bars is None:
             bars = _synthetic_kline(code, 240)
             source = "offline_sim（行情源不可用，降级为模拟K线）"
-    else:
-        # 日K为基准（带独立缓存），周K/月K由日K聚合
-        daily_key = (code, "daily")
-        dhit = _kline_cache.get(daily_key)
-        if dhit and (now - dhit[0]).total_seconds() < ttl:
-            daily = dhit[1]
-            src_daily = "cache"
-        else:
-            daily = _kline_daily(code, product_type)
-            if daily is None:
-                daily = _synthetic_kline(code, 120)
-                src_daily = "offline_sim"
-            else:
-                src_daily = "akshare"
-            _kline_cache[daily_key] = (now, daily)
-        source = source if src_daily == "akshare" else "offline_sim（行情源不可用，降级为模拟K线）"
-        bars = daily if period == "daily" else _resample_kline(daily, period)
+        _kline_cache[key] = (now, bars)
+        return {"bars": bars, "data_source": source}
 
-    # 腾讯源优先（不受东财风控影响）
+    # ---- daily / weekly / monthly ----
+    # 1) 腾讯直接拉对应周期（不受东财风控影响）
     tx_map = {"daily": ("day", 700), "weekly": ("week", 260), "monthly": ("month", 100)}
-    if period in tx_map:
-        kt, cnt = tx_map[period]
-        tx_bars = tx_kline_bars(code, kt, cnt)
-        if tx_bars:
-            _kline_cache[key] = (now, tx_bars)
-            return {"bars": tx_bars, "data_source": "tencent（腾讯财经真实行情）"}
+    kt, cnt = tx_map[period]
+    tx_bars = tx_kline_bars(code, kt, cnt)
+    if tx_bars:
+        _kline_cache[key] = (now, tx_bars)
+        return {"bars": tx_bars, "data_source": "tencent（腾讯财经真实行情）"}
 
-    _kline_cache[key] = (now, bars)
-    return {"bars": bars, "data_source": source}
+    # 2) 东财日K（weekly/monthly 由日K聚合）
+    daily = _kline_daily(code, product_type)
+    if daily:
+        _kline_cache[(code, "daily")] = (now, daily)
+        bars = daily if period == "daily" else _resample_kline(daily, period)
+        _kline_cache[key] = (now, bars)
+        return {"bars": bars, "data_source": "akshare（东方财富真实行情）"}
+
+    # 3) 最终兜底：模拟（不写缓存——源恢复后自动切回真实数据）
+    bars = _synthetic_kline(code, 120)
+    if period != "daily":
+        bars = _resample_kline(bars, period)
+    return {"bars": bars, "data_source": "offline_sim（行情源不可用，降级为模拟K线）"}
 
 
 def _pull_spot(product_type: str) -> dict[str, dict] | None:
