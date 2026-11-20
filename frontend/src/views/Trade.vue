@@ -84,6 +84,12 @@
                 </span>
               </p>
               <p class="ai-text">{{ result.ai_explanation }}</p>
+              <div v-if="result.ai_source === 'llm'" class="ai-fb">
+                <span>这条 AI 说明有帮助吗？</span>
+                <button class="fb" :class="{ on: fb === 1 }" :disabled="fb !== null" @click="sendFb(1)">👍</button>
+                <button class="fb" :class="{ on: fb === -1 }" :disabled="fb !== null" @click="sendFb(-1)">👎</button>
+                <span v-if="fb !== null" class="fb-ok">已记录（{{ fb === 1 ? '有帮助' : '待改进' }}）</span>
+              </div>
             </div>
           </div>
         </template>
@@ -156,6 +162,16 @@ const searching = ref(false)
 let searchTimer = null
 const side = ref('buy')
 const lots = ref(1)
+
+const fb = ref(null)
+
+async function sendFb(v) {
+  if (fb.value !== null || !result.value?.check_id) return
+  fb.value = v
+  try {
+    await api.post('/adaptation/feedback', { check_id: result.value.check_id, vote: v })
+  } catch { /* 反馈失败静默 */ }
+}
 
 const preJudge = computed(() => {
   const lv = userLevel.value?.risk_level
@@ -386,6 +402,10 @@ input, select { width: 100%; padding: 9px 12px; border: 1px solid var(--border-s
 .ai-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
 .badge.llm { background: var(--tint-blue); color: var(--c-blue); }
 .badge.offline_template { background: var(--tint-amber); color: var(--c-amber); }
+.ai-fb { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--text-3); }
+.ai-fb .fb { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 3px 10px; cursor: pointer; font-size: 13px; }
+.ai-fb .fb.on { border-color: var(--c-blue); background: var(--tint-blue); }
+.ai-fb .fb-ok { color: var(--c-green); }
 .ai-text { font-size: 13px; line-height: 1.8; }
 .tip { color: var(--text-2); font-size: 13px; margin: 8px 0 4px; line-height: 1.7; }
 .level-card { margin-top: 14px; font-size: 14px; }

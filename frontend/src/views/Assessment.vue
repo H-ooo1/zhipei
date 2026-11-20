@@ -57,6 +57,12 @@
           </span>
           <span v-else>（与问卷一致）</span>
         </p>
+        <p v-if="metrics" class="r-metrics">
+          模型效果可验证：测试集准确率 <b>{{ (metrics.accuracy * 100).toFixed(1) }}%</b>
+          ｜ F1(macro) <b>{{ metrics.f1_macro.toFixed(2) }}</b>
+          ｜ 交叉验证 {{ metrics.cv_accuracy_mean !== undefined ? (metrics.cv_accuracy_mean * 100).toFixed(1) + '%' : '—' }}
+          ｜ 样本 {{ metrics.samples }} 条（{{ metrics.data_source || '模拟数据' }}）
+        </p>
       </div>
 
       <div class="r-actions">
@@ -113,6 +119,7 @@ const idx = ref(0)
 const answers = reactive({})
 const result = ref(null)
 const modelResult = ref(null)
+const metrics = ref(null)
 const error = ref('')
 const submitting = ref(false)
 
@@ -154,6 +161,10 @@ async function submit() {
   try {
     const { data: pred } = await api.post('/model/predict', { answers: { ...answers } })
     modelResult.value = pred.available ? pred : null
+    if (pred.available) {
+      const { data: m } = await api.get('/model/metrics')
+      if (m.available) metrics.value = m
+    }
   } catch { /* AI 预测为增强项 */ }
   submitting.value = false
 }
@@ -208,6 +219,8 @@ async function submit() {
   color: var(--text-2); line-height: 1.7; margin-bottom: 20px; }
 .r-model-k { font-size: 12px; color: var(--text-3); margin-bottom: 2px; }
 .r-model b { color: var(--c-blue); }
+.r-metrics { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 12px; color: var(--text-3); }
+.r-metrics b { color: var(--text-1); font-variant-numeric: tabular-nums; }
 .model-diff { color: var(--c-amber); }
 .r-actions { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
 .r-actions .primary { background: var(--btn-blue); color: #fff; border-radius: 8px; padding: 10px 22px;

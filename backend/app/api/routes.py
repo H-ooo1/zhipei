@@ -252,6 +252,23 @@ def adaptation_stats(user: User = Depends(get_current_user), db: Session = Depen
     }
 
 
+class FeedbackIn(BaseModel):
+    check_id: int = Field(gt=0)
+    vote: int = Field(ge=-1, le=1, description="+1 有帮助 / -1 没帮助")
+
+
+@router.post("/api/adaptation/feedback", summary="AI 解释质量反馈（效果可评价：点赞/点踩留痕）")
+def ai_feedback(body: FeedbackIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    check = db.get(AdaptationCheck, body.check_id)
+    if not check or check.user_id != user.id:
+        raise HTTPException(404, "适配检查记录不存在")
+    db.add(AuditLog(user_id=user.id, action="ai_feedback",
+                    detail={"check_id": body.check_id, "vote": body.vote,
+                            "ai_source": check.ai_source, "decision": check.decision}))
+    db.commit()
+    return {"ok": True}
+
+
 @router.get("/api/positions", summary="我的持仓（费用揭示：佣金+管理费，含费/不含费盈亏对比）")
 def my_positions(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     positions = (
