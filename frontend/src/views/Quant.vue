@@ -505,8 +505,8 @@ function tickLabel(dateStr) {
   if (period === 'monthly') return dateStr.slice(0, 7)       // 月K：2024-01
   const first = viewBars.value[0]?.date || ''
   const last = viewBars.value.at(-1)?.date || ''
-  if (first.slice(0, 4) !== last.slice(0, 4)) return dateStr.slice(0, 4)  // 跨年：显示年份
-  return dateStr.slice(5)                                    // 同年：MM-DD
+  if (first.slice(0, 4) !== last.slice(0, 4)) return dateStr  // 跨年：显示完整日期（含年份）
+  return dateStr.slice(5)                                     // 同年：MM-DD
 }
 
 function candleW() {
