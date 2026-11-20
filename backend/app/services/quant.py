@@ -158,23 +158,45 @@ def _kline_minute(code: str, product_type: str) -> list[dict] | None:
         return None
 
 
-def _synthetic_kline(code: str, n: int = 120) -> list[dict]:
-    """降级：确定性随机游走的 OHLC 日K。"""
+def _synthetic_kline(code: str, n: int = 120, kind: str = "day") -> list[dict]:
+    """模拟K线兜底。kind=day 生成递推真实日期（YYYY-MM-DD）；kind=minute 生成 HH:MM。"""
     import random
+    import datetime as _dt
 
-    rng = random.Random(f"kline-{code}")
-    base = 100.0
-    bars = []
+    rnd = random.Random(hash(code) & 0xFFFF)
+    base = rnd.uniform(8, 60)
+    out = []
+    price = base
+
+    now = _dt.datetime.now()
+    if kind == "day":
+        # 从 n 个交易日前开始（跳过周末）
+        dates = []
+        d = now.date()
+        while len(dates) < n:
+            if d.weekday() < 5:
+                dates.append(d.isoformat())
+            d -= _dt.timedelta(days=1)
+        dates.reverse()
+        for i in range(n):
+            o = price
+            price = max(0.5, price * (1 + rnd.uniform(-0.045, 0.05)))
+            c = price
+            h = max(o, c) * (1 + rnd.uniform(0, 0.012))
+            low = min(o, c) * (1 - rnd.uniform(0, 0.012))
+            out.append({"date": dates[i], "open": round(o, 3), "close": round(c, 3),
+                        "high": round(h, 3), "low": round(low, 3), "volume": rnd.randint(8000, 90000)})
+        return out
+
     for i in range(n):
-        o = base
-        c = base * math.exp(rng.gauss(0.0002, 0.015))
-        hi = max(o, c) * (1 + abs(rng.gauss(0, 0.004)))
-        lo = min(o, c) * (1 - abs(rng.gauss(0, 0.004)))
-        vol = rng.uniform(5e5, 3e6)
-        bars.append({"date": f"{(570 + i) // 60:02d}:{(570 + i) % 60:02d}", "open": round(o, 3), "close": round(c, 3),
-                     "low": round(lo, 3), "high": round(hi, 3), "volume": round(vol)})
-        base = c
-    return bars
+        minutes = 570 + i  # 09:30 起
+        t = f"{minutes // 60:02d}:{minutes % 60:02d}"
+        o = price
+        price = max(0.5, price * (1 + rnd.uniform(-0.006, 0.006)))
+        out.append({"date": t, "open": round(o, 3), "close": round(price, 3),
+                    "high": round(max(o, price) * 1.001, 3), "low": round(min(o, price) * 0.999, 3),
+                    "volume": rnd.randint(100, 900)})
+    return out
 
 
 def _resample_kline(bars: list[dict], kind: str) -> list[dict]:
@@ -227,7 +249,7 @@ def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
                 bars = _kline_minute(code, product_type)
                 source = "akshare（东方财富真实行情）"
         if bars is None:
-            bars = _synthetic_kline(code, 240)
+            bars = _synthetic_kline(code, 240, kind="minute")
             source = "offline_sim（行情源不可用，降级为模拟K线）"
         _kline_cache[key] = (now, bars)
         return {"bars": bars, "data_source": source}
@@ -897,11 +919,21 @@ def tx_kline_bars(code: str, ktype: str = "day", count: int = 700) -> list[dict]
 
     sym = _tx_prefix(code) + code
     try:
-        r = requests.get(
-            f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},{ktype},,,{count},qfq",
-            timeout=15,
-        )
-        d = r.json().get("data", {}).get(sym, {})
+        import time as _time
+
+        d = {}
+        for attempt in range(2):  # 腾讯偶发空响应，重试一次
+            r = requests.get(
+                f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},{ktype},,,{count},qfq",
+                timeout=15,
+            )
+            try:
+                d = r.json().get("data", {}).get(sym, {})
+                if isinstance(d, dict) and (d.get(f"qfq{ktype}") or d.get(ktype)):
+                    break
+            except Exception:
+                d = {}
+            _time.sleep(0.6)
         arr = d.get(f"qfq{ktype}") or d.get(ktype) or []
         bars = [{"date": row[0], "open": float(row[1]), "close": float(row[2]),
                  "high": float(row[3]), "low": float(row[4]), "volume": float(row[5])}
