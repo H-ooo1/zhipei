@@ -25,6 +25,8 @@ _cache: dict[str, tuple[datetime, list[float]]] = {}
 
 def _fetch_akshare(code: str, product_type: str) -> list[float] | None:
     """拉真实日线收盘价；任何异常返回 None（由调用方降级）。"""
+    if not BREAKER.can_use("em_kline"):
+        return None
     try:
         import akshare as ak
 
@@ -109,6 +111,49 @@ KLINE_TTL = 1800         # 日K缓存 30 分钟（日K当天内不变，可长�
 MINUTE_TTL = 60          # 分时缓存 1 分钟
 SPOT_TTL = 60            # 实时快照缓存 1 分钟（轮询折中）
 
+
+# ==================== 数据源熔断器（Circuit Breaker） ====================
+
+class SourceBreaker:
+    """统一数据源熔断：连续失败≥2次 → OPEN 跳过该源（0等待）；
+    冷却到期放行一次试探，成功复位、失败冷却翻倍（30s→60s→…→3600s 封顶）。"""
+
+    COOLDOWN_STEPS = [30, 60, 300, 900, 3600]
+
+    def __init__(self):
+        self._state: dict[str, dict] = {}
+
+    def can_use(self, source: str) -> bool:
+        st = self._state.get(source)
+        if not st:
+            return True
+        if st["open_until"] and datetime.now() < st["open_until"]:
+            return False
+        return True
+
+    def record_ok(self, source: str) -> None:
+        self._state.pop(source, None)
+
+    def record_fail(self, source: str) -> None:
+        st = self._state.setdefault(source, {"fails": 0, "open_until": None, "step": 0, "last_err": None})
+        st["fails"] += 1
+        if st["fails"] >= 2:  # 连续失败2次 → 熔断
+            step = min(st["step"], len(self.COOLDOWN_STEPS) - 1)
+            st["open_until"] = datetime.now() + timedelta(seconds=self.COOLDOWN_STEPS[step])
+            st["step"] += 1
+            logger.warning("数据源[%s]熔断开启，冷却 %ss（连续失败 %s 次）", source, self.COOLDOWN_STEPS[step], st["fails"])
+
+    def snapshot(self) -> dict:
+        now = datetime.now()
+        out = {}
+        for src, st in self._state.items():
+            remain = int((st["open_until"] - now).total_seconds()) if st["open_until"] and now < st["open_until"] else 0
+            out[src] = {"open": remain > 0, "cooldown_left": remain, "fails": st["fails"]}
+        return out
+
+
+BREAKER = SourceBreaker()
+
 _kline_cache: dict[tuple, tuple[datetime, list[dict]]] = {}
 _spot_cache: dict[str, tuple[datetime, dict[str, dict]]] = {}
 _spot_refreshing: set[str] = set()
@@ -116,6 +161,8 @@ _spot_fail_until: dict[str, datetime] = {}  # 拉取失败后的冷却期（期�
 
 
 def _kline_daily(code: str, product_type: str) -> list[dict] | None:
+    if not BREAKER.can_use("em_kline"):
+        return None
     try:
         import akshare as ak
 
@@ -134,6 +181,8 @@ def _kline_daily(code: str, product_type: str) -> list[dict] | None:
         ]
         return bars[-800:] if len(bars) >= 10 else None
     except Exception as exc:
+        BREAKER.record_fail("em_kline")
+        logger.warning("日K拉取失败 %s: %s", code, exc)
         logger.warning("日K拉取失败 %s: %s", code, exc)
         return None
 
@@ -929,6 +978,8 @@ def tx_kline_bars(code: str, ktype: str = "day", count: int = 700) -> list[dict]
     import requests
 
     sym = _tx_prefix(code) + code
+    if not BREAKER.can_use("tencent_kline"):
+        return None
     try:
         import time as _time
 
@@ -949,8 +1000,12 @@ def tx_kline_bars(code: str, ktype: str = "day", count: int = 700) -> list[dict]
         bars = [{"date": row[0], "open": float(row[1]), "close": float(row[2]),
                  "high": float(row[3]), "low": float(row[4]), "volume": float(row[5])}
                 for row in arr if len(row) >= 6]
+        if len(bars) >= 10:
+            BREAKER.record_ok("tencent_kline")
         return bars if len(bars) >= 10 else None
     except Exception as exc:
+        BREAKER.record_fail("tencent_kline")
+        logger.warning("腾讯K线拉取失败 %s: %s", code, exc)
         logger.warning("腾讯K线拉取失败 %s: %s", code, exc)
         return None
 
@@ -979,6 +1034,8 @@ def sina_minutes(code: str, n: int = 240) -> list[dict] | None:
     """新浪 1 分钟线（收盘后仍可取当日全天），取最近 n 根转分钟 bars。"""
     import akshare as ak
 
+    if not BREAKER.can_use("sina_minute"):
+        return None
     try:
         df = ak.stock_zh_a_minute(period="1", symbol=_tx_prefix(code) + code, adjust="")
         rows = {}
@@ -988,8 +1045,11 @@ def sina_minutes(code: str, n: int = 240) -> list[dict] | None:
                        "high": float(r["high"]), "low": float(r["low"]),
                        "volume": float(r["volume"] or 0)}  # 同一分钟保留最后一行（去重）
         ordered = [rows[k] for k in sorted(rows)][-n:]
+        if len(ordered) >= 10:
+            BREAKER.record_ok("sina_minute")
         return ordered if len(ordered) >= 10 else None
     except Exception as exc:
+        BREAKER.record_fail("sina_minute")
         logger.warning("新浪分钟拉取失败 %s: %s", code, exc)
         return None
 
@@ -1001,14 +1061,19 @@ def sina_daily_kline(code: str, days: int = 1100) -> list[dict] | None:
 
     start = (_dt.datetime.now() - _dt.timedelta(days=days)).strftime("%Y%m%d")
     end = _dt.datetime.now().strftime("%Y%m%d")
+    if not BREAKER.can_use("sina_daily"):
+        return None
     try:
         df = ak.stock_zh_a_daily(symbol=_tx_prefix(code) + code, start_date=start,
                                  end_date=end, adjust="qfq")
         bars = [{"date": str(r["date"])[:10], "open": float(r["open"]), "close": float(r["close"]),
                  "high": float(r["high"]), "low": float(r["low"]), "volume": float(r["volume"])}
                 for _, r in df.iterrows()]
+        if len(bars) >= 10:
+            BREAKER.record_ok("sina_daily")
         return bars if len(bars) >= 10 else None
     except Exception as exc:
+        BREAKER.record_fail("sina_daily")
         logger.warning("新浪日K拉取失败 %s: %s", code, exc)
         return None
 
@@ -1076,6 +1141,9 @@ def sina_sectors(kind: str = "industry") -> dict:
     hit = _sector_cache.get(cache_key)
     if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
         return {"available": True, "all": hit[1], "source": "sina"}
+    breaker_key = f"sina_sector_{kind}"
+    if not BREAKER.can_use(breaker_key):
+        return {"available": False, "all": [], "message": "板块数据源熔断中"}
     try:
         import akshare as ak
 
@@ -1090,9 +1158,11 @@ def sina_sectors(kind: str = "industry") -> dict:
         rows.sort(key=lambda x: x["change_pct"], reverse=True)
         if len(rows) < 5:
             raise ValueError("新浪板块数据过少")
+        BREAKER.record_ok(breaker_key)
         _sector_cache[cache_key] = (now, rows)
         return {"available": True, "all": rows, "source": "sina"}
     except Exception as exc:
+        BREAKER.record_fail(breaker_key)
         logger.warning("新浪板块(%s)拉取失败: %s", kind, exc)
         return {"available": False, "all": [], "message": "板块数据源暂不可用"}
 
@@ -1107,6 +1177,9 @@ def sina_sectors(kind: str = "industry") -> dict:
     hit = _sector_cache.get(cache_key)
     if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
         return {"available": True, "all": hit[1], "source": "sina"}
+    breaker_key = f"sina_sector_{kind}"
+    if not BREAKER.can_use(breaker_key):
+        return {"available": False, "all": [], "message": "板块数据源熔断中"}
     try:
         import akshare as ak
 
@@ -1121,9 +1194,11 @@ def sina_sectors(kind: str = "industry") -> dict:
         rows.sort(key=lambda x: x["change_pct"], reverse=True)
         if len(rows) < 5:
             raise ValueError("新浪板块数据过少")
+        BREAKER.record_ok(breaker_key)
         _sector_cache[cache_key] = (now, rows)
         return {"available": True, "all": rows, "source": "sina"}
     except Exception as exc:
+        BREAKER.record_fail(breaker_key)
         logger.warning("新浪板块(%s)拉取失败: %s", kind, exc)
         return {"available": False, "all": [], "message": "板块数据源暂不可用"}
 

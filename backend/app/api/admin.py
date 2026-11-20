@@ -127,6 +127,14 @@ def sync_stocks_endpoint(reviewer: User = Depends(require_reviewer), db: Session
     return sync_stocks(db)
 
 
+@router.get("/sources/health", summary="数据源熔断状态（性能可观测）")
+def sources_health(reviewer: User = Depends(require_reviewer)):
+    from app.services.quant import BREAKER
+
+    return {"available": True, "sources": BREAKER.snapshot(),
+            "note": "open=true 表示该源熔断中（请求被跳过，0等待直降级）"}
+
+
 @router.get("/audit-logs", summary="审计日志查询（最近 100 条，全部用户关键动作）")
 def audit_logs(reviewer: User = Depends(require_reviewer), db: Session = Depends(get_db)):
     rows = (
