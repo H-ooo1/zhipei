@@ -114,6 +114,29 @@ SPOT_TTL = 60            # 实时快照缓存 1 分钟（轮询折中）
 
 # ==================== 数据源熔断器（Circuit Breaker） ====================
 
+class RateLimiter:
+    """全局外部请求限速：强制最小间隔（拟人化节奏，从根上避免触发频率风控）。"""
+    _min_interval = 0.8  # 秒
+    _last = 0.0
+
+    @classmethod
+    def wait(cls):
+        import os
+
+        if os.environ.get('PYTEST_CURRENT_TEST'):
+            return  # 测试环境跳过限速
+        import time as _t
+
+        now = _t.monotonic()
+        gap = cls._last + cls._min_interval - now
+        if gap > 0:
+            _t.sleep(gap)
+        cls._last = _t.monotonic()
+
+
+RATE = RateLimiter()
+
+
 class SourceBreaker:
     """统一数据源熔断：连续失败≥2次 → OPEN 跳过该源（0等待）；
     冷却到期放行一次试探，成功复位、失败冷却翻倍（30s→60s→…→3600s 封顶）。"""
@@ -272,6 +295,71 @@ def _resample_kline(bars: list[dict], kind: str) -> list[dict]:
     return [groups[k] for k in order]
 
 
+def _kline_db_read(code: str) -> list[dict] | None:
+    """从 MySQL 读取已落库的日K历史。"""
+    try:
+        from sqlalchemy import text
+
+        from app.core.database import engine
+
+        with engine.connect() as conn:
+            rows = conn.execute(text(
+                "SELECT date, open, high, low, close, volume FROM kline_daily "
+                "WHERE code = :c ORDER BY date"), {"c": code}).fetchall()
+        if not rows:
+            return None
+        return [{"date": str(r[0]), "open": float(r[1]), "high": float(r[2]),
+                 "low": float(r[3]), "close": float(r[4]), "volume": float(r[5])}
+                for r in rows]
+    except Exception as exc:
+        logger.warning("K线库读取失败 %s: %s", code, exc)
+        return None
+
+
+def _kline_db_upsert(code: str, bars: list[dict]) -> None:
+    """K线落库（INSERT ... ON DUPLICATE KEY UPDATE 幂等）。"""
+    if not bars:
+        return
+    try:
+        from sqlalchemy import text
+
+        from app.core.database import engine
+
+        params = [{"c": code, "d": b["date"], "o": b["open"], "h": b["high"],
+                   "l": b["low"], "cl": b["close"], "v": b["volume"]} for b in bars]
+        with engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO kline_daily (code, date, open, high, low, close, volume) "
+                "VALUES (:c, :d, :o, :h, :l, :cl, :v) "
+                "ON DUPLICATE KEY UPDATE open=:o, high=:h, low=:l, close=:cl, volume=:v"), params)
+    except Exception as exc:
+        logger.warning("K线落库失败 %s: %s", code, exc)
+
+
+def _market_now() -> dict:
+    """当前市场状态：开盘前/盘中/收盘后/周末。"""
+    now = datetime.now()
+    weekday = now.weekday() < 5
+    minutes = now.hour * 60 + now.minute
+    if not weekday:
+        return {"phase": "weekend", "last_trading_day": _last_trading_day(now)}
+    if minutes < 9 * 60 + 30:
+        return {"phase": "pre", "last_trading_day": _last_trading_day(now)}
+    if 9 * 60 + 30 <= minutes <= 15 * 60:
+        return {"phase": "trading", "last_trading_day": now.date().isoformat()}
+    return {"phase": "closed", "last_trading_day": now.date().isoformat()}
+
+
+def _last_trading_day(now) -> str:
+    d = now.date()
+    if d.weekday() < 5 and now.hour * 60 + now.minute >= 15 * 60:
+        return d.isoformat()
+    d -= datetime.timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= datetime.timedelta(days=1)
+    return d.isoformat()
+
+
 def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
     """K线数据（缓存 + 多源降级）。
 
@@ -304,17 +392,28 @@ def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
         return {"bars": bars, "data_source": source}
 
     # ---- daily / weekly / monthly ----
-    # 1) 腾讯直接拉对应周期（当前处于WAF风控时自动跳过）
+    # 0) 本地落库优先：收盘后/周末数据冻结，库里有最新交易日 → 0 外部请求
+    mk = _market_now()
+    db_bars = _kline_db_read(code)
+    if db_bars and db_bars[-1]["date"] >= mk["last_trading_day"]:
+        bars = db_bars if period == "daily" else _resample_kline(db_bars, period)
+        src = "local（本地落库，零外部请求）" if period == "daily" else "local（本地日K聚合）"
+        _kline_cache[key] = (now, bars)
+        return {"bars": bars, "data_source": src}
+
+    # 1) 腾讯直接拉对应周期
     tx_map = {"daily": ("day", 700), "weekly": ("week", 260), "monthly": ("month", 100)}
     kt, cnt = tx_map[period]
     tx_bars = tx_kline_bars(code, kt, cnt)
     if tx_bars:
+        _kline_db_upsert(code, tx_bars)  # 落库：下次 0 请求
         _kline_cache[key] = (now, tx_bars)
         return {"bars": tx_bars, "data_source": "tencent（腾讯财经真实行情）"}
 
     # 2) 新浪日K（daily 直接用；weekly/monthly 由新浪日K聚合）
     sd = sina_daily_kline(code)
     if sd:
+        _kline_db_upsert(code, sd)
         _kline_cache[(code, "daily")] = (now, sd)
         bars = sd if period == "daily" else _resample_kline(sd, period)
         src = "sina（新浪财经真实日K）"
@@ -326,12 +425,20 @@ def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
     # 3) 东财日K（weekly/monthly 由日K聚合）
     daily = _kline_daily(code, product_type)
     if daily:
+        _kline_db_upsert(code, daily)
         _kline_cache[(code, "daily")] = (now, daily)
         bars = daily if period == "daily" else _resample_kline(daily, period)
         _kline_cache[key] = (now, bars)
         return {"bars": bars, "data_source": "akshare（东方财富真实行情）"}
 
-    # 4) 最终兜底：模拟（不写缓存——源恢复后自动切回真实数据）
+    # 4) 本地库有过历史（哪怕不是最新）→ 用旧库数据顶上，好过模拟
+    if db_bars:
+        bars = db_bars if period == "daily" else _resample_kline(db_bars, period)
+        _kline_cache[key] = (now, bars)
+        stale = f"（数据截至 {db_bars[-1]['date']}，源恢复后自动更新）"
+        return {"bars": bars, "data_source": f"local（本地落库）{stale}"}
+
+    # 5) 最终兜底：模拟（不写缓存——源恢复后自动切回真实数据）
     bars = _synthetic_kline(code, 120)
     if period != "daily":
         bars = _resample_kline(bars, period)
@@ -939,6 +1046,7 @@ def tx_quotes(codes: list[str]) -> dict[str, dict]:
     for i in range(0, len(codes), 60):
         batch = codes[i:i + 60]
         q = ",".join(_tx_prefix(c) + c for c in batch)
+        RATE.wait()
         try:
             resp = requests.get(f"http://qt.gtimg.cn/q={q}", timeout=10)
             text = resp.content.decode("gbk", errors="replace")
@@ -983,6 +1091,7 @@ def tx_kline_bars(code: str, ktype: str = "day", count: int = 700) -> list[dict]
     try:
         import time as _time
 
+        RATE.wait()
         d = {}
         for attempt in range(2):  # 腾讯偶发空响应，重试一次
             r = requests.get(
@@ -1037,6 +1146,7 @@ def sina_minutes(code: str, n: int = 240) -> list[dict] | None:
     if not BREAKER.can_use("sina_minute"):
         return None
     try:
+        RATE.wait()
         df = ak.stock_zh_a_minute(period="1", symbol=_tx_prefix(code) + code, adjust="")
         rows = {}
         for _, r in df.iterrows():
@@ -1064,6 +1174,7 @@ def sina_daily_kline(code: str, days: int = 1100) -> list[dict] | None:
     if not BREAKER.can_use("sina_daily"):
         return None
     try:
+        RATE.wait()
         df = ak.stock_zh_a_daily(symbol=_tx_prefix(code) + code, start_date=start,
                                  end_date=end, adjust="qfq")
         bars = [{"date": str(r["date"])[:10], "open": float(r["open"]), "close": float(r["close"]),
@@ -1083,6 +1194,7 @@ def tx_stock_minutes(code: str) -> list[dict] | None:
     import requests
 
     sym = _tx_prefix(code) + code
+    RATE.wait()
     try:
         r = requests.get(f"https://web.ifzq.gtimg.cn/appstock/app/minute/queryPro?code={sym}", timeout=15)
         node = r.json().get("data", {}).get(sym, {})

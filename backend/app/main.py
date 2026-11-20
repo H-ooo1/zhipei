@@ -149,5 +149,17 @@ def _migrate_columns() -> None:
                     )
                 """))
             logger.info("迁移: price_alerts 表已创建")
+        if "kline_daily" not in insp.get_table_names():
+            with engine.begin() as conn:
+                conn.execute(text("""
+                    CREATE TABLE kline_daily (
+                        code VARCHAR(12) NOT NULL,
+                        date DATE NOT NULL,
+                        open FLOAT, high FLOAT, low FLOAT, close FLOAT,
+                        volume FLOAT,
+                        PRIMARY KEY (code, date)
+                    )
+                """))
+            logger.info("迁移: kline_daily 表已创建（K线历史落库，避免重复请求）")
     except Exception as exc:
         logger.warning("轻量迁移跳过: %s", exc)

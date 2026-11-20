@@ -15,6 +15,21 @@ def _test_db_url() -> str:
 
 
 @pytest.fixture(autouse=True)
+def _no_external_sources(monkeypatch):
+    """测试禁用全部外部行情源（离线降级），套件脱离网络依赖、秒级完成。"""
+    from app.services import quant
+
+    monkeypatch.setattr(quant, "tx_kline_bars", lambda *a, **k: None)
+    monkeypatch.setattr(quant, "tx_quotes", lambda *a, **k: {})
+    monkeypatch.setattr(quant, "tx_stock_minutes", lambda *a, **k: None)
+    monkeypatch.setattr(quant, "sina_daily_kline", lambda *a, **k: None)
+    monkeypatch.setattr(quant, "sina_minutes", lambda *a, **k: None)
+    monkeypatch.setattr(quant, "sina_sectors", lambda *a, **k: {"available": False, "all": []})
+    monkeypatch.setattr(quant, "_kline_db_read", lambda *a, **k: None)
+    monkeypatch.setattr(quant, "_kline_db_upsert", lambda *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
 def _no_llm(monkeypatch):
     """测试中禁用大模型调用（走离线模板降级），套件提速且不消耗额度。"""
     from app.core.config import get_settings
