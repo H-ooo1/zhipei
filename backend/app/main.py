@@ -117,38 +117,37 @@ def on_startup():
 def health():
     return {"status": "ok", "app": settings.app_name}
 
-import sqlite3
 
 def _migrate_columns() -> None:
-    """轻量迁移：SQLite ALTER TABLE ADD COLUMN（幂等）。内存库/非文件库跳过。"""
-    from app.core.config import get_settings
+    """轻量迁移：watchlist_items.group 列 + price_alerts 表（幂等，不阻塞启动）。"""
+    import logging
 
-    db_url = get_settings().database_url
-    if ":memory:" in db_url or not db_url.startswith("sqlite"):
-        return
-    db_path = db_url.replace("sqlite:///", "")
+    from sqlalchemy import inspect, text
+
+    from app.core.database import engine
+
+    logger = logging.getLogger(__name__)
     try:
-        conn = sqlite3.connect(db_path)
-    except Exception:
-        return
-    try:
-        cols = {row[1] for row in conn.execute("PRAGMA table_info(watchlist_items)")}
+        insp = inspect(engine)
+        cols = {c["name"] for c in insp.get_columns("watchlist_items")}
         if "group" not in cols:
-            conn.execute("ALTER TABLE watchlist_items ADD COLUMN `group` VARCHAR(20) DEFAULT '默认'")
-        cols = {row[1] for row in conn.execute("PRAGMA table_info(price_alerts)")}
-        if not cols:
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS price_alerts (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    user_id INTEGER NOT NULL,
-                    product_id INTEGER NOT NULL,
-                    direction VARCHAR(10) NOT NULL,
-                    target_price REAL NOT NULL,
-                    active BOOLEAN DEFAULT 1,
-                    triggered_at DATETIME,
-                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-                )
-            """)
-        conn.commit()
-    finally:
-        conn.close()
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE watchlist_items ADD COLUMN `group` VARCHAR(20) DEFAULT '默认'"))
+            logger.info("迁移: watchlist_items.group 已添加")
+        if "price_alerts" not in insp.get_table_names():
+            with engine.begin() as conn:
+                conn.execute(text("""
+                    CREATE TABLE price_alerts (
+                        id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                        user_id BIGINT NOT NULL,
+                        product_id BIGINT NOT NULL,
+                        direction VARCHAR(10) NOT NULL,
+                        target_price FLOAT NOT NULL,
+                        active BOOLEAN DEFAULT 1,
+                        triggered_at DATETIME NULL,
+                        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                    )
+                """))
+            logger.info("迁移: price_alerts 表已创建")
+    except Exception as exc:
+        logger.warning("轻量迁移跳过: %s", exc)
