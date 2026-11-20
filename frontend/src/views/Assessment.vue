@@ -1,7 +1,32 @@
 <template>
   <div class="assess">
+    <!-- 已测评：显示当前等级卡 -->
+    <div v-if="hasResult && !result" class="card result-card">
+      <p class="r-eyebrow">您已完成风险测评（{{ hasResult.assessed_at ? hasResult.assessed_at.slice(0, 10) + ' 测评' : '历史测评' }}）</p>
+      <div class="r-hero">
+        <div class="r-badge" :class="'lv' + hasResult.risk_level">C{{ hasResult.risk_level }}</div>
+        <div>
+          <p class="r-label">{{ hasResult.risk_label }}</p>
+          <p class="r-score">得分 {{ hasResult.score }} / 100 · {{ levelDescFor(hasResult.risk_level).title }}</p>
+        </div>
+      </div>
+      <p class="r-desc">{{ levelDescFor(hasResult.risk_level).desc }}</p>
+      <div class="r-fit">
+        <p class="r-fit-k">适配产品类型</p>
+        <p class="r-fit-v">{{ levelDescFor(hasResult.risk_level).fit }}</p>
+      </div>
+      <p class="r-reminder">
+        ⚠️ 风险等级是交易适配判定的依据——等级变化（如重新测评）将影响后续每笔交易的可执行范围。
+      </p>
+      <div class="r-actions">
+        <button class="btn submit" @click="startNew">重新测评</button>
+        <RouterLink class="primary" to="/trade">进入模拟交易</RouterLink>
+      </div>
+      <p class="r-note">如认为当前等级与实际风险承受能力不符，可重新作答；新结果将覆盖旧等级。</p>
+    </div>
+
     <!-- 答题中 -->
-    <div v-if="!result" class="card quiz">
+    <div v-else-if="!result" class="card quiz">
       <div class="quiz-head">
         <span class="dim-tag">{{ q.dimension }}</span>
         <span class="progress-num">{{ idx + 1 }} / {{ questions.length }}</span>
@@ -115,6 +140,8 @@ const LEVEL_DESC = {
   10: { title: '进取型', desc: '充分理解高风险高收益，能理性面对极端行情。', fit: '权益类资产、高波动品种' },
 }
 
+const hasResult = ref(null)
+
 const idx = ref(0)
 const answers = reactive({})
 const result = ref(null)
@@ -127,6 +154,23 @@ const q = computed(() => questions[idx.value])
 const score = computed(() => Object.values(answers).reduce((s, v) => s + v * 2, 0))
 const complete = computed(() => Object.keys(answers).length === questions.length)
 const levelDesc = computed(() => LEVEL_DESC[result.value?.risk_level] || LEVEL_DESC[5])
+
+function levelDescFor(level) {
+  return LEVEL_DESC[level] || LEVEL_DESC[5]
+}
+
+function startNew() {
+  hasResult.value = null
+  for (const k of Object.keys(answers)) delete answers[k]
+  idx.value = 0
+}
+
+onMounted(async () => {
+  try {
+    const { data } = await api.get('/assessment/latest')
+    if (data.assessed) hasResult.value = data
+  } catch { /* 未登录或无记录 */ }
+})
 
 function pick(v) {
   answers[idx.value] = v

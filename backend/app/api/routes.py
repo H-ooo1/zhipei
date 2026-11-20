@@ -568,6 +568,7 @@ def latest_assessment(user: User = Depends(get_current_user), db: Session = Depe
         "risk_level": latest.risk_level,
         "risk_label": risk_label(latest.risk_level),
         "score": latest.score,
+        "assessed_at": latest.assessed_at.strftime("%Y-%m-%d") if latest.assessed_at else None,
     }
 
 
