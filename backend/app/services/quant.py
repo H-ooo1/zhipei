@@ -585,6 +585,20 @@ def market_indices() -> dict:
     """大盘指数：腾讯优先，东财兜底。"""
     tx = tx_indices_realtime()
     if tx:
+        # 附近5个交易日收盘 sparkline（收盘后由 tabs 缓存冻结，不重复拉）
+        for item in tx:
+            try:
+                RATE.wait()
+                sym = item.get("sym")
+                import requests as _rq
+
+                r = _rq.get(f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,6,qfq", timeout=10)
+                d = r.json().get("data", {}).get(sym, {})
+                arr = d.get("qfqday") or d.get("day") or []
+                closes = [float(row[2]) for row in arr if len(row) >= 3]
+                item["spark"] = closes[-5:]
+            except Exception:
+                continue  # spark 缺失时前端隐藏
         return {"available": True, "indices": tx}
     now = datetime.now()
     hit = _index_cache.get("main")
@@ -1354,7 +1368,8 @@ def tx_indices_realtime() -> list[dict]:
         for name, sym in pairs:
             f = by_sym.get(sym)
             if f and len(f) > 5:
-                out.append({"name": name, "price": _f(f[3]), "change_pct": _f(f[5])})
+                out.append({"name": name, "price": _f(f[3]), "change_pct": _f(f[5]),
+                            "sym": sym[2:]})  # sh000001 形式，供指数K线拉取
     except Exception as exc:
         logger.warning("腾讯指数拉取失败: %s", exc)
     return out

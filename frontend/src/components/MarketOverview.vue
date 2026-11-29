@@ -16,6 +16,10 @@
               {{ idx.change_pct >= 0 ? '▲' : '▼' }} {{ fmtPct(idx.change_pct) }}%
             </span>
           </div>
+          <svg v-if="idx.spark && idx.spark.length >= 2" class="spark" viewBox="0 0 100 22" preserveAspectRatio="none">
+            <path :d="sparkPath(idx.spark)" fill="none"
+                  :stroke="idx.spark.at(-1) >= idx.spark[0] ? '#e0343c' : '#00a854'" stroke-width="2"/>
+          </svg>
         </div>
         <div class="idx flow">
           <p class="k">板块主力净流入</p>
@@ -58,6 +62,15 @@ function fmtPct(v) {
   return v == null ? '—' : v.toFixed(2) + '%'
 }
 
+function sparkPath(vals) {
+  const min = Math.min(...vals)
+  const max = Math.max(...vals)
+  const range = max - min || 1
+  return vals.map((v, i) =>
+    `${(i / (vals.length - 1)) * 96 + 2},${(20 - ((v - min) / range) * 16).toFixed(1)}`
+  ).join(' ')
+}
+
 function fmtYi(v) {
   if (v == null) return '—'
   return v >= 1e8 ? (v / 1e8).toFixed(2) + '亿' : v >= 1e4 ? (v / 1e4).toFixed(1) + '万' : v.toFixed(0)
@@ -94,6 +107,7 @@ onBeforeUnmount(() => clearInterval(timer))
 .idx .vline { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 4px; }
 .idx .v { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .idx .c { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.idx .spark { width: 100%; height: 22px; margin-top: 6px; }
 .idx .row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; padding: 2px 0; }
 .sector-duo { display: flex; flex-direction: column; gap: 4px; }
 .sd-div { height: 1px; background: var(--border); margin: 2px 0; }
