@@ -354,9 +354,9 @@ def _last_trading_day(now) -> str:
     d = now.date()
     if d.weekday() < 5 and now.hour * 60 + now.minute >= 15 * 60:
         return d.isoformat()
-    d -= datetime.timedelta(days=1)
+    d -= timedelta(days=1)
     while d.weekday() >= 5:
-        d -= datetime.timedelta(days=1)
+        d -= timedelta(days=1)
     return d.isoformat()
 
 
