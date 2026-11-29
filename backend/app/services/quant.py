@@ -350,6 +350,25 @@ def _market_now() -> dict:
     return {"phase": "closed", "last_trading_day": now.date().isoformat()}
 
 
+def _cache_ttl(base: int) -> int:
+    """按市场相位返回缓存TTL：盘中用基础TTL；收盘后/周末/盘前 → 到下一个交易日开盘。
+    效果：收盘后所有行情数据（快照/指数/板块/热门股）整天冻结，零外部请求。"""
+    phase = _market_now()["phase"]
+    if phase == "trading":
+        return base
+    now = datetime.now()
+    d = now
+    for _ in range(9):
+        candidate = d.replace(hour=9, minute=30, second=0, microsecond=0)
+        if d.weekday() < 5 and candidate > now:
+            return max(base, int((candidate - now).total_seconds()))
+        d += timedelta(days=1)
+        candidate = d.replace(hour=9, minute=30, second=0, microsecond=0)
+        if d.weekday() < 5:
+            return max(base, int((candidate - now).total_seconds()))
+    return base
+
+
 def _last_trading_day(now) -> str:
     d = now.date()
     if d.weekday() < 5 and now.hour * 60 + now.minute >= 15 * 60:
@@ -586,7 +605,7 @@ def board_sectors() -> dict:
     if now < _sector_fail_until.get("industry", datetime.min):
         return sina_sectors()
     hit = _sector_cache.get("industry")
-    if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
+    if hit and (now - hit[0]).total_seconds() < _cache_ttl(SECTOR_TTL):
         return {"available": True, **hit[1]}
     try:
         import akshare as ak
@@ -677,7 +696,7 @@ def sector_fund_flow_rank() -> dict:
             return {"available": True, **snap}
         return {"available": False, "top_inflow": [], "top_outflow": [], "message": "行情源不可用"}
     hit = _sector_cache.get("flow")
-    if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
+    if hit and (now - hit[0]).total_seconds() < _cache_ttl(SECTOR_TTL):
         return {"available": True, **hit[1]}
     try:
         import akshare as ak
@@ -790,7 +809,9 @@ def stock_rank() -> dict:
 
 
 def live_price(code: str, product_type: str, fallback: float) -> float:
-    """实时价：腾讯报价优先（单只，秒级），失败回落东财快照，再回落库内静态价。"""
+    """实时价：盘中走腾讯批量报价；收盘后/周末直接用库内收盘价（0 外部请求）。"""
+    if _market_now()["phase"] != "trading":
+        return fallback
     q = tx_quote_one(code)
     if q and q.get("price"):
         return q["price"]
@@ -842,7 +863,7 @@ def board_concepts() -> dict:
             return {"available": True, "all": sina_c["all"], "source": "sina"}
         return {"available": False, "all": [], "message": "概念板块数据不可用（东财风控中）"}
     hit = _sector_cache.get("concept")
-    if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
+    if hit and (now - hit[0]).total_seconds() < _cache_ttl(SECTOR_TTL):
         return {"available": True, "all": hit[1]}
     try:
         import akshare as ak
@@ -866,7 +887,7 @@ def market_tabs() -> dict:
     """行情页聚合数据：各数据源并行拉取（缓存 60 秒）。"""
     now = datetime.now()
     hit = _tabs_cache.get("tabs")
-    if hit and (now - hit[0]).total_seconds() < SPOT_TTL:
+    if hit and (now - hit[0]).total_seconds() < _cache_ttl(SPOT_TTL):
         return hit[1]
 
     from concurrent.futures import ThreadPoolExecutor
@@ -939,7 +960,7 @@ def monitor_data() -> dict:
     """盯盘大屏聚合：三大指数分时 + 领涨板块分时×2 + 行业资金流排名（缓存 60 秒）。"""
     now = datetime.now()
     hit = _monitor_cache.get("monitor")
-    if hit and (now - hit[0]).total_seconds() < SPOT_TTL:
+    if hit and (now - hit[0]).total_seconds() < _cache_ttl(SPOT_TTL):
         return hit[1]
 
     from concurrent.futures import ThreadPoolExecutor
@@ -1251,7 +1272,7 @@ def sina_sectors(kind: str = "industry") -> dict:
     now = datetime.now()
     cache_key = f"sina_{kind}"
     hit = _sector_cache.get(cache_key)
-    if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
+    if hit and (now - hit[0]).total_seconds() < _cache_ttl(SECTOR_TTL):
         return {"available": True, "all": hit[1], "source": "sina"}
     breaker_key = f"sina_sector_{kind}"
     if not BREAKER.can_use(breaker_key):
@@ -1287,7 +1308,7 @@ def sina_sectors(kind: str = "industry") -> dict:
     now = datetime.now()
     cache_key = f"sina_{kind}"
     hit = _sector_cache.get(cache_key)
-    if hit and (now - hit[0]).total_seconds() < SECTOR_TTL:
+    if hit and (now - hit[0]).total_seconds() < _cache_ttl(SECTOR_TTL):
         return {"available": True, "all": hit[1], "source": "sina"}
     breaker_key = f"sina_sector_{kind}"
     if not BREAKER.can_use(breaker_key):
@@ -1334,7 +1355,7 @@ def hot_stocks_realtime() -> dict:
     """热门股实时行情（腾讯批量，50 只成交活跃股）。缓存 60 秒。"""
     now = datetime.now()
     hit = _hot_cache.get("hot")
-    if hit and (now - hit[0]).total_seconds() < SPOT_TTL:
+    if hit and (now - hit[0]).total_seconds() < _cache_ttl(SPOT_TTL):
         return {"available": True, "source": "tencent", "rows": hit[1]}
 
     q = tx_quotes(HOT_CODES)
