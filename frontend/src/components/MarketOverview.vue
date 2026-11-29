@@ -24,16 +24,19 @@
             <span>{{ s.name }}</span><span class="c down">{{ fmtYi(s.main_net) }}</span>
           </div>
         </div>
-        <div class="idx">
-          <p class="k">领涨板块</p>
-          <div v-for="s in (market.sectors.top_gainers || []).slice(0, 3)" :key="s.name" class="row">
-            <span>{{ s.name }}</span><span class="c up">+{{ fmtPct(s.change_pct) }}</span>
+        <div class="idx sector-duo">
+          <div class="sd-half">
+            <p class="k">▲ 领涨板块</p>
+            <div v-for="s in (market.sectors.top_gainers || []).slice(0, 3)" :key="s.name" class="row">
+              <span>{{ s.name }}</span><span class="c up">+{{ fmtPct(s.change_pct) }}</span>
+            </div>
           </div>
-        </div>
-        <div class="idx">
-          <p class="k">领跌板块</p>
-          <div v-for="s in (market.sectors.top_losers || []).slice(0, 3)" :key="s.name" class="row">
-            <span>{{ s.name }}</span><span class="c down">{{ fmtPct(s.change_pct) }}</span>
+          <div class="sd-div"></div>
+          <div class="sd-half">
+            <p class="k">▼ 领跌板块</p>
+            <div v-for="s in (market.sectors.top_losers || []).slice(0, 3)" :key="'l' + s.name" class="row">
+              <span>{{ s.name }}</span><span class="c down">{{ fmtPct(s.change_pct) }}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -86,6 +89,9 @@ onBeforeUnmount(() => clearInterval(timer))
 .idx .v { font-size: 20px; font-weight: 700; margin: 2px 0; }
 .idx .c { font-size: 12px; }
 .idx .row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; padding: 2px 0; }
+.sector-duo { display: flex; flex-direction: column; gap: 4px; }
+.sd-div { height: 1px; background: var(--border); margin: 2px 0; }
+.sd-half .k { font-weight: 600; }
 .idx .row span:first-child { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .up { color: var(--c-red); }
 .down { color: var(--c-green); }
