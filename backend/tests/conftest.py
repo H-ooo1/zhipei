@@ -27,6 +27,11 @@ def _no_external_sources(monkeypatch):
     monkeypatch.setattr(quant, "sina_sectors", lambda *a, **k: {"available": False, "all": []})
     monkeypatch.setattr(quant, "_kline_db_read", lambda *a, **k: None)
     monkeypatch.setattr(quant, "_kline_db_upsert", lambda *a, **k: None)
+    monkeypatch.setattr(quant, "_kline_daily", lambda *a, **k: None)
+    monkeypatch.setattr(quant, "_kline_minute", lambda *a, **k: None)
+    monkeypatch.setattr(quant, "bs_daily_kline", lambda *a, **k: None)
+    monkeypatch.setattr(quant, "sync_kline_increments", lambda *a, **k: -1)
+    monkeypatch.setattr(quant, "start_price_refresher", lambda *a, **k: None)
 
 
 @pytest.fixture(autouse=True)

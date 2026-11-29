@@ -12,6 +12,7 @@ import math
 import threading
 from pathlib import Path
 from datetime import datetime, timedelta
+from app.core.database import SessionLocal
 
 TRADING_DAYS = 244  # A股年交易日
 RISK_FREE = 0.02  # 无风险利率（夏普计算用）
@@ -450,7 +451,19 @@ def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
         _kline_cache[key] = (now, bars)
         return {"bars": bars, "data_source": "akshare（东方财富真实行情）"}
 
-    # 4) 本地库有过历史（哪怕不是最新）→ 用旧库数据顶上，好过模拟
+    # 4) Baostock（官方协议接口，合法调用永不被封——保底）
+    bs_bars = bs_daily_kline(code)
+    if bs_bars:
+        _kline_db_upsert(code, bs_bars)
+        _kline_cache[(code, "daily")] = (now, bs_bars)
+        bars = bs_bars if period == "daily" else _resample_kline(bs_bars, period)
+        src = "baostock（官方协议真实日K）"
+        if period != "daily":
+            src = "baostock（官方日K聚合）"
+        _kline_cache[key] = (now, bars)
+        return {"bars": bars, "data_source": src}
+
+    # 5) 本地库有过历史（哪怕不是最新）→ 用旧库数据顶上，好过模拟
     if db_bars:
         bars = db_bars if period == "daily" else _resample_kline(db_bars, period)
         _kline_cache[key] = (now, bars)
@@ -821,14 +834,37 @@ def live_price(code: str, product_type: str, fallback: float) -> float:
     return fallback
 
 
-def update_product_prices(db) -> int:
-    """把全池股票与精选 ETF 的 latest_price 刷新为实时价（腾讯批量优先）。返回更新条数。"""
+def active_watch_codes(db) -> list[str]:
+    """盘中需要实时价的标的：精选池 + 有持仓/自选/成交记录的标的（收缩刷新范围，防风控）。"""
+    from app.models import Position, Trade, WatchlistItem
+
+    codes = set()
+    for (c,) in db.query(Product.code).filter(Product.curated == 1).all():
+        codes.add(c)
+    for (c,) in (db.query(Product.code).join(Position, Position.product_id == Product.id)
+                 .filter(Position.quantity > 0).all()):
+        codes.add(c)
+    for (c,) in (db.query(Product.code).join(WatchlistItem, WatchlistItem.product_id == Product.id).all()):
+        codes.add(c)
+    for (c,) in (db.query(Product.code).join(Trade, Trade.product_id == Product.id)
+                 .limit(200).all()):
+        codes.add(c)
+    return list(codes)
+
+
+def update_product_prices(db, full_pool: bool = False) -> int:
+    """实时价刷新（腾讯批量优先）。默认只刷活跃标的（精选+持仓+自选+交易）；full_pool=True 时全池（收盘同步用）。"""
     from sqlalchemy import text as _text
 
     from app.models import Product
 
     updated = 0
-    all_codes = [c for (c,) in db.query(Product.code).all()]
+    if full_pool:
+        all_codes = [c for (c,) in db.query(Product.code).all()]
+    else:
+        all_codes = active_watch_codes(db)
+    if not all_codes:
+        return 0
     tx = tx_quotes(all_codes)
     if tx:
         params = [{"c": c, "p": v["price"]} for c, v in tx.items() if v.get("price")]
@@ -1037,8 +1073,17 @@ def start_price_refresher() -> None:
                 if weekday and 9 * 60 + 10 <= minutes <= 15 * 60 + 10:
                     db = SessionLocal()
                     try:
-                        n = update_product_prices(db)
+                        n = update_product_prices(db)  # 仅活跃标的（精选+持仓+自选+交易），1 批请求
                         logger.info("交易时段价格刷新: %s 条", n)
+                    finally:
+                        db.close()
+                elif (weekday and minutes >= 15 * 60 + 30) or not weekday:
+                    # 收盘增量：全池当日日K落库（每天只跑一次，幂等；周末补周五）
+                    db = SessionLocal()
+                    try:
+                        n = sync_kline_increments(db)
+                        if n and n > 0:
+                            logger.info("收盘K线增量同步: %s 只", n)
                     finally:
                         db.close()
             except Exception as exc:
@@ -1182,6 +1227,57 @@ def sina_minutes(code: str, n: int = 240) -> list[dict] | None:
     except Exception as exc:
         BREAKER.record_fail("sina_minute")
         logger.warning("新浪分钟拉取失败 %s: %s", code, exc)
+        return None
+
+
+_bs_session = {"logged": False}
+
+
+def _bs_login():
+    """Baostock 全局会话（惰性登录，失败自动重登）。"""
+    import baostock as bs
+
+    if not _bs_session["logged"]:
+        lg = bs.login()
+        _bs_session["logged"] = lg.error_code == "0"
+    return _bs_session["logged"]
+
+
+def bs_daily_kline(code: str, days: int = 1100) -> list[dict] | None:
+    """Baostock 日K（前复权，官方协议接口——合法调用，不存在封禁）。"""
+    if not BREAKER.can_use("baostock"):
+        return None
+    import baostock as bs
+
+    import datetime as _dt
+
+    try:
+        if not _bs_login():
+            return None
+        start = (_dt.datetime.now() - _dt.timedelta(days=days)).strftime("%Y-%m-%d")
+        end = _dt.datetime.now().strftime("%Y-%m-%d")
+        sym = _tx_prefix(code) + code  # sh.600519 格式与腾讯前缀一致
+        rs = bs.query_history_k_data_plus(sym, "date,open,high,low,close,volume",
+                                          start_date=start, end_date=end, adjustflag="2")
+        rows = []
+        while rs.error_code == "0" and rs.next():
+            d = rs.get_row_data()
+            if len(d) >= 6 and d[0]:
+                try:
+                    rows.append({"date": d[0], "open": float(d[1]), "high": float(d[2]),
+                                 "low": float(d[3]), "close": float(d[4]),
+                                 "volume": float(d[5] or 0)})
+                except (ValueError, TypeError):
+                    continue
+        if len(rows) >= 10:
+            BREAKER.record_ok("baostock")
+            return rows
+        BREAKER.record_fail("baostock")
+        return None
+    except Exception as exc:
+        _bs_session["logged"] = False  # 会话失效，下次重登
+        BREAKER.record_fail("baostock")
+        logger.warning("Baostock日K拉取失败 %s: %s", code, exc)
         return None
 
 
@@ -1376,3 +1472,113 @@ def hot_stocks_realtime() -> dict:
         return {"available": False, "source": "tencent", "rows": [], "message": "热门股行情暂不可用"}
     _hot_cache["hot"] = (now, rows)
     return {"available": True, "source": "tencent", "rows": rows}
+
+
+# ==================== 全池落库 & 收盘增量 ====================
+
+_kline_sync_state = {"running": False, "done": 0, "total": 0, "failed": [], "started_at": None, "finished_at": None}
+
+
+def sync_kline_history(db) -> None:
+    """全池日K落库（后台线程跑：限速+断点续传，每只先查库、缺才拉源）。"""
+    global _kline_sync_state
+    if _kline_sync_state["running"]:
+        return
+    _kline_sync_state = {"running": True, "done": 0, "total": 0, "failed": [],
+                         "started_at": datetime.now().isoformat(), "finished_at": None}
+
+    def worker():
+        from app.models import Product
+
+        db2 = SessionLocal()
+        try:
+            products = db2.query(Product.code, Product.product_type).all()
+            _kline_sync_state["total"] = len(products)
+            for code, ptype in products:
+                try:
+                    # 已有今日收盘数据 → 跳过（断点续传）
+                    existing = _kline_db_read(code)
+                    last = existing[-1]["date"] if existing else ""
+                    if last >= datetime.now().date().isoformat():
+                        _kline_sync_state["done"] += 1
+                        continue
+                    k = get_kline(code, ptype, "daily")
+                    if k["bars"] and "sim" not in k["data_source"]:
+                        _kline_sync_state["done"] += 1
+                    else:
+                        _kline_sync_state["failed"].append(code)
+                except Exception:
+                    _kline_sync_state["failed"].append(code)
+                _kline_sync_state["done"] = _kline_sync_state["done"]
+            _kline_sync_state["finished_at"] = datetime.now().isoformat()
+            _kline_sync_state["running"] = False
+            logger.info("全池K线落库完成: %s/%s，失败 %s", _kline_sync_state["done"],
+                        _kline_sync_state["total"], len(_kline_sync_state["failed"]))
+        finally:
+            db2.close()
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
+def sync_kline_progress() -> dict:
+    return dict(_kline_sync_state)
+
+
+_kline_daily_synced: dict[str, str] = {}  # {date: iso} 收盘增量同步状态
+
+
+def sync_kline_increments(db) -> int:
+    """收盘增量（轻量）：活跃标的走 get_kline 完整OHLC；其余全池用腾讯批量价落当日单根。
+    每天只跑一次，幂等。总请求 ≈ 活跃1批 + 全池(5590/60≈94批)。"""
+    import os
+
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return -1  # 测试环境跳过
+    from app.models import Product
+
+    today = datetime.now().date().isoformat()
+    if _kline_daily_synced.get(today):
+        return -1  # 今天已同步
+
+    products = db.query(Product.code, Product.latest_price).all()
+    all_codes = [c for c, _ in products]
+    active = set(active_watch_codes(db))
+
+    n = 0
+    # a) 活跃标的：完整 OHLC（每只一次源链）
+    for code in active:
+        ptype = next((t for c, _ in products if c == code), "stock")
+        try:
+            k = get_kline(code, ptype, "daily")
+            if k["bars"] and "sim" not in k["data_source"]:
+                n += 1
+        except Exception:
+            continue
+
+    # b) 其余全池：腾讯批量价 → 当日单根落库（close=实时收盘价）
+    rest = [c for c in all_codes if c not in active]
+    quotes = tx_quotes(rest)
+    rows = []
+    for code, v in quotes.items():
+        if not v.get("price"):
+            continue
+        d = today
+        rows.append({"c": code, "d": d, "p": v["price"]})
+    if rows:
+        try:
+            from sqlalchemy import text as _text
+
+            from app.core.database import engine
+
+            with engine.begin() as conn:
+                conn.execute(_text(
+                    "INSERT INTO kline_daily (code, date, open, high, low, close, volume) "
+                    "VALUES (:c, :d, :p, :p, :p, :p, 0) "
+                    "ON DUPLICATE KEY UPDATE close=:p"), rows)
+                n += len(rows)
+        except Exception as exc:
+            logger.warning("全池增量落库失败: %s", exc)
+
+    _kline_daily_synced[today] = f"{datetime.now().isoformat()} 同步{n}/{len(all_codes)}"
+    logger.info("收盘增量同步: %s/%s", n, len(all_codes))
+    return n

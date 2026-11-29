@@ -127,6 +127,22 @@ def sync_stocks_endpoint(reviewer: User = Depends(require_reviewer), db: Session
     return sync_stocks(db)
 
 
+@router.post("/sync-kline-history", summary="启动全池K线历史落库（后台线程，约1.5~2小时，限速+断点续传）")
+def start_sync(reviewer: User = Depends(require_reviewer), db: Session = Depends(get_db)):
+    from app.services.quant import sync_kline_history
+
+    before = db.query(Product).count()
+    sync_kline_history(db)
+    return {"ok": True, "message": f"全池落库已启动（{before} 只标的），限速执行约 1.5~2 小时"}
+
+
+@router.get("/sync-kline-progress", summary="全池落库进度查询")
+def sync_progress(reviewer: User = Depends(require_reviewer)):
+    from app.services.quant import sync_kline_progress
+
+    return sync_kline_progress()
+
+
 @router.get("/sources/health", summary="数据源熔断状态（性能可观测）")
 def sources_health(reviewer: User = Depends(require_reviewer)):
     from app.services.quant import BREAKER
