@@ -1,4 +1,5 @@
 <template>
+  <div class="toast-wrap"><transition name="fade"><div v-if="toast" class="toast">{{ toast }}</div></transition></div>
   <div class="trade-layout">
     <!-- 左：标的池 -->
     <div class="card list-card">
@@ -167,6 +168,13 @@ let searchTimer = null
 const side = ref('buy')
 const lots = ref(1)
 
+const toast = ref('')
+
+const showToast = (msg) => {
+  toast.value = msg
+  setTimeout(() => { toast.value = '' }, 2600)
+}
+
 const fb = ref(null)
 const riskAcked = ref(false)
 
@@ -300,6 +308,8 @@ async function placeOrder() {
     })
     riskAcked.value = false
     result.value = data
+    showToast(data.decision === 'block' ? '⛔ 已拦截：超出风险承受能力' :
+      data.decision === 'warn' ? '⚠️ 警示放行：已留痕' : '✅ 适配放行：成交成功')
     loadLevel()
   } catch (e) {
     error.value = e.response?.data?.detail || '网络异常，请重试'
@@ -351,6 +361,12 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.toast-wrap { position: fixed; right: 24px; bottom: 32px; z-index: 99; }
+.toast { background: var(--bg-card); color: var(--text-1); border: 1px solid var(--border);
+  border-left: 4px solid var(--c-blue); border-radius: 10px; padding: 12px 20px;
+  font-size: 14px; box-shadow: var(--shadow-card); }
+.fade-enter-active, .fade-leave-active { transition: opacity .3s, transform .3s; }
+.fade-enter-from, .fade-leave-to { opacity: 0; transform: translateY(8px); }
 .trade-layout { display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; align-items: start; }
 @media (max-width: 900px) { .trade-layout { grid-template-columns: 1fr; } }
 .card { background: var(--bg-card); border-radius: 12px; padding: 20px; box-shadow: var(--shadow-card); }

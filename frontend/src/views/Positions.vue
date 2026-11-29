@@ -82,6 +82,9 @@
         <span>最新净值 ¥{{ fmtN(curve.at(-1)?.value) }}</span>
         <span>累计净投入 ¥{{ fmtN(curve.at(-1)?.net_invest) }}</span>
         <span :class="lastPnl >= 0 ? 'up' : 'down'">累计盈亏 {{ lastPnl >= 0 ? '+' : '' }}¥{{ fmtN(lastPnl) }}</span>
+        <span class="rate" :class="lastPnl >= 0 ? 'up' : 'down'">
+          收益率 {{ lastPnl >= 0 ? '+' : '' }}{{ lastPnlRate }}%
+        </span>
       </div>
     </div>
 
@@ -179,6 +182,11 @@ const invLine = computed(() => {
 })
 const valArea = computed(() => valLine.value ? valLine.value + ` 995,210 5,210` : '')
 const lastPnl = computed(() => curve.value.at(-1)?.pnl ?? 0)
+const lastPnlRate = computed(() => {
+  const last = curve.value.at(-1)
+  if (!last || !last.net_invest) return 0
+  return ((last.pnl / last.net_invest) * 100).toFixed(2)
+})
 function fmtN(v) { return v == null ? '—' : Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) }
 
 async function genMonthly() {
@@ -252,6 +260,7 @@ th { color: var(--text-2); font-weight: 600; }
 .down { color: var(--c-green); font-weight: 600; }
 .flat { color: var(--text-3); }
 .erosion { color: var(--c-amber); }
+.curve-card .rate { font-size: 16px; font-weight: 800; }
 .curve-card { background: var(--bg-card); border-radius: 12px; padding: 18px 20px; box-shadow: var(--shadow-card); margin-bottom: 14px; }
 .cc-head { display: flex; justify-content: space-between; align-items: baseline; }
 .cc-title { font-size: 15px; font-weight: 700; }

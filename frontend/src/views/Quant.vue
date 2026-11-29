@@ -120,7 +120,15 @@
           </g>
           <polygon :points="lineArea" fill="rgba(46,224,200,.10)" />
           <polyline :points="linePath" fill="none" stroke="#2ee0c8" stroke-width="2" />
+          <polyline v-if="avgPath" :points="avgPath" fill="none" stroke="#e3b341" stroke-width="1.5" />
           <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#e3b341" stroke-dasharray="3 3" />
+          <!-- 最新价虚线 -->
+          <g v-if="lastPriceY != null && detail.period !== 'minute'">
+            <line :x1="50" :x2="chartW - 46" :y1="lastPriceY" :y2="lastPriceY"
+                  stroke="#e3b341" stroke-width="1" stroke-dasharray="5 4" opacity="0.7" />
+            <rect :x="chartW - 46" :y="lastPriceY - 9" width="52" height="16" fill="#e3b341" rx="2" />
+            <text :x="chartW - 45" :y="lastPriceY + 3" font-size="10" fill="#0d1117">{{ lastPriceLabel }}</text>
+          </g>
           <g v-if="mouseY != null">
             <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="#e3b341" stroke-dasharray="3 3" />
             <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="#e3b341" rx="2" />
@@ -158,6 +166,13 @@
             <text v-if="i % timeTick === 0" :x="xOf(i)" y="236" text-anchor="middle"
                   class="tlabel dk">{{ tickLabel(c.date) }}</text>
           </g>
+          <!-- 最新价虚线 -->
+          <g v-if="lastPriceY != null && detail.period !== 'minute'">
+            <line :x1="50" :x2="chartW - 46" :y1="lastPriceY" :y2="lastPriceY"
+                  stroke="#e3b341" stroke-width="1" stroke-dasharray="5 4" opacity="0.7" />
+            <rect :x="chartW - 46" :y="lastPriceY - 9" width="52" height="16" fill="#e3b341" rx="2" />
+            <text :x="chartW - 45" :y="lastPriceY + 3" font-size="10" fill="#0d1117">{{ lastPriceLabel }}</text>
+          </g>
           <g v-if="mouseY != null">
             <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="#e3b341" stroke-dasharray="3 3" />
             <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="#e3b341" rx="2" />
@@ -177,6 +192,7 @@
           <p class="vol-title">MACD(12,26,9) <span class="macd-legend">DIF:{{ fmtN(macd.difLast) }} DEA:{{ fmtN(macd.deaLast) }}</span></p>
           <svg :viewBox="`0 0 ${chartW} 110`" width="100%" height="110" preserveAspectRatio="none">
             <line x1="50" :x2="chartW - 46" y1="55" y2="55" stroke="#3d444d" stroke-width="1" />
+            <line x1="50" :x2="chartW - 46" y1="55" y2="55" stroke="#e3b341" stroke-width="0.6" stroke-dasharray="3 4" opacity="0.5" />
             <rect v-for="(v, j) in macd.hist.slice(viewStart)" :key="j" :x="xOf(j) - candleW() / 2" :width="candleW()"
                   :y="v >= 0 ? 55 - macd.hv(i) : 55" :height="macd.hv(i)"
                   :fill="v >= 0 ? '#f2545b' : '#2fbf71'" opacity="0.85" />
@@ -287,6 +303,21 @@ const linePath = computed(() => {
   const arr = viewBars.value.map((b) => b.close)
   if (arr.length < 2) return ''
   return arr.map((v, j) => `${xOf(j).toFixed(1)},${chartY(v).toFixed(1)}`).join(' ')
+})
+
+const avgPath = computed(() => {
+  const bars = viewBars.value
+  if (detail.value?.period !== 'minute' || bars.length < 2) return ''
+  let pv = 0
+  let v = 0
+  const pts = []
+  bars.forEach((b, j) => {
+    const vol = b.volume || 0
+    pv += (b.close || 0) * vol
+    v += vol
+    if (v > 0) pts.push(`${xOf(j).toFixed(1)},${chartY(pv / v).toFixed(1)}`)
+  })
+  return pts.join(' ')
 })
 
 const lineArea = computed(() => {
@@ -469,7 +500,9 @@ const viewCount = ref(120)
 const viewBars = computed(() => {
   const bars = detail.value?.bars || []
   const n = Math.min(viewCount.value, bars.length)
-  return bars.slice(bars.length - n)
+  const out = bars.slice(bars.length - n)
+  if (selIdx.value >= out.length) selIdx.value = -1  // 缩放/切周期后选中越界自动复位
+  return out
 })
 
 const viewStart = computed(() => (detail.value?.bars?.length || 0) - viewBars.value.length)
@@ -536,6 +569,16 @@ const priceGrid = computed(() => {
     out.push({ p, y: y(p), label: p >= 100 ? p.toFixed(1) : p.toFixed(2) })
   }
   return out
+})
+
+const lastPriceY = computed(() => {
+  const bars = detail.value?.bars
+  if (!bars?.length || detail.value.period === 'minute') return null
+  return chartY(bars.at(-1).close)
+})
+const lastPriceLabel = computed(() => {
+  const p = detail.value?.bars?.at(-1)?.close
+  return p == null ? '' : (p >= 100 ? p.toFixed(1) : p.toFixed(2))
 })
 
 const selIdx = ref(-1)
@@ -649,6 +692,7 @@ async function setPeriod(period) {
   if (!detail.value) return
   detail.value.period = period
   viewCount.value = (detail.value.bars || []).length || 120  // 切周期默认全览铺满
+  localStorage.setItem('quant_period', period)  // 记忆周期偏好
   await loadDetail(detail.value.product.id, period)
 }
 
@@ -722,6 +766,10 @@ function removeWatch(pid) {
 
 onMounted(() => {
   loadWatchlist()
+  const savedPeriod = localStorage.getItem('quant_period')
+  if (savedPeriod && !route.query.pid && !route.query.code) {
+    detail.value.period = savedPeriod  // 恢复上次周期偏好
+  }
   handleQueryPid()
 })
 
