@@ -28,6 +28,8 @@ def list_products(search: str = "", type: str = "", limit: int = 60,
     items = (q.order_by(Product.curated.desc(), Product.risk_level, Product.code)
              .limit(max(1, min(limit, 200)))
              .all())
+    # 批量预取实时价（一次腾讯请求），失败逐只回落库内价
+    quotes = quant.tx_quotes([p.code for p in items])
     return [
         {
             "id": p.id,
@@ -38,7 +40,7 @@ def list_products(search: str = "", type: str = "", limit: int = 60,
             "risk_label": risk_label(p.risk_level),
             "commission_rate": p.commission_rate,
             "management_fee_rate": p.management_fee_rate,
-            "latest_price": quant.live_price(p.code, p.product_type, p.latest_price),
+            "latest_price": (quotes.get(p.code) or {}).get("price") or p.latest_price,
             "curated": bool(p.curated),
         }
         for p in items
