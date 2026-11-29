@@ -8,12 +8,14 @@
     <template v-else-if="market.indices?.available">
       <div class="idx-row">
         <div v-for="idx in market.indices.indices" :key="idx.name" class="idx"
-             :class="idx.change_pct >= 0 ? 'red-bg' : 'green-bg'">
+             :class="idx.change_pct >= 0 ? 'is-up' : 'is-down'">
           <p class="k">{{ idx.name }}</p>
-          <p class="v" :class="idx.change_pct >= 0 ? 'up' : 'down'">{{ idx.price }}</p>
-          <p class="c" :class="idx.change_pct >= 0 ? 'up' : 'down'">
-            {{ idx.change_pct >= 0 ? '+' : '' }}{{ idx.change_pct }}%
-          </p>
+          <div class="vline">
+            <span class="v" :class="idx.change_pct >= 0 ? 'up' : 'down'">{{ idx.price }}</span>
+            <span class="c" :class="idx.change_pct >= 0 ? 'up' : 'down'">
+              {{ idx.change_pct >= 0 ? '▲' : '▼' }} {{ fmtPct(idx.change_pct) }}%
+            </span>
+          </div>
         </div>
         <div class="idx flow">
           <p class="k">板块主力净流入</p>
@@ -82,12 +84,16 @@ onBeforeUnmount(() => clearInterval(timer))
 .live { color: var(--c-green); font-size: 11px; }
 .empty { color: var(--text-3); font-size: 13px; padding: 6px 0; }
 .idx-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 8px; }
-.idx { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
-.idx.red-bg { background: var(--tint-red); border-color: rgba(217, 83, 79, .3); }
-.idx.green-bg { background: var(--tint-green); border-color: rgba(33, 160, 90, .3); }
-.idx .k { font-size: 12px; color: var(--text-2); }
-.idx .v { font-size: 20px; font-weight: 700; margin: 2px 0; }
-.idx .c { font-size: 12px; }
+.idx { position: relative; background: var(--bg-subtle); border: 1px solid var(--border);
+  border-radius: 10px; padding: 10px 14px 10px 18px; overflow: hidden; }
+.idx::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--border-strong); }
+.idx.is-up::before { background: var(--c-red); }
+.idx.is-down::before { background: var(--c-green); }
+.idx .k { font-size: 11px; color: var(--text-3); letter-spacing: .5px; }
+.idx .vline { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 4px; }
+.idx .v { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.idx .c { font-size: 12px; font-weight: 600; white-space: nowrap; }
 .idx .row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; padding: 2px 0; }
 .sector-duo { display: flex; flex-direction: column; gap: 4px; }
 .sd-div { height: 1px; background: var(--border); margin: 2px 0; }
