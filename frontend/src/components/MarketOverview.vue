@@ -46,13 +46,13 @@
             <div class="p-col">
               <p class="p-k up">净流入</p>
               <div v-for="s in (market.sector_flow.top_inflow || []).slice(0, 5)" :key="s.name" class="row">
-                <span>{{ s.name }}</span><span class="c up">+{{ fmtYi(s.main_net) }}亿</span>
+                <span>{{ s.name }}</span><span class="c up">+{{ fmtYi(s.main_net) }}</span>
               </div>
             </div>
             <div class="p-col">
               <p class="p-k down">净流出</p>
               <div v-for="s in (market.sector_flow.top_outflow || []).slice(0, 5)" :key="'o' + s.name" class="row">
-                <span>{{ s.name }}</span><span class="c down">{{ fmtYi(s.main_net) }}亿</span>
+                <span>{{ s.name }}</span><span class="c down">{{ fmtYi(s.main_net) }}</span>
               </div>
             </div>
           </div>
@@ -76,7 +76,10 @@ function fmtPct(v) {
 
 function fmtYi(v) {
   if (v == null) return '—'
-  return v >= 1e8 ? (v / 1e8).toFixed(2) + '亿' : v >= 1e4 ? (v / 1e4).toFixed(1) + '万' : v.toFixed(0)
+  const a = Math.abs(v)
+  const sign = v >= 0 ? '' : '-'
+  const yi = a / 1e8
+  return sign + (a >= 1e8 ? yi.toFixed(2) + '亿' : a >= 1e4 ? (a / 1e4).toFixed(1) + '万' : a.toFixed(0))
 }
 
 async function load() {

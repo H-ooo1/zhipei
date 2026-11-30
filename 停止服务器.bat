@@ -8,6 +8,6 @@ for /f "tokens=5" %%a in ('netstat -ano ^| findstr :8000 ^| findstr LISTENING') 
 echo [2/2] Frontend (port 5173)...
 for /f "tokens=5" %%a in ('netstat -ano ^| findstr :5173 ^| findstr LISTENING') do taskkill /F /PID %%a >nul 2>&1
 echo.
-echo Stopped. You can also close the two black windows.
+echo Stopped.
 echo ============================================
 pause
