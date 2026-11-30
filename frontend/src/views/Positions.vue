@@ -39,7 +39,12 @@
       持有越久、费用侵蚀越明显。
     </p>
 
-    <p v-if="error" class="error">{{ error }}</p>
+    <div v-if="loading" class="sk-wrap">
+      <div class="skeleton skeleton-line" style="width: 30%"></div>
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+    </div>
+    <p v-else-if="error" class="error">{{ error }}</p>
     <p v-else-if="!positions.length" class="empty">暂无持仓，去「模拟交易」买入一笔试试。</p>
 
     <!-- 风险敞口总览：持仓持续适配监控 -->
@@ -47,6 +52,11 @@
       <div class="exp-item">
         <span class="exp-k">我的等级</span>
         <b class="exp-badge">{{ stats.user_level ? 'C' + stats.user_level : '未测评' }}</b>
+      </div>
+      <div class="exp-item">
+        <span class="exp-k">可用资金</span>
+        <b class="exp-money">¥{{ fmtN(stats.balance ?? 1000000) }}</b>
+        <span class="exp-sub">初始 100 万</span>
       </div>
       <div class="exp-item">
         <span class="exp-k">适配正常</span><b class="ok-c">{{ fitCount.ok }} 笔</b>
@@ -149,6 +159,7 @@ import { RouterLink } from 'vue-router'
 import api from '../api'
 
 const positions = ref([])
+const loading = ref(true)
 const error = ref('')
 const summary = ref(null)
 
@@ -241,6 +252,7 @@ onMounted(async () => {
     } catch { /* 曲线为增强项 */ }
     const { data } = await api.get('/portfolio/summary')
     summary.value = data
+    loading.value = false
   } catch {
     /* 仪表盘失败不阻塞持仓展示 */
   }
@@ -287,6 +299,8 @@ th { color: var(--text-2); font-weight: 600; }
   border: 1px solid var(--border); border-radius: 12px; padding: 12px 18px; margin-bottom: 14px; }
 .exp-item { display: flex; flex-direction: column; gap: 2px; }
 .exp-k { font-size: 11px; color: var(--text-3); }
+.exp-money { font-size: 16px; font-weight: 700; color: var(--c-blue); font-variant-numeric: tabular-nums; }
+.exp-sub { font-size: 11px; color: var(--text-3); margin-left: 6px; }
 .exp-badge { font-size: 16px; color: var(--c-blue); }
 .ok-c { color: var(--c-green); }
 .warn-c { color: var(--c-amber); }
@@ -335,6 +349,8 @@ th { color: var(--text-2); font-weight: 600; }
   border: 1px solid var(--border); border-radius: 12px; padding: 12px 18px; margin-bottom: 14px; }
 .exp-item { display: flex; flex-direction: column; gap: 2px; }
 .exp-k { font-size: 11px; color: var(--text-3); }
+.exp-money { font-size: 16px; font-weight: 700; color: var(--c-blue); font-variant-numeric: tabular-nums; }
+.exp-sub { font-size: 11px; color: var(--text-3); margin-left: 6px; }
 .exp-badge { font-size: 16px; color: var(--c-blue); }
 .ok-c { color: var(--c-green); }
 .warn-c { color: var(--c-amber); }
@@ -348,4 +364,8 @@ th { color: var(--text-2); font-weight: 600; }
 .stock-row { cursor: pointer; }
 .stock-row:hover { background: var(--tint-blue); }
 .src { color: var(--text-3); font-size: 12px; }
+</style>
+
+<style scoped>
+.sk-wrap { margin-bottom: 12px; }
 </style>

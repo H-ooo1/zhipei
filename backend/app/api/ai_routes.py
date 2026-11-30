@@ -40,8 +40,37 @@ def ask(body: AskIn, user: User = Depends(get_current_user), db: Session = Depen
 
 # ==================== AI 月报 / 日报 ====================
 
+import json
+import os
+
+_CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+_CACHE_FILE = os.path.join(_CACHE_DIR, "ai_report_cache.json")
+
+
+def _load_cache():
+    """重启后从文件恢复月报/日报缓存（内存级缓存的持久化补充）。"""
+    global _monthly_cache, _daily_cache
+    try:
+        if os.path.exists(_CACHE_FILE):
+            blob = json.load(open(_CACHE_FILE, encoding="utf-8"))
+            _monthly_cache = blob.get("monthly", {})
+            _daily_cache = blob.get("daily", {})
+    except Exception:
+        pass
+
+
+def _save_cache():
+    try:
+        os.makedirs(_CACHE_DIR, exist_ok=True)
+        json.dump({"monthly": _monthly_cache, "daily": _daily_cache},
+                  open(_CACHE_FILE, "w", encoding="utf-8"), ensure_ascii=False)
+    except Exception:
+        pass
+
+
 _monthly_cache: dict[str, tuple] = {}
 _daily_cache: dict[str, tuple] = {}
+_load_cache()
 
 
 @router.get("/monthly-report", summary="AI 持仓月报（本月交易/持仓/费用聚合 + LLM 分析）")
@@ -82,6 +111,7 @@ def monthly_report(user: User = Depends(get_current_user), db: Session = Depends
 
     report, source = llm_service.generate_monthly_report(ctx)
     _monthly_cache[month_key] = (report, source)
+    _save_cache()
     return {"available": True, "month": month_key, "report": report, "source": source,
             "cached": False, "ctx": ctx}
 
@@ -118,4 +148,5 @@ def daily_report(user: User = Depends(get_current_user)):
     comment, source = llm_service.generate_daily_comment(market_ctx)
     payload = {"market_ctx": market_ctx, "comment": comment, "source": source}
     _daily_cache[today] = payload
+    _save_cache()
     return {"available": True, "date": today, **payload, "cached": False}

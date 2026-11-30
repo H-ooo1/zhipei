@@ -33,6 +33,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(128))
     nickname: Mapped[str] = mapped_column(String(50), default="")
     is_reviewer: Mapped[int] = mapped_column(Integer, default=0)  # 1=管理端复核人员
+    balance: Mapped[float] = mapped_column(Float, default=1000000.0)  # 模拟账户现金（初始100万）
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 

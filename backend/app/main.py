@@ -149,6 +149,11 @@ def _migrate_columns() -> None:
                     )
                 """))
             logger.info("迁移: price_alerts 表已创建")
+        cols = {c["name"] for c in insp.get_columns("users")}
+        if "balance" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE users ADD COLUMN balance DOUBLE DEFAULT 1000000"))
+            logger.info("迁移: users.balance 已添加（初始100万）")
         if "kline_daily" not in insp.get_table_names():
             with engine.begin() as conn:
                 conn.execute(text("""

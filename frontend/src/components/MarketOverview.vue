@@ -4,7 +4,12 @@
       <h2>市场概览</h2>
       <span class="live">● 每分钟自动刷新</span>
     </div>
-    <p v-if="!market" class="empty">市场概览加载中…</p>
+    <div v-if="!market" class="sk-wrap">
+      <div class="skeleton skeleton-line" style="width: 40%"></div>
+      <div class="sk-grid">
+        <div v-for="i in 6" :key="i" class="skeleton skeleton-card"></div>
+      </div>
+    </div>
     <template v-else-if="market.indices?.available">
       <div class="idx-row">
         <div v-for="idx in market.indices.indices" :key="idx.name" class="idx"
@@ -102,6 +107,8 @@ onBeforeUnmount(() => clearInterval(timer))
 .mo-head h2 { font-size: 16px; }
 .live { color: var(--c-green); font-size: 11px; }
 .empty { color: var(--text-3); font-size: 13px; padding: 6px 0; }
+.sk-wrap { margin-top: 8px; }
+.sk-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
 .idx-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-top: 8px; }
 .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
 .panel { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }

@@ -58,6 +58,7 @@ def offline_template(ctx: dict) -> str:
 
 
 def generate_explanation(ctx: dict) -> tuple[str, str]:
+    _llm_sem()
     """返回 (说明文本, 来源)。来源: llm=大模型生成 / offline_template=降级模板。
 
     任何异常都不抛出——AI 是增强项，不能阻塞交易主流程。
@@ -132,6 +133,19 @@ ASK_OFFLINE = (
     "风险与收益正相关，佣金与管理费会侵蚀收益，产品等级不应超出自身承受能力。"
     "市场有风险，投资须谨慎。"
 )
+
+
+_LLM_SEMAPHORE = None
+
+
+def _llm_sem():
+    """LLM 全局并发限制（最多 2 个同时生成，其余排队 30s 超时降级）。"""
+    import threading
+
+    global _LLM_SEMAPHORE
+    if _LLM_SEMAPHORE is None:
+        _LLM_SEMAPHORE = threading.Semaphore(2)
+    return _LLM_SEMAPHORE
 
 
 def ask_ai(question: str, user_level: int | None) -> tuple[str, str]:

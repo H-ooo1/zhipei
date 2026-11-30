@@ -25,13 +25,29 @@
     <RouterLink v-else to="/login" class="login-link">登录</RouterLink>
   </header>
   <main class="page">
-    <RouterView />
+    <div v-if="crashed" class="crash-fallback">
+      <p class="crash-title">⚠ 页面模块加载失败</p>
+      <p class="crash-msg">已阻止错误扩散，其他功能不受影响。可尝试刷新页面。</p>
+      <button class="crash-btn" @click="reloadPage">刷新页面</button>
+    </div>
+    <template v-else>
+      <RouterView />
+    </template>
   </main>
 </template>
 
 <script setup>
+import { ref, onErrorCaptured } from 'vue'
+
+const crashed = ref(false)
+const reloadPage = () => location.reload()
+
+onErrorCaptured((err) => {
+  console.error('[ErrorBoundary]', err)
+  crashed.value = true
+  return false
+})
 import { RouterLink, RouterView, useRouter } from 'vue-router'
-import { ref } from 'vue'
 import { clearSession, getStoredUser } from './api'
 import { theme, toggleTheme } from './theme'
 
@@ -63,4 +79,12 @@ body { font-family: 'Microsoft YaHei', system-ui, sans-serif; background: var(--
 .login-link { font-size: 14px; color: var(--nav-fg); text-decoration: none; }
 .theme-btn { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 14px; }
 .page { max-width: 1360px; margin: 24px auto; padding: 0 20px; }
+</style>
+
+<style scoped>
+.crash-fallback { margin: 60px auto; max-width: 520px; text-align: center;
+  background: var(--bg-card); border-radius: 12px; padding: 32px; box-shadow: var(--shadow-card); }
+.crash-title { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+.crash-msg { font-size: 13px; color: var(--text-3); margin-bottom: 18px; }
+.crash-btn { background: var(--btn-blue); color: #fff; border: 0; border-radius: 8px; padding: 10px 24px; cursor: pointer; }
 </style>

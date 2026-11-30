@@ -171,9 +171,20 @@ def adaptation_check(
     commission = 0.0
     quantity = 0.0
     if result.decision in ("allow", "warn"):
-        order.status = "filled"
         trade_price = quant.live_price(product.code, product.product_type, product.latest_price)
         commission = round(body_amount * product.commission_rate, 2)
+        # 资金校验：现金余额须覆盖 本金+佣金（不足 → 拒单，教育点：仓位管理）
+        total_cost = round(body_amount + commission, 2)
+        if getattr(user, "balance", 1000000.0) < total_cost:
+            order.status = "rejected"
+            db.add(AuditLog(user_id=user.id, action="place_order",
+                            detail={"rejected_by": "insufficient_balance",
+                                    "need": total_cost, "balance": user.balance,
+                                    "product_id": product.id, "amount": body_amount, "lots": body.lots}))
+            db.commit()
+            raise HTTPException(400, f"现金余额不足：需 {total_cost:.2f} 元（含佣金），可用 {user.balance:.2f} 元")
+        user.balance = round(user.balance - total_cost, 2)
+        order.status = "filled"
         quantity = body_shares
         db.add(Trade(order_id=order.id, user_id=user.id, product_id=product.id,
                      direction="buy", quantity=quantity, price=trade_price,
@@ -249,6 +260,7 @@ def adaptation_stats(user: User = Depends(get_current_user), db: Session = Depen
                       AdaptationCheck.created_at >= datetime.combine(today, datetime.min.time()))
               .all())
     return {
+        "balance": round(getattr(user, "balance", 1000000.0), 2),
         "user_level": level,
         "today_checks": len(checks),
         "block": sum(1 for c in checks if c.decision == "block"),
@@ -512,12 +524,16 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
     position.principal = round(avg_cost * position.quantity, 2)
     position.commission_paid = round(position.commission_paid + commission, 2)
     position.realized_pnl = round(position.realized_pnl + realized, 2)
+    # 卖出回款入账：卖出市值 - 卖出佣金（盈亏已含在市值里）
+    if hasattr(user, "balance"):
+        user.balance = round(user.balance + sell_amount - commission, 2)
 
     db.add(AuditLog(user_id=user.id, action="sell",
                     detail={"product": product.code, "quantity": qty,
                             "realized_pnl": realized}))
     db.commit()
     return {
+        "balance": round(getattr(user, "balance", 1000000.0), 2),
         "order_id": order.id,
         "product": f"{product.code} {product.name}",
         "quantity": qty,
