@@ -1,9 +1,10 @@
 <template>
   <div class="grid">
     <div class="card">
-      <h2>待人工复核队列</h2>
+      <h2>待人工复核队列 <span class="count">（{{ queue.length }} 条）</span></h2>
       <p class="tip">超风险两级被拦截的订单在此人工处置：放行或维持拦截，全程留痕。</p>
       <p v-if="!queue.length" class="empty">队列为空，暂无待复核订单。</p>
+      <div class="queue-scroll">
       <div v-for="item in queue" :key="item.task_id" class="queue-item">
         <p class="head">
           <b>{{ item.username }}</b> 买入 <b>{{ item.product }}</b>
@@ -16,6 +17,7 @@
           <button class="ok" @click="decide(item, 'approved')">放行</button>
           <button class="no" @click="decide(item, 'rejected')">维持拦截</button>
         </div>
+      </div>
       </div>
     </div>
 
@@ -181,4 +183,9 @@ th { color: var(--text-2); font-weight: 600; }
 .bar-in { height: 100%; background: var(--c-blue); transition: width .4s; }
 .ptext { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .muted { font-size: 12px; color: var(--text-3); }
+</style>
+
+<style scoped>
+.queue-scroll { max-height: 430px; overflow-y: auto; padding-right: 6px; }
+.count { font-size: 13px; color: var(--text-3); font-weight: 400; }
 </style>
