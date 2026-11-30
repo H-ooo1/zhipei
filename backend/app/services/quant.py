@@ -332,7 +332,8 @@ def _kline_db_upsert(code: str, bars: list[dict]) -> None:
             conn.execute(text(
                 "INSERT INTO kline_daily (code, date, open, high, low, close, volume) "
                 "VALUES (:c, :d, :o, :h, :l, :cl, :v) "
-                "ON DUPLICATE KEY UPDATE open=:o, high=:h, low=:l, close=:cl, volume=:v"), params)
+                "ON DUPLICATE KEY UPDATE open=VALUES(open), high=VALUES(high), "
+                "low=VALUES(low), close=VALUES(close), volume=VALUES(volume)"), params)
     except Exception as exc:
         logger.warning("K线落库失败 %s: %s", code, exc)
 
