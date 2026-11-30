@@ -835,7 +835,7 @@ def live_price(code: str, product_type: str, fallback: float) -> float:
 
 def active_watch_codes(db) -> list[str]:
     """盘中需要实时价的标的：精选池 + 有持仓/自选/成交记录的标的（收缩刷新范围，防风控）。"""
-    from app.models import Position, Trade, WatchlistItem
+    from app.models import Position, Trade, WatchlistItem, Product
 
     codes = set()
     for (c,) in db.query(Product.code).filter(Product.curated == 1).all():
