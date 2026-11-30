@@ -585,20 +585,6 @@ def market_indices() -> dict:
     """大盘指数：腾讯优先，东财兜底。"""
     tx = tx_indices_realtime()
     if tx:
-        # 附近5个交易日收盘 sparkline（收盘后由 tabs 缓存冻结，不重复拉）
-        for item in tx:
-            try:
-                RATE.wait()
-                sym = item.get("sym")
-                import requests as _rq
-
-                r = _rq.get(f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,6,qfq", timeout=10)
-                d = r.json().get("data", {}).get(sym, {})
-                arr = d.get("qfqday") or d.get("day") or []
-                closes = [float(row[2]) for row in arr if len(row) >= 3]
-                item["spark"] = closes[-5:]
-            except Exception:
-                continue  # spark 缺失时前端隐藏
         return {"available": True, "indices": tx}
     now = datetime.now()
     hit = _index_cache.get("main")
@@ -1274,7 +1260,12 @@ def bs_daily_kline(code: str, days: int = 1100) -> list[dict] | None:
             return None
         start = (_dt.datetime.now() - _dt.timedelta(days=days)).strftime("%Y-%m-%d")
         end = _dt.datetime.now().strftime("%Y-%m-%d")
-        sym = _tx_prefix(code) + "." + code  # baostock 需要 sh.600519 格式（带点）
+        if "." in code:
+            sym = code  # 已是 sh.600519
+        elif not code.isdigit() and len(code) >= 8:
+            sym = code[:2] + "." + code[2:]  # sh000001 → sh.000001
+        else:
+            sym = _tx_prefix(code) + "." + code  # 600519 → sh.600519
         rs = bs.query_history_k_data_plus(sym, "date,open,high,low,close,volume",
                                           start_date=start, end_date=end, adjustflag="2")
         rows = []
