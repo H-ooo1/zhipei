@@ -44,6 +44,21 @@
       </table>
     </div>
     <div class="card">
+      <h2>数据运维</h2>
+      <p class="tip">K线历史全池落库：所有标的的日K存入本地 MySQL，之后 K 线读取走本地库（0 外部请求）。每天收盘后系统自动增量同步当日数据，无需重复手动操作。</p>
+      <div class="ops-row">
+        <button class="ops" :disabled="sync.running" @click="startSync">
+          {{ sync.running ? '落库进行中…' : '🚀 启动全池K线落库' }}
+        </button>
+        <div v-if="sync.total" class="progress">
+          <div class="bar"><div class="bar-in" :style="{ width: (sync.done / sync.total * 100) + '%' }"></div></div>
+          <span class="ptext">{{ sync.done }} / {{ sync.total }} 标的（失败 {{ sync.failed.length }}）</span>
+        </div>
+        <span v-else class="muted">尚未启动。执行约 1.5~2 小时（限速防风控），可随时关闭页面，后台继续。</span>
+      </div>
+    </div>
+
+    <div class="card">
       <h2>审计日志（最近 100 条）</h2>
       <p class="tip">全部用户的关键动作流水：注册、登录、测评、下单、卖出、复核。</p>
       <table>
@@ -77,6 +92,29 @@ const queue = ref([])
 const checks = ref([])
 const logs = ref([])
 const notes = reactive({})
+const sync = reactive({ running: false, done: 0, total: 0, failed: [] })
+let pollTimer = null
+
+async function refreshSync() {
+  try {
+    const { data } = await api.get('/admin/sync-kline-progress')
+    if (data && data.total) {
+      Object.assign(sync, { running: data.running, done: data.done, total: data.total, failed: data.failed || [] })
+      if (data.running && !pollTimer) pollTimer = setInterval(refreshSync, 5000)
+      if (!data.running && pollTimer) { clearInterval(pollTimer); pollTimer = null }
+    }
+  } catch { /* 静默 */ }
+}
+
+async function startSync() {
+  if (sync.running) return
+  try {
+    await api.post('/admin/sync-kline-history')
+    sync.running = true
+    pollTimer = setInterval(refreshSync, 5000)
+    refreshSync()
+  } catch { /* 静默 */ }
+}
 
 const actionText = {
   register: '注册', login: '登录', submit_assessment: '风险测评',
@@ -102,7 +140,7 @@ async function decide(item, decision) {
   await load()
 }
 
-onMounted(load)
+onMounted(() => { load(); refreshSync() })
 </script>
 
 <style scoped>
@@ -131,4 +169,16 @@ th { color: var(--text-2); font-weight: 600; }
 .a-review { background: var(--tint-amber); color: var(--c-amber); }
 .a-sell { background: var(--tint-red); color: var(--c-red); }
 .detail { color: var(--text-3); font-size: 12px; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+
+<style scoped>
+.ops-row { display: flex; flex-direction: column; gap: 10px; }
+.ops { background: var(--btn-blue); color: #fff; border: 0; border-radius: 8px;
+  padding: 10px 22px; font-size: 14px; font-weight: 600; cursor: pointer; width: fit-content; }
+.ops:disabled { opacity: .6; cursor: not-allowed; }
+.progress { display: flex; align-items: center; gap: 14px; }
+.bar { flex: 1; max-width: 420px; height: 10px; background: var(--bg-subtle); border-radius: 5px; overflow: hidden; }
+.bar-in { height: 100%; background: var(--c-blue); transition: width .4s; }
+.ptext { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.muted { font-size: 12px; color: var(--text-3); }
 </style>
