@@ -937,7 +937,7 @@ def market_tabs() -> dict:
     """行情页聚合数据：各数据源并行拉取（缓存 60 秒）。"""
     now = datetime.now()
     hit = _tabs_cache.get("tabs")
-    if hit and (now - hit[0]).total_seconds() < _cache_ttl(SPOT_TTL):
+    if hit and (now - hit[0]).total_seconds() < hit[2]:
         return hit[1]
 
     from concurrent.futures import ThreadPoolExecutor
@@ -965,7 +965,11 @@ def market_tabs() -> dict:
         "concepts": concepts,
         "stock_rank": rank,
     }
-    _tabs_cache["tabs"] = (now, payload)
+    # 质量分级缓存：关键块齐全 → 收盘冻结TTL；残缺 → 短缓存60s（避免坏payload冻结一整天）
+    ok = (payload.get("indices", {}).get("available")
+          and payload.get("boards", {}).get("available")
+          and payload.get("concepts", {}).get("available"))
+    _tabs_cache["tabs"] = (now, payload, _cache_ttl(SPOT_TTL) if ok else SPOT_TTL)
     return payload
 
 
