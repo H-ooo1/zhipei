@@ -92,14 +92,16 @@ def single_profile(product_id: int, user: User = Depends(get_current_user), db: 
 
 
 @quant_router.get("/kline/{product_id}", summary="K线数据（日K近3年/周K/月K/分时，OHLCV）")
-def kline(product_id: int, period: str = "daily",
+def kline(product_id: int, period: str = "daily", adjust: str = "qfq",
           user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if period not in ("daily", "weekly", "monthly", "minute"):
         raise HTTPException(400, "period 仅支持 daily / weekly / monthly / minute")
     p = db.get(Product, product_id)
     if not p:
         raise HTTPException(404, "产品不存在")
-    return quant.get_kline(p.code, p.product_type, period)
+    if adjust not in ("qfq", "none"):
+        raise HTTPException(400, 'adjust 仅支持 qfq / none')
+    return quant.get_kline(p.code, p.product_type, period, adjust=adjust)
 
 
 @quant_router.get("/realtime/{product_id}", summary="实时行情快照（最新价/涨跌幅/量比/换手率/成交额）")

@@ -57,6 +57,9 @@
           <button class="mini" :class="{ on: detail.period === 'daily' }" @click="setPeriod('daily')">日K</button>
           <button class="mini" :class="{ on: detail.period === 'weekly' }" @click="setPeriod('weekly')">周K</button>
           <button class="mini" :class="{ on: detail.period === 'monthly' }" @click="setPeriod('monthly')">月K</button>
+          <span class="adj-div"></span>
+          <button class="mini" :class="{ on: adjust === 'qfq' }" @click="setAdjust('qfq')">前复权</button>
+          <button class="mini" :class="{ on: adjust === 'none' }" @click="setAdjust('none')">不复权</button>
           <button class="mini" :class="{ on: detail.period === 'minute' }" @click="setPeriod('minute')">分时</button>
           <label class="ind-toggle"><input type="checkbox" v-model="showMA" /> MA</label>
           <label class="ind-toggle"><input type="checkbox" v-model="showBOLL" /> BOLL</label>
@@ -581,6 +584,14 @@ const lastPriceLabel = computed(() => {
   return p == null ? '' : (p >= 100 ? p.toFixed(1) : p.toFixed(2))
 })
 
+const adjust = ref(localStorage.getItem('quant_adjust') || 'qfq')
+
+function setAdjust(a) {
+  adjust.value = a
+  localStorage.setItem('quant_adjust', a)
+  if (detail.value?.product) loadDetail(detail.value.product.id, detail.value.period)
+}
+
 const selIdx = ref(-1)
 
 const priceUp = computed(() => (detail.value?.rt?.change_pct ?? 0) >= 0)
@@ -675,7 +686,7 @@ async function loadDetail(pid, period) {
   detail.value.loading = true
   detail.value.error = ''
   try {
-    const { data } = await api.get(`/quant/kline/${pid}`, { params: { period } })
+    const { data } = await api.get(`/quant/kline/${pid}`, { params: { period, adjust: adjust.value } })
     detail.value.bars = data.bars
     detail.value.data_source = data.data_source
     selIdx.value = -1
@@ -805,6 +816,7 @@ onBeforeUnmount(() => {
 .curated { font-size: 11px; color: var(--c-blue); background: var(--tint-blue); border-radius: 8px; padding: 1px 6px; margin-left: 4px; }
 .ops { display: flex; align-items: center; gap: 10px; }
 .price { font-size: 13px; color: var(--text-2); }
+.adj-div { width: 1px; height: 16px; background: var(--border); margin: 0 6px; }
 .mini { border: 1px solid var(--border-strong); background: var(--bg-card); border-radius: 8px; padding: 4px 12px; cursor: pointer; font-size: 12px; color: var(--text-2); }
 .mini.star.on { background: var(--tint-amber); border-color: var(--tint-amber); color: var(--c-amber); }
 .empty { color: var(--text-3); font-size: 14px; padding: 10px 0; }

@@ -415,11 +415,10 @@ def portfolio_curve(user: User = Depends(get_current_user), db: Session = Depend
     days = sorted(d for d in all_days if (not first_day or _dt.date.fromisoformat(d) >= first_day))
 
     points = []
-    cum_realized = 0.0
+    INITIAL_CASH = 1000000.0
     for d in days:
         holdings_value = 0.0
-        net_invest = 0.0
-        realized_to_date = 0.0
+        cash = INITIAL_CASH  # 现金按真实流水回放：初始100万 - 买入(本金+佣金) + 卖出(市值-佣金)
         for pid, ts in by_product.items():
             cal = calendars.get(pid, {})
             qty = 0.0
@@ -427,19 +426,17 @@ def portfolio_curve(user: User = Depends(get_current_user), db: Session = Depend
                 tdate = t.created_at.date().isoformat() if t.created_at else ""
                 if tdate <= d and t.direction == "buy":
                     qty += t.quantity
-                    net_invest += t.amount
+                    cash -= (t.amount + (t.commission or 0))
                 elif tdate <= d and t.direction == "sell":
                     qty -= t.quantity
-                    net_invest -= t.amount
-                    realized_to_date += (t.realized_pnl or 0)
+                    cash += (t.amount - (t.commission or 0))
             if qty > 1e-9 and d in cal:
                 holdings_value += qty * cal[d]
-        cum_realized = realized_to_date
-        net = holdings_value + realized_to_date
-        pnl = round(net - net_invest, 2)
-        points.append({"date": d, "net_invest": round(net_invest, 2),
-                       "value": round(net, 2), "pnl": pnl})
-    return {"available": True, "points": points}
+        net = cash + holdings_value  # 账户总资产 = 现金 + 持仓市值
+        pnl = round(net - INITIAL_CASH, 2)
+        points.append({"date": d, "net_invest": round(INITIAL_CASH, 2),
+                       "value": round(net, 2), "pnl": pnl, "cash": round(cash, 2)})
+    return {"available": True, "initial_cash": INITIAL_CASH, "points": points}
 
 
 @router.get("/api/positions", summary="我的持仓（费用揭示：佣金+管理费，含费/不含费盈亏对比）")
@@ -524,6 +521,9 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
     position.principal = round(avg_cost * position.quantity, 2)
     position.commission_paid = round(position.commission_paid + commission, 2)
     position.realized_pnl = round(position.realized_pnl + realized, 2)
+    # 全部卖出 → 删除持仓记录（避免 0 股残留行）
+    if position.quantity <= 1e-9:
+        db.delete(position)
     # 卖出回款入账：卖出市值 - 卖出佣金（盈亏已含在市值里）
     if hasattr(user, "balance"):
         user.balance = round(user.balance + sell_amount - commission, 2)

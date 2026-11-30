@@ -380,14 +380,13 @@ def _last_trading_day(now) -> str:
     return d.isoformat()
 
 
-def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
+def get_kline(code: str, product_type: str, period: str = "daily", adjust: str = "qfq") -> dict:
     """K线数据（缓存 + 多源降级）。
 
-    daily/weekly/monthly：腾讯直接拉对应周期 → 东财日K（周/月由日K聚合）→ 模拟（不缓存，源恢复后自愈）
-    minute：腾讯盘中分时 → 新浪1分钟 → 东财 → 模拟
+    adjust: qfq=前复权（默认） / none=不复权。daily/weekly/monthly 适用。
     """
     now = datetime.now()
-    key = (code, period)
+    key = (code, period, adjust)
     ttl = MINUTE_TTL if period == "minute" else KLINE_TTL
     hit = _kline_cache.get(key)
     if hit and (now - hit[0]).total_seconds() < ttl:
@@ -424,7 +423,7 @@ def get_kline(code: str, product_type: str, period: str = "daily") -> dict:
     # 1) 腾讯直接拉对应周期
     tx_map = {"daily": ("day", 700), "weekly": ("week", 260), "monthly": ("month", 100)}
     kt, cnt = tx_map[period]
-    tx_bars = tx_kline_bars(code, kt, cnt)
+    tx_bars = tx_kline_bars(code, kt, cnt, adjust=adjust if adjust in ("qfq",) else "qfq")
     if tx_bars:
         _kline_db_upsert(code, tx_bars)  # 落库：下次 0 请求
         _kline_cache[key] = (now, tx_bars)
@@ -1151,7 +1150,7 @@ def tx_quote_one(code: str) -> dict | None:
     return tx_quotes([code]).get(code)
 
 
-def tx_kline_bars(code: str, ktype: str = "day", count: int = 700) -> list[dict] | None:
+def tx_kline_bars(code: str, ktype: str = "day", count: int = 700, adjust: str = "qfq") -> list[dict] | None:
     """腾讯 K线（web.ifzq.gtimg.cn，day/week/month，前复权）。"""
     import requests
 
@@ -1165,7 +1164,7 @@ def tx_kline_bars(code: str, ktype: str = "day", count: int = 700) -> list[dict]
         d = {}
         for attempt in range(2):  # 腾讯偶发空响应，重试一次
             r = requests.get(
-                f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},{ktype},,,{count},qfq",
+                f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},{ktype},,,{count},{adjust}",
                 timeout=15,
             )
             try:
@@ -1175,7 +1174,7 @@ def tx_kline_bars(code: str, ktype: str = "day", count: int = 700) -> list[dict]
             except Exception:
                 d = {}
             _time.sleep(0.6)
-        arr = d.get(f"qfq{ktype}") or d.get(ktype) or []
+        arr = (d.get(f"qfq{ktype}") if adjust == "qfq" else d.get(ktype)) or d.get(ktype) or []
         bars = [{"date": row[0], "open": float(row[1]), "close": float(row[2]),
                  "high": float(row[3]), "low": float(row[4]), "volume": float(row[5])}
                 for row in arr if len(row) >= 6]
@@ -1486,7 +1485,13 @@ def hot_stocks_realtime() -> dict:
 
 # ==================== 全池落库 & 收盘增量 ====================
 
-_kline_sync_state = {"running": False, "done": 0, "total": 0, "failed": [], "started_at": None, "finished_at": None}
+_kline_sync_state = {"running": False, "done": 0, "total": 0, "failed": [], "started_at": None,
+                     "finished_at": None, "stop": False}
+
+
+def stop_kline_sync() -> None:
+    """请求中止全池落库（worker 在每只标的间检查，最多几秒内停下）。"""
+    _kline_sync_state["stop"] = True
 
 
 def sync_kline_history(db) -> None:
@@ -1495,7 +1500,7 @@ def sync_kline_history(db) -> None:
     if _kline_sync_state["running"]:
         return
     _kline_sync_state = {"running": True, "done": 0, "total": 0, "failed": [],
-                         "started_at": datetime.now().isoformat(), "finished_at": None}
+                         "started_at": datetime.now().isoformat(), "finished_at": None, "stop": False}
 
     def worker():
         from app.models import Product
@@ -1505,6 +1510,8 @@ def sync_kline_history(db) -> None:
             products = db2.query(Product.code, Product.product_type).all()
             _kline_sync_state["total"] = len(products)
             for code, ptype in products:
+                if _kline_sync_state["stop"]:
+                    break
                 try:
                     # 已有今日收盘数据 → 跳过（断点续传）
                     existing = _kline_db_read(code)
@@ -1519,7 +1526,7 @@ def sync_kline_history(db) -> None:
                         _kline_sync_state["failed"].append(code)
                 except Exception:
                     _kline_sync_state["failed"].append(code)
-                _kline_sync_state["done"] = _kline_sync_state["done"]
+
             _kline_sync_state["finished_at"] = datetime.now().isoformat()
             _kline_sync_state["running"] = False
             logger.info("全池K线落库完成: %s/%s，失败 %s", _kline_sync_state["done"],

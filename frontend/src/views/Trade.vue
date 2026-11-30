@@ -63,11 +63,16 @@
           <p class="estimate" v-if="selected && lots > 0">
             买入 {{ lots * 100 }} 股 ｜ 预估金额 ¥{{ buyAmount.toFixed(2) }} ｜ 预估佣金 ¥{{ (buyAmount * selected.commission_rate).toFixed(2) }}
           </p>
+          <p class="estimate" v-if="preview">
+            将扣款 <b>¥{{ preview.total.toFixed(2) }}</b>（含佣金）
+            <span :class="preview.ok ? 'left-ok' : 'left-bad'">剩余 ¥{{ preview.left.toFixed(2) }}</span>
+            <span v-if="!preview.ok" class="bad">余额不足</span>
+          </p>
           <label v-if="preJudge && preJudge.cls === 'warn'" class="ack">
             <input type="checkbox" v-model="riskAcked" :disabled="busy" />
             我已理解该产品超出我的风险承受等级一级的后果，自愿承担相应风险
           </label>
-          <button class="btn" :disabled="busy || !selected || (preJudge && preJudge.cls === 'warn' && !riskAcked)" @click="placeOrder">
+          <button class="btn" :disabled="busy || !selected || (preJudge && preJudge.cls === 'warn' && !riskAcked) || (preview && !preview.ok)" @click="placeOrder">
             {{ busy ? 'AI 分析中…(约20秒)' : '提交适配检查并买入' }}
           </button>
           <p v-if="error" class="submit-error">{{ error }}</p>
@@ -177,6 +182,16 @@ const showToast = (msg) => {
 
 const fb = ref(null)
 const riskAcked = ref(false)
+const balance = ref(1000000)
+const preview = computed(() => {
+  if (!selectedId.value || !lots.value) return null
+  const p = products.value.find((x) => x.id === selectedId.value)
+  if (!p) return null
+  const amount = p.latest_price * lots.value * 100
+  const fee = amount * (p.commission_rate || 0.0003)
+  const total = amount + fee
+  return { total, left: balance.value - total, ok: total <= balance.value }
+})
 
 async function sendFb(v) {
   if (fb.value !== null || !result.value?.check_id) return
@@ -344,6 +359,10 @@ watch(side, (v) => {
 })
 
 onMounted(async () => {
+  try {
+    const { data: st } = await api.get('/adaptation/stats')
+    balance.value = st.balance ?? 1000000
+  } catch { /* 静默 */ }
   // 精选池加载：后端短暂不可用时自动重试（最多3次）
   for (let i = 0; i < 3; i++) {
     try {
@@ -443,4 +462,10 @@ input, select { width: 100%; padding: 9px 12px; border: 1px solid var(--border-s
 h2 { font-size: 17px; }
 .up { color: var(--c-red); font-weight: 600; }
 .down { color: var(--c-green); font-weight: 600; }
+</style>
+
+<style scoped>
+.left-ok { color: var(--c-green); margin-left: 8px; }
+.left-bad { color: var(--c-red); margin-left: 8px; font-weight: 600; }
+.bad { color: var(--c-red); margin-left: 8px; font-weight: 600; }
 </style>

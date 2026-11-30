@@ -49,9 +49,12 @@
       <h2>数据运维</h2>
       <p class="tip">K线历史全池落库：所有标的的日K存入本地 MySQL，之后 K 线读取走本地库（0 外部请求）。每天收盘后系统自动增量同步当日数据，无需重复手动操作。</p>
       <div class="ops-row">
-        <button class="ops" :disabled="sync.running" @click="startSync">
-          {{ sync.running ? '落库进行中…' : '🚀 启动全池K线落库' }}
-        </button>
+        <div class="ops-row2">
+          <button class="ops" :disabled="sync.running" @click="startSync">
+            {{ sync.running ? '落库进行中…' : '🚀 启动全池K线落库' }}
+          </button>
+          <button v-if="sync.running" class="ops stop" @click="stopSync">⏹ 中止落库</button>
+        </div>
         <div v-if="sync.total" class="progress">
           <div class="bar"><div class="bar-in" :style="{ width: (sync.done / sync.total * 100) + '%' }"></div></div>
           <span class="ptext">{{ sync.done }} / {{ sync.total }} 标的（失败 {{ sync.failed.length }}）</span>
@@ -105,6 +108,13 @@ async function refreshSync() {
       if (data.running && !pollTimer) pollTimer = setInterval(refreshSync, 5000)
       if (!data.running && pollTimer) { clearInterval(pollTimer); pollTimer = null }
     }
+  } catch { /* 静默 */ }
+}
+
+async function stopSync() {
+  try {
+    await api.post('/admin/sync-kline-stop')
+    refreshSync()
   } catch { /* 静默 */ }
 }
 
@@ -178,6 +188,8 @@ th { color: var(--text-2); font-weight: 600; }
 .ops { background: var(--btn-blue); color: #fff; border: 0; border-radius: 8px;
   padding: 10px 22px; font-size: 14px; font-weight: 600; cursor: pointer; width: fit-content; }
 .ops:disabled { opacity: .6; cursor: not-allowed; }
+.ops-row2 { display: flex; gap: 10px; }
+.ops.stop { background: var(--c-red); }
 .progress { display: flex; align-items: center; gap: 14px; }
 .bar { flex: 1; max-width: 420px; height: 10px; background: var(--bg-subtle); border-radius: 5px; overflow: hidden; }
 .bar-in { height: 100%; background: var(--c-blue); transition: width .4s; }

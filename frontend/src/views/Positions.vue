@@ -125,7 +125,8 @@
           <th>产品</th><th>股数</th><th>适配</th><th>本金(不含费)</th><th>佣金</th><th>管理费</th>
           <th>最新价</th><th>市值</th><th>不含费盈亏</th><th>含费盈亏</th><th>总费用</th>
         </tr>
-      </thead>
+      <th>操作</th>
+        </thead>
       <tbody>
         <tr v-for="p in positions" :key="p.position_id" class="stock-row"
             :title="'点击查看 ' + p.name + ' 详情'" @click="viewStock(p.product_id)">
@@ -141,7 +142,8 @@
           <td :class="pnlClass(p.pnl_ex_fee)">¥{{ p.pnl_ex_fee.toFixed(2) }}</td>
           <td :class="pnlClass(p.pnl_in_fee)">¥{{ p.pnl_in_fee.toFixed(2) }}</td>
           <td class="erosion">¥{{ p.total_fee.toFixed(2) }}</td>
-        </tr>
+            <td><button class="flatten" @click="flatten(p)">清仓</button></td>
+          </tr>
       </tbody>
     </table>
 
@@ -209,6 +211,15 @@ async function genMonthly() {
     else Object.assign(monthly, data)
   } catch { mError.value = '生成失败，请重试' }
   mLoading.value = false
+}
+
+async function flatten(p) {
+  if (!confirm(`清仓 ${p.code} ${p.name}（${p.quantity} 股）？卖出将按最新价成交并扣佣金。`)) return
+  try {
+    const { data } = await api.post('/sell', { product_id: p.product_id, shares: p.quantity })
+    alert(data.message + `｜回款后可用资金 ¥${data.balance}`)
+    await load()
+  } catch { /* 静默 */ }
 }
 
 function exportCsv() {

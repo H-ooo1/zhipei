@@ -136,6 +136,14 @@ def start_sync(reviewer: User = Depends(require_reviewer), db: Session = Depends
     return {"ok": True, "message": f"全池落库已启动（{before} 只标的），限速执行约 1.5~2 小时"}
 
 
+@router.post("/sync-kline-stop", summary="中止全池落库（几秒内停下，断点续传可重启）")
+def stop_sync(reviewer: User = Depends(require_reviewer)):
+    from app.services.quant import stop_kline_sync
+
+    stop_kline_sync()
+    return {"ok": True, "message": "已发出中止请求，落库将在几秒内停下"}
+
+
 @router.get("/sync-kline-progress", summary="全池落库进度查询")
 def sync_progress(reviewer: User = Depends(require_reviewer)):
     from app.services.quant import sync_kline_progress

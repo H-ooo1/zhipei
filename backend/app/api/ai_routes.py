@@ -96,8 +96,13 @@ def monthly_report(user: User = Depends(get_current_user), db: Session = Depends
     positions = db.query(Position).filter(Position.user_id == user.id).all()
     latest = (db.query(RiskAssessment).filter(RiskAssessment.user_id == user.id)
               .order_by(RiskAssessment.assessed_at.desc()).first())
+    market_value = sum((p.latest_price or 0) * p.quantity for p in positions)
+    balance = getattr(user, "balance", 1000000.0)
 
     ctx = {
+        "月末可用现金": round(balance, 2),
+        "持仓市值(最新价)": round(market_value, 2),
+        "账户总资产": round(balance + market_value, 2),
         "本月买入笔数": len(buys),
         "本月卖出笔数": len(sells),
         "本月买入金额": round(sum(t.amount for t in buys), 2),
