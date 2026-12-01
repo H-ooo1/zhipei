@@ -638,6 +638,13 @@ def board_sectors() -> dict:
             rows = sina["all"]
             return {"available": True, "top_gainers": rows[:20], "top_losers": rows[-20:][::-1],
                     "all": rows, "source": "sina"}
+        # 双源都失败 → 用最后一份成功缓存兜底（板块涨跌一天内形态稳定，优于空白）
+        stale = _sector_cache.get("industry")
+        if stale:
+            rows = stale[1]
+            return {"available": True, "top_gainers": rows[:20], "top_losers": rows[-20:][::-1],
+                    "all": rows, "source": "sina", "stale_since": stale[0].isoformat(),
+                    "message": f"实时源暂不可用，展示最近一次数据（{stale[0].strftime('%m-%d %H:%M')}）"}
         return {"available": False, "top_gainers": [], "top_losers": [], "all": [],
                 "message": "板块数据源暂不可用（东财风控中）"}
 
