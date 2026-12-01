@@ -34,9 +34,11 @@ def _fetch_akshare(code: str, product_type: str) -> list[float] | None:
         end = datetime.now().strftime("%Y%m%d")
         start = (datetime.now() - timedelta(days=HISTORY_DAYS)).strftime("%Y%m%d")
         if product_type == "stock":
+            RATE.wait()  # 全局限速
             df = ak.stock_zh_a_hist(symbol=code, period="daily",
                                     start_date=start, end_date=end, adjust="qfq")
         else:  # ETF / 基金
+            RATE.wait()  # 全局限速
             df = ak.fund_etf_hist_em(symbol=code, period="daily",
                                      start_date=start, end_date=end, adjust="qfq")
         closes = df["收盘"].astype(float).tolist()
@@ -193,9 +195,11 @@ def _kline_daily(code: str, product_type: str) -> list[dict] | None:
         end = datetime.now().strftime("%Y%m%d")
         start = (datetime.now() - timedelta(days=1100)).strftime("%Y%m%d")  # 约3年，支持回看
         if product_type == "stock":
+            RATE.wait()  # 全局限速
             df = ak.stock_zh_a_hist(symbol=code, period="daily",
                                     start_date=start, end_date=end, adjust="qfq")
         else:
+            RATE.wait()  # 全局限速
             df = ak.fund_etf_hist_em(symbol=code, period="daily",
                                      start_date=start, end_date=end, adjust="qfq")
         bars = [
@@ -216,8 +220,10 @@ def _kline_minute(code: str, product_type: str) -> list[dict] | None:
         import akshare as ak
 
         if product_type == "stock":
+            RATE.wait()  # 全局限速
             df = ak.stock_zh_a_hist_min_em(symbol=code, period="1", adjust="")
         else:
+            RATE.wait()  # 全局限速
             df = ak.fund_etf_hist_min_em(symbol=code, period="1", adjust="")
         rows = [
             {"date": str(r["时间"])[-5:] if "时间" in r else str(r.iloc[0])[-5:],
@@ -482,6 +488,8 @@ def _pull_spot(product_type: str) -> dict[str, dict] | None:
     try:
         import akshare as ak
 
+        RATE.wait()  # 全局限速
+        RATE.wait()  # 全局限速
         df = ak.stock_zh_a_spot_em() if product_type == "stock" else ak.fund_etf_spot_em()
         data = {}
         for _, r in df.iterrows():
@@ -593,6 +601,7 @@ def market_indices() -> dict:
     try:
         import akshare as ak
 
+        RATE.wait()  # 全局限速
         df = ak.stock_zh_index_spot_em(symbol="沪深重要指数")
         want = {"上证指数", "深证成指", "创业板指", "科创50", "沪深300", "中证500"}
         indices = []
@@ -623,6 +632,7 @@ def board_sectors() -> dict:
     try:
         import akshare as ak
 
+        RATE.wait()  # 全局限速
         df = ak.stock_board_industry_name_em()
         rows = [{"name": str(r["板块名称"]), "change_pct": _f(r.get("涨跌幅"))}
                 for _, r in df.iterrows() if r.get("涨跌幅") == r.get("涨跌幅")]
@@ -662,6 +672,7 @@ def stock_fund_flow(code: str) -> dict:
     try:
         import akshare as ak
 
+        RATE.wait()  # 全局限速
         df = ak.stock_individual_fund_flow(stock=code, market=_flow_market(code))
         latest = df.iloc[-1]
         payload = {
@@ -721,6 +732,7 @@ def sector_fund_flow_rank() -> dict:
     try:
         import akshare as ak
 
+        RATE.wait()  # 全局限速
         df = ak.stock_sector_fund_flow_rank(indicator="今日", sector_type="行业资金流")
         rows = [{"name": str(r["名称"]), "main_net": _f(r.get("今日主力净流入-净额")),
                  "main_pct": _f(r.get("今日主力净流入最大股"))}
@@ -785,6 +797,7 @@ def bid_ask_depth(code: str) -> dict:
     try:
         import akshare as ak
 
+        RATE.wait()  # 全局限速
         df = ak.stock_bid_ask_em(symbol=code)
         kv = {str(r["item"]): r["value"] for _, r in df.iterrows()}
         depth = {
@@ -837,6 +850,7 @@ def market_fund_flow_today() -> dict | None:
     try:
         import akshare as ak
 
+        RATE.wait()  # 全局限速
         df = ak.stock_market_fund_flow()
         latest = df.iloc[-1]
         prev = df.iloc[-2] if len(df) >= 2 else None
@@ -947,6 +961,7 @@ def board_concepts() -> dict:
     try:
         import akshare as ak
 
+        RATE.wait()  # 全局限速
         df = ak.stock_board_concept_name_em()
         rows = [{"name": str(r["板块名称"]), "change_pct": _f(r.get("涨跌幅"))}
                 for _, r in df.iterrows() if r.get("涨跌幅") == r.get("涨跌幅")]
@@ -1016,6 +1031,7 @@ def index_minute(name: str, symbol: str) -> dict | None:
     try:
         import akshare as ak
 
+        RATE.wait()  # 全局限速
         df = ak.stock_zh_index_hist_min_em(symbol=symbol, period="1")
         points = [{"t": str(r["时间"])[-5:], "close": float(r["收盘"])}
                   for _, r in df.iterrows()]
@@ -1030,6 +1046,7 @@ def board_minute(name: str) -> dict | None:
     try:
         import akshare as ak
 
+        RATE.wait()  # 全局限速
         df = ak.stock_board_industry_hist_min_em(symbol=name, period="1")
         points = [{"t": str(r["时间"])[-5:], "close": float(r["收盘"])}
                   for _, r in df.iterrows()]
@@ -1237,6 +1254,7 @@ def tx_index_minutes(symbol: str) -> list[dict] | None:
     import requests
 
     try:
+        RATE.wait()  # 全局限速
         r = requests.get(f"https://web.ifzq.gtimg.cn/appstock/app/minute/queryPro?code={symbol}", timeout=15)
         node = r.json().get("data", {}).get(symbol, {})
         if not isinstance(node, dict):
@@ -1394,6 +1412,7 @@ def tx_indices_realtime() -> list[dict]:
     out = []
     try:
         q = ",".join(s for _, s in pairs)
+        RATE.wait()  # 全局限速
         resp = requests.get(f"http://qt.gtimg.cn/q={q}", timeout=10)
         text = resp.content.decode("gbk", errors="replace")
         by_sym = {}
@@ -1429,6 +1448,7 @@ def sina_sectors(kind: str = "industry") -> dict:
     try:
         import akshare as ak
 
+        RATE.wait()  # 全局限速
         df = ak.stock_sector_spot(indicator=SINA_SECTOR_INDICATOR[kind])
         rows = []
         for _, r in df.iterrows():
@@ -1465,6 +1485,7 @@ def sina_sectors(kind: str = "industry") -> dict:
     try:
         import akshare as ak
 
+        RATE.wait()  # 全局限速
         df = ak.stock_sector_spot(indicator=SINA_SECTOR_INDICATOR[kind])
         rows = []
         for _, r in df.iterrows():
