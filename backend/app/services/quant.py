@@ -732,12 +732,47 @@ def sector_fund_flow_rank() -> dict:
         _save_flow_snapshot(payload)
         return {"available": True, **payload}
     except Exception as exc:
-        logger.warning("板块资金流拉取失败，尝试本地快照: %s", exc)
+        logger.warning("东财板块资金流失败，尝试同花顺: %s", exc)
+        # 第二源：同花顺（独立数据源，主力净流入口径略有差异但方向一致）
+        ths = _ths_sector_flow()
+        if ths:
+            payload = {"top_inflow": ths[:20], "top_outflow": ths[-20:][::-1]}
+            _sector_cache["flow"] = (now, payload)
+            _save_flow_snapshot(payload)
+            return {"available": True, "source": "ths", **payload}
         _sector_fail_until["flow"] = now + timedelta(minutes=60)
         snap = _load_flow_snapshot()
         if snap:
             return {"available": True, **snap}
         return {"available": False, "top_inflow": [], "top_outflow": [], "message": "行情源不可用"}
+
+
+def _ths_sector_flow() -> list[dict] | None:
+    """同花顺行业资金流（净额单位亿 → 统一换算为元，与东财口径一致）。"""
+    if not BREAKER.can_use("ths_flow"):
+        return None
+    try:
+        import akshare as ak
+
+        df = ak.stock_fund_flow_industry(symbol="即时")
+        rows = []
+        for _, r in df.iterrows():
+            net = _f(r.get("净额"))  # 亿
+            name = str(r.get("行业", "")).strip()
+            if net is None or not name:
+                continue
+            rows.append({"name": name, "main_net": round(net * 1e8, 0),
+                         "main_pct": _f(r.get("行业-涨跌幅"))})
+        if len(rows) < 10:
+            BREAKER.record_fail("ths_flow")
+            return None
+        rows.sort(key=lambda x: x["main_net"], reverse=True)
+        BREAKER.record_ok("ths_flow")
+        return rows
+    except Exception as exc:
+        BREAKER.record_fail("ths_flow")
+        logger.warning("同花顺资金流拉取失败: %s", exc)
+        return None
 
 
 def bid_ask_depth(code: str) -> dict:
