@@ -1513,6 +1513,9 @@ def sync_kline_history(db) -> None:
             for code, ptype in products:
                 if _kline_sync_state["stop"]:
                     break
+                if code.startswith(("92", "43", "83", "87")):
+                    _kline_sync_state["done"] += 1  # 北交所标的：数据源生态不支持，跳过不计失败
+                    continue
                 try:
                     # 已有今日收盘数据 → 跳过（断点续传）
                     existing = _kline_db_read(code)
