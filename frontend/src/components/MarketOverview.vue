@@ -29,7 +29,10 @@
       <!-- 双面板：板块强弱 | 主力资金 -->
       <div class="panels">
         <div class="panel">
-          <p class="p-title">板块强弱 <span class="p-src">{{ market.sectors.source === 'sina' ? '新浪' : '东财' }}</span></p>
+          <p class="p-title">板块强弱
+            <span class="p-src">{{ market.sectors.source === 'sina' ? '新浪' : '东财' }}</span>
+            <span v-if="market.sectors.stale_since" class="p-stale">⚠ 数据截至 {{ market.sectors.stale_since.slice(5, 16).replace('T', ' ') }}</span>
+          </p>
           <div class="p-cols">
             <div class="p-col">
               <p class="p-k up">▲ 领涨</p>
@@ -113,6 +116,7 @@ onBeforeUnmount(() => clearInterval(timer))
 .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
 .panel { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
 .p-title { font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 8px; }
+.p-stale { font-size: 11px; color: var(--c-amber); margin-left: 8px; }
 .p-src { font-size: 11px; color: var(--text-3); font-weight: 400; margin-left: 6px; }
 .p-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .p-k { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
