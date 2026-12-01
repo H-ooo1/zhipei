@@ -754,6 +754,7 @@ def _ths_sector_flow() -> list[dict] | None:
     try:
         import akshare as ak
 
+        RATE.wait()  # 全局限速（拟人化节奏）
         df = ak.stock_fund_flow_industry(symbol="即时")
         rows = []
         for _, r in df.iterrows():
