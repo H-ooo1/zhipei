@@ -465,11 +465,11 @@ def portfolio_curve(user: User = Depends(get_current_user), db: Session = Depend
             if cand:
                 bench_bars = cand
                 break
-        if not bench_bars:  # 指数不在产品池，落库不会覆盖 → 按需拉一次并落库
-            tx = quant.tx_kline_bars("000300", "day", 400)
-            if tx:
-                quant._kline_db_upsert("000300", tx)
-                bench_bars = tx
+        if not bench_bars:  # 指数不在产品池，落库不会覆盖 → 按需拉取并落库（Baostock 官方协议支持指数）
+            bs_bars = quant.bs_daily_kline("sh000300")
+            if bs_bars:
+                quant._kline_db_upsert("000300", bs_bars)
+                bench_bars = bs_bars
         if bench_bars:
             by_date = {b["date"]: b["close"] for b in bench_bars}
             base = next((by_date[d] for d in [p["date"] for p in points] if d in by_date), None)
