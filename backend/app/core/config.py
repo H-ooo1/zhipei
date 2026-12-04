@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     database_url: str = "mysql+pymysql://root:@localhost:3306/zhipei?charset=utf8mb4"
     llm_api_key: str = ""
     llm_base_url: str = "https://open.bigmodel.cn/api/paas/v4"
-    llm_model: str = "glm-4-flash"
+    llm_model: str = "glm-4.7-flash"  # 官方免费档升级版: 200K上下文, 编程SOTA, 同为零费率
     secret_key: str = ""  # JWT 签名密钥，生产环境必须配置
 
     class Config:
