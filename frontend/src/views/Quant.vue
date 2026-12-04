@@ -841,6 +841,10 @@ watch(() => detail.value?.product, (p) => {
   if (p) refreshRealtime(p.id)
 })
 
+watch(() => detail.value === null, (gone) => {
+  if (gone) clearInterval(refreshTimer)  // 收起详情 → 停止实时轮询
+})
+
 onBeforeUnmount(() => {
   clearInterval(refreshTimer)
 })
