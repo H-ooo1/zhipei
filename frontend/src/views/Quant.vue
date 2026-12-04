@@ -704,7 +704,18 @@ async function loadFlow(pid) {
 
 function startAutoRefresh(p) {
   clearInterval(refreshTimer)
+  // 收盘后（数据冻结）不轮询——保持收盘时快照即可，开盘自动恢复
+  const isMarketOpen = () => {
+    const now = new Date()
+    const day = now.getDay()
+    const hm = now.getHours() * 60 + now.getMinutes()
+    const am = hm >= 9 * 60 + 30 && hm <= 11 * 60 + 30
+    const pm = hm >= 13 * 60 && hm <= 15 * 60
+    return day >= 1 && day <= 5 && (am || pm)
+  }
   refreshTimer = setInterval(() => {
+    if (!isMarketOpen()) return  // 收盘/周末：跳过刷新，保持快照
+    if (document.hidden) return  // 页面不可见时也跳过（省资源）
     if (detail.value && detail.value.code === p.code) {
       refreshRealtime(p.id)
       loadDepth(p.id)   // 盘口 TTL 15 秒，跟着实时条一起刷
