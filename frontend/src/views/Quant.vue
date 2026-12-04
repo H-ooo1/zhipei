@@ -83,7 +83,7 @@
         <!-- 行情条：官方式大字现价 + 高低开/量比/换手/额 -->
         <div class="kq-bar">
           <div class="kq-price">
-            <p class="big" :class="priceUp ? 'up' : 'down'">{{ detail.rt?.price ?? selected.latest_price }}</p>
+            <p class="big" :class="priceUp ? 'up' : 'down'">{{ detail.rt?.price ?? detail.latest_price }}</p>
             <p class="chg" :class="priceUp ? 'up' : 'down'">
               {{ (detail.rt?.change_pct ?? 0) >= 0 ? '+' : '' }}{{ detail.rt?.change_pct ?? 0 }}%
             </p>

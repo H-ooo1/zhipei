@@ -207,6 +207,7 @@ const loadError = ref('')
 const searchQ = ref('')
 const searchResults = ref([])
 const searching = ref(false)
+const searchError = ref('')
 let searchTimer = null
 const side = ref('buy')
 const lots = ref(1)

@@ -75,6 +75,20 @@ import ProfileCard from '../components/ProfileCard.vue'
 
 const router = useRouter()
 const watchlist = ref([])
+const aiLoading = ref(false)
+const aiText = ref('')
+const aiSource = ref('')
+
+async function runAnalysis() {
+  aiLoading.value = true
+  aiText.value = ''
+  try {
+    const { data } = await api.post('/ai/watchlist-analysis')
+    aiText.value = data.analysis
+    aiSource.value = data.source
+  } catch { aiText.value = '分析生成失败，稍后再试。' }
+  aiLoading.value = false
+}
 const groupTab = ref('全部')
 const alerts = ref([])
 const newAlert = reactive({ pid: null, dir: 'above', price: null })

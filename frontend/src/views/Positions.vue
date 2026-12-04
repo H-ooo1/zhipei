@@ -168,11 +168,18 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import { useRouter } from 'vue-router'
+
+const router = useRouter()
 import api from '../api'
 
 const positions = ref([])
 const loading = ref(true)
 const error = ref('')
+
+function viewStock(pid) {
+  router.push({ path: '/quant', query: { pid } })
+}
 const summary = ref(null)
 
 function pnlClass(v) {
