@@ -9,6 +9,7 @@
 import json
 import logging
 import math
+import random
 import threading
 from pathlib import Path
 from datetime import datetime, timedelta
@@ -118,23 +119,50 @@ SPOT_TTL = 60            # 实时快照缓存 1 分钟（轮询折中）
 # ==================== 数据源熔断器（Circuit Breaker） ====================
 
 class RateLimiter:
-    """全局外部请求限速：强制最小间隔（拟人化节奏，从根上避免触发频率风控）。"""
-    _min_interval = 0.8  # 秒
+    """全局外部请求限速（防封核心）：
+    1. 随机抖动：间隔在基准的 ±40% 随机浮动（固定间隔的机器节奏是风控最易识别的特征）；
+    2. 自适应退避：任一源被拒 → 全局基准间隔 ×1.6（上限5s，示弱存活）；
+       连续 20 次成功 → 基准 ×0.85 缓慢回落（下限 0.5s）。"""
+
+    _base = 0.8   # 基准间隔
+    _cur = 0.8    # 当前自适应间隔
     _last = 0.0
+    _ok_streak = 0
+    _lock = threading.Lock()
 
     @classmethod
     def wait(cls):
         import os
+        import random
 
         if os.environ.get('PYTEST_CURRENT_TEST'):
             return  # 测试环境跳过限速
         import time as _t
 
-        now = _t.monotonic()
-        gap = cls._last + cls._min_interval - now
-        if gap > 0:
-            _t.sleep(gap)
-        cls._last = _t.monotonic()
+        with cls._lock:
+            now = _t.monotonic()
+            gap = random.uniform(cls._cur * 0.6, cls._cur * 1.4)  # ±40% 随机抖动
+            wait_s = cls._last + gap - now
+            if wait_s > 0:
+                _t.sleep(wait_s)
+            cls._last = _t.monotonic()
+
+    @classmethod
+    def penalize(cls):
+        """源被拒时调用：拉长全局基准（指数退避）。"""
+        with cls._lock:
+            cls._cur = min(5.0, cls._cur * 1.6)
+            cls._ok_streak = 0
+            logger.info("限速自适应：基准间隔拉长至 %.2fs（源被拒，示弱存活）", cls._cur)
+
+    @classmethod
+    def reward(cls):
+        """连续成功时调用：缓慢回落。"""
+        with cls._lock:
+            cls._ok_streak += 1
+            if cls._ok_streak >= 20 and cls._cur > cls._base:
+                cls._cur = max(cls._base, cls._cur * 0.85)
+                cls._ok_streak = 0
 
 
 RATE = RateLimiter()
@@ -159,8 +187,10 @@ class SourceBreaker:
 
     def record_ok(self, source: str) -> None:
         self._state.pop(source, None)
+        RATE.reward()  # 成功 → 连续成功计数（基准间隔缓慢回落）
 
     def record_fail(self, source: str) -> None:
+        RATE.penalize()  # 被拒 → 全局基准间隔拉长（示弱存活）
         st = self._state.setdefault(source, {"fails": 0, "open_until": None, "step": 0, "last_err": None})
         st["fails"] += 1
         if st["fails"] >= 2:  # 连续失败2次 → 熔断
