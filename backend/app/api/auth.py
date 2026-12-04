@@ -15,6 +15,11 @@ class AuthIn(BaseModel):
     nickname: str | None = Field(default=None, max_length=50)
 
 
+class LoginIn(BaseModel):
+    username: str = Field(min_length=1, max_length=50)  # 登录支持昵称（如 "H."），放宽最短限制
+    password: str = Field(min_length=6, max_length=64)
+
+
 @router.post("/register", summary="注册（用户名 + 密码）")
 def register(body: AuthIn, db: Session = Depends(get_db)):
     exists = db.query(User).filter(User.username == body.username).first()
@@ -29,7 +34,7 @@ def register(body: AuthIn, db: Session = Depends(get_db)):
 
 
 @router.post("/login", summary="登录，返回 Token")
-def login(body: AuthIn, db: Session = Depends(get_db)):
+def login(body: LoginIn, db: Session = Depends(get_db)):
     # 支持昵称登录：用户名未命中时回退查昵称（如输入 "H." 直接登 demo_fang）
     user = db.query(User).filter(User.username == body.username).first()
     if not user:
