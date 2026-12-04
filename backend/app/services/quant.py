@@ -648,8 +648,8 @@ def board_sectors() -> dict:
             rows = sina["all"]
             return {"available": True, "top_gainers": rows[:20], "top_losers": rows[-20:][::-1],
                     "all": rows, "source": "sina"}
-        # 双源都失败 → 用最后一份成功缓存兜底（板块涨跌一天内形态稳定，优于空白）
-        stale = _sector_cache.get("industry")
+        # 双源都失败 → 用最后一份成功缓存兜底（东财/新浪键都查——东财可能从未成功过）
+        stale = _sector_cache.get("industry") or _sector_cache.get("sina_industry")
         if stale:
             rows = stale[1]
             return {"available": True, "top_gainers": rows[:20], "top_losers": rows[-20:][::-1],
