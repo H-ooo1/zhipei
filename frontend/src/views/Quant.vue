@@ -665,6 +665,10 @@ function onChartEvt(e) {
   selIdx.value = Math.max(0, Math.min(n - 1, j))
 }
 
+function onChartDown(e) { onChartEvt(e) }        // 按下即定位十字线
+function onChartDrag(e) { if (e.buttons) onChartEvt(e) }  // 按住拖动持续跟随
+function onChartUp() { /* 松开保持当前十字线位置 */ }
+
 // 鼠标 Y 位置反算的价格（显示在十字线右端标签）
 const mouseYPrice = computed(() => {
   if (mouseY.value == null) return null
