@@ -621,11 +621,28 @@ def market_indices() -> dict:
         return {"available": False, "indices": [], "message": "行情源不可用"}
 
 
+def _stale_sector_fallback() -> dict:
+    """板块陈旧兜底：双源都失败时用最后一份成功缓存（东财/新浪键都查）。"""
+    stale = _sector_cache.get("industry") or _sector_cache.get("sina_industry")
+    if stale:
+        rows = stale[1]
+        return {"available": True, "top_gainers": rows[:20], "top_losers": rows[-20:][::-1],
+                "all": rows, "source": "sina", "stale_since": stale[0].isoformat(),
+                "message": f"实时源暂不可用，展示最近一次数据（{stale[0].strftime('%m-%d %H:%M')}）"}
+    return {"available": False, "top_gainers": [], "top_losers": [], "all": [],
+            "message": "板块数据源暂不可用（东财风控中）"}
+
+
 def board_sectors() -> dict:
     """行业板块涨跌幅榜：东财优先（1小时冷却），失败切新浪行业板块。"""
     now = datetime.now()
     if now < _sector_fail_until.get("industry", datetime.min):
-        return sina_sectors()
+        sina = sina_sectors()
+        if sina["available"]:
+            rows = sina["all"]
+            return {"available": True, "top_gainers": rows[:20], "top_losers": rows[-20:][::-1],
+                    "all": rows, "source": "sina"}
+        return _stale_sector_fallback()
     hit = _sector_cache.get("industry")
     if hit and (now - hit[0]).total_seconds() < _cache_ttl(SECTOR_TTL):
         return {"available": True, **hit[1]}
@@ -648,15 +665,7 @@ def board_sectors() -> dict:
             rows = sina["all"]
             return {"available": True, "top_gainers": rows[:20], "top_losers": rows[-20:][::-1],
                     "all": rows, "source": "sina"}
-        # 双源都失败 → 用最后一份成功缓存兜底（东财/新浪键都查——东财可能从未成功过）
-        stale = _sector_cache.get("industry") or _sector_cache.get("sina_industry")
-        if stale:
-            rows = stale[1]
-            return {"available": True, "top_gainers": rows[:20], "top_losers": rows[-20:][::-1],
-                    "all": rows, "source": "sina", "stale_since": stale[0].isoformat(),
-                    "message": f"实时源暂不可用，展示最近一次数据（{stale[0].strftime('%m-%d %H:%M')}）"}
-        return {"available": False, "top_gainers": [], "top_losers": [], "all": [],
-                "message": "板块数据源暂不可用（东财风控中）"}
+        return _stale_sector_fallback()
 
 
 def _flow_market(code: str) -> str:
