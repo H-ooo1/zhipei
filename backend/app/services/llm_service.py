@@ -6,6 +6,8 @@
   保证业务主流程永不因 AI 故障而中断（任务书要求的降级方案）。
 """
 
+import json
+
 import logging
 
 import httpx
@@ -297,3 +299,122 @@ def generate_daily_comment(ctx: dict) -> tuple[str, str]:
         return text.strip(), "ai"
     except Exception:
         return "今日市场数据已汇总（AI 点评服务暂不可用）。请理性看待单日波动，注意风险控制。", "offline"
+
+
+# ==================== AI 辅助网络（卖出复盘/持仓诊断/自选分析/K线解读） ====================
+
+ASSIST_SYSTEM_PROMPT = (
+    "你是投资教育助手。基于给定数据生成150字以内的中文分析，"
+    "语言平实、引用数据说话、给一条可执行建议，不预测股价，不承诺收益。只输出正文。"
+)
+
+
+def generate_text(user_prompt: str, offline_text: str) -> tuple[str, str]:
+    """AI 辅助通用调用（信号量限并发；无Key/超时/失败 → 离线文案）。返回 (文案, 来源)。"""
+    settings = get_settings()
+    if not settings.llm_api_key:
+        return offline_text, "offline"
+    _llm_sem()
+    payload = {
+        "model": settings.llm_model,
+        "stream": True,
+        "messages": [
+            {"role": "system", "content": ASSIST_SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 0.6,
+        "max_tokens": 2048,
+        "thinking": {"type": "enabled", "effort": "low"},
+    }
+    headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
+    try:
+        text = ""
+        with httpx.Client(timeout=TIMEOUT_SECONDS) as client:
+            with client.stream("POST", settings.llm_base_url + "/chat/completions",
+                               json=payload, headers=headers) as resp:
+                for line in resp.iter_lines():
+                    if not line or not line.startswith("data:"):
+                        continue
+                    chunk = line[5:].strip()
+                    if chunk == "[DONE]":
+                        break
+                    try:
+                        delta = json.loads(chunk)["choices"][0]["delta"]
+                        text += delta.get("content") or ""
+                    except Exception:
+                        continue
+        text = text.strip()
+        return (text, "ai") if text else (offline_text, "offline")
+    except Exception as exc:
+        logger.warning("AI辅助生成失败，降级: %s", exc)
+        return offline_text, "offline"
+
+
+def sell_review_text(ctx: dict) -> tuple[str, str]:
+    """卖出决策复盘。"""
+    offline = (
+        f"【离线模板】本次卖出 {ctx['name']}：持有 {ctx['hold_days']} 天，"
+        f"收益率 {ctx['return_pct']}%（同期沪深300 {ctx['bench_pct']}%）。"
+        f"卖出价位于持有期价格区间的 {ctx['price_percentile']} 分位。"
+        + ("备注：" + ctx.get("note", "") + "。" if ctx.get("note") else "")
+        + "复盘要点：卖出决策应基于逻辑（估值/目标价/仓位调整），而非情绪。市场有风险，投资须谨慎。"
+    )
+    prompt = (
+        f"复盘一笔卖出：标的 {ctx['name']}（{ctx['code']}）；持有 {ctx['hold_days']} 天；"
+        f"买入价 {ctx['buy_price']}，卖出价 {ctx['sell_price']}，收益率 {ctx['return_pct']}%；"
+        f"同期沪深300 {ctx['bench_pct']}%；卖出价位于持有期价格区间 {ctx['price_percentile']} 分位；"
+        f"期间最高 {ctx['period_high']} 最低 {ctx['period_low']}；"
+        + (f"用户卖出备注：{ctx['note']}。" if ctx.get("note") else "")
+        + "请复盘这次卖出决策。"
+    )
+    return generate_text(prompt, offline)
+
+
+def portfolio_diagnosis_text(ctx: dict) -> tuple[str, str]:
+    """持仓体检。"""
+    offline = (
+        f"【离线模板】当前持仓 {ctx['count']} 笔，总市值 ¥{ctx['market_value']}，"
+        f"现金占比 {ctx['cash_pct']}%；最大单一持仓占比 {ctx['max_weight']}%"
+        f"（{'集中度偏高，建议分散' if ctx['max_weight'] > 40 else '集中度合理'}）；"
+        f"风险适配异常 {ctx['unfit']} 笔；累计收益 {ctx['total_pnl']}。"
+        f"建议：关注仓位与风险匹配。市场有风险，投资须谨慎。"
+    )
+    prompt = (
+        f"诊断投资组合：持仓 {ctx['count']} 笔；总市值 ¥{ctx['market_value']}；"
+        f"现金 ¥{ctx['cash']}（占比 {ctx['cash_pct']}%）；最大单一持仓 {ctx['max_top']} 占比 {ctx['max_weight']}%；"
+        f"风险适配异常 {ctx['unfit']} 笔；累计盈亏 ¥{ctx['total_pnl']}；"
+        f"胜率 {ctx['win_rate']}%（{ctx['closed']} 笔已平仓）。请给出体检结论与一条建议。"
+    )
+    return generate_text(prompt, offline)
+
+
+def watchlist_analysis_text(ctx: dict) -> tuple[str, str]:
+    """自选组合分析。"""
+    items_brief = "；".join(ctx["items_brief"][:8]) or "无"
+    offline = (
+        f"【离线模板】自选 {ctx['count']} 只：{items_brief}。"
+        f"组合今日平均涨跌 {ctx['avg_chg']}%。"
+        f"建议关注自选池的风险等级分布，避免全部集中在高波动品种。市场有风险，投资须谨慎。"
+    )
+    prompt = (
+        f"分析自选组合（{ctx['count']} 只）：{items_brief}。组合今日平均涨跌 {ctx['avg_chg']}%。"
+        f"请点评该自选池的结构特点与一条管理建议。"
+    )
+    return generate_text(prompt, offline)
+
+
+def kline_reading_text(ctx: dict) -> tuple[str, str]:
+    """K线走势解读。"""
+    offline = (
+        f"【离线模板】{ctx['name']} 近30个交易日：区间 {ctx['range_low']}~{ctx['range_high']}，"
+        f"当前价 {ctx['last']} 位于区间 {ctx['pos_pct']} 分位，30日累计 {ctx['cum_chg']}%。"
+        f"今日成交量较30日均值 {ctx['vol_vs']}。"
+        f"以上仅为历史数据描述，不构成投资建议。市场有风险，投资须谨慎。"
+    )
+    prompt = (
+        f"解读 {ctx['name']}（{ctx['code']}）近期走势：近30个交易日区间 {ctx['range_low']}~{ctx['range_high']}，"
+        f"当前 {ctx['last']}（区间 {ctx['pos_pct']} 分位），30日累计 {ctx['cum_chg']}%，"
+        f"今日量能较均值 {ctx['vol_vs']}，30日数据点：{ctx['closes_brief']}。"
+        f"请客观描述走势特征并提示风险，不要预测股价。"
+    )
+    return generate_text(prompt, offline)

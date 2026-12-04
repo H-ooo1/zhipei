@@ -6,6 +6,11 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
+import json
+import os
+
+from app.core.config import get_settings, ACCOUNT_INITIAL_CASH
+
 from app.models import AuditLog, RiskAssessment, User
 from app.services import llm_service, quant
 
@@ -41,6 +46,7 @@ def ask(body: AskIn, user: User = Depends(get_current_user), db: Session = Depen
 # ==================== AI 月报 / 日报 ====================
 
 import json
+import os
 import os
 
 _CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
@@ -89,7 +95,7 @@ def monthly_report(user: User = Depends(get_current_user), db: Session = Depends
               .join(Product, Trade.product_id == Product.id)
               .filter(Trade.user_id == user.id)
               .all())
-    month_trades = [t for t, _ in trades if t.created_at and t.created_at.strftime("%Y-%m") == month_key]
+    month_trades = [t for t, _ in trades if t.traded_at and t.traded_at.strftime("%Y-%m") == month_key]
     buys = [t for t in month_trades if t.direction == "buy"]
     sells = [t for t in month_trades if t.direction == "sell"]
     fees = sum(t.commission for t in month_trades)
@@ -155,3 +161,155 @@ def daily_report(user: User = Depends(get_current_user)):
     _daily_cache[today] = payload
     _save_cache()
     return {"available": True, "date": today, **payload, "cached": False}
+
+
+# ==================== AI 辅助网络 ====================
+
+_REVIEW_CACHE_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "sell_review_cache.json")
+
+
+def _load_review_cache() -> dict:
+    try:
+        if os.path.exists(_REVIEW_CACHE_FILE):
+            return json.load(open(_REVIEW_CACHE_FILE, encoding="utf-8"))
+    except Exception:
+        pass
+    return {}
+
+
+def _save_review_cache(cache: dict) -> None:
+    try:
+        os.makedirs(os.path.dirname(_REVIEW_CACHE_FILE), exist_ok=True)
+        json.dump(cache, open(_REVIEW_CACHE_FILE, "w", encoding="utf-8"), ensure_ascii=False)
+    except Exception:
+        pass
+
+
+@router.get("/sell-review/{trade_id}", summary="卖出决策 AI 复盘（按成交记录懒生成+缓存）")
+def sell_review(trade_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.models import Order, Product, Trade
+    from app.services import quant
+    from app.services.llm_service import sell_review_text
+
+    t = db.get(Trade, trade_id)
+    if not t or t.user_id != user.id or t.direction != "sell":
+        raise HTTPException(404, "卖出记录不存在")
+
+    cache = _load_review_cache()
+    key = f"sell_{trade_id}"
+    if key in cache:
+        return {"available": True, "trade_id": trade_id, "review": cache[key]["text"], "source": cache[key]["source"]}
+
+    buy = (db.query(Trade)
+           .join(Order, Trade.order_id == Order.id)
+           .filter(Trade.user_id == user.id, Trade.product_id == t.product_id,
+                   Trade.direction == "buy", Trade.traded_at <= t.traded_at)
+           .order_by(Trade.traded_at.desc())
+           .first())
+    product = db.get(Product, t.product_id)
+    hold_days = ((t.traded_at - buy.traded_at).days if buy and buy.traded_at and t.traded_at else 0) or 1
+    buy_price = buy.price if buy else t.price
+    ret_pct = round((t.price - buy_price) / buy_price * 100, 2) if buy_price else 0
+
+    # 持有期价格区间 + 同期沪深300（本地落库）
+    bars = quant._kline_db_read(product.code) or []
+    period = [b for b in bars if buy and buy.traded_at and b["date"] >= buy.traded_at.date().isoformat()] if buy else bars
+    if not period:
+        period = bars[-30:]
+    high = max((b["high"] for b in period), default=t.price)
+    low = min((b["low"] for b in period), default=t.price)
+    pct = round((t.price - low) / (high - low) * 100, 1) if high > low else 50.0
+    bench_start = next((b["close"] for b in bars if b["date"] >= (buy.traded_at.date().isoformat() if buy else "")), None)
+    bench_end = next((b["close"] for b in reversed(bars) if b["date"] <= t.traded_at.date().isoformat()), None)
+    bench_pct = round((bench_end - bench_start) / bench_start * 100, 2) if bench_start and bench_end else 0.0
+
+    ctx = {"name": product.name, "code": product.code, "buy_price": buy_price, "sell_price": t.price,
+           "hold_days": hold_days, "return_pct": ret_pct, "bench_pct": bench_pct,
+           "price_percentile": pct, "period_high": high, "period_low": low, "note": t.note}
+    text, source = sell_review_text(ctx)
+    cache[key] = {"text": text, "source": source}
+    _save_review_cache(cache)
+    return {"available": True, "trade_id": trade_id, "review": text, "source": source,
+            "ctx": {"hold_days": hold_days, "return_pct": ret_pct, "bench_pct": bench_pct, "price_percentile": pct}}
+
+
+@router.post("/portfolio-diagnosis", summary="AI 持仓体检（集中度/适配/胜率视角）")
+def portfolio_diagnosis(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.models import Position, Product, Trade
+    from app.services import quant
+    from app.services.llm_service import portfolio_diagnosis_text
+
+    positions = (db.query(Position, Product)
+                 .join(Product, Position.product_id == Product.id)
+                 .filter(Position.user_id == user.id, Position.quantity > 1e-9).all())
+    user_row = user
+    cash = getattr(user_row, "balance", ACCOUNT_INITIAL_CASH)
+    market_value = sum(p.quantity * (prod.latest_price or p.principal / max(p.quantity, 1e-9)) for p, prod in positions)
+    weights = [(p.quantity * (prod.latest_price or 0)) / market_value * 100 for p, prod in positions] if market_value else []
+    sells = db.query(Trade).filter(Trade.user_id == user.id, Trade.direction == "sell").all()
+    closed = len(sells)
+    wins = sum(1 for t in sells if (t.realized_pnl or 0) > 0)
+    unfit = sum(1 for p, prod in positions
+                if (db.query(RiskAssessment).filter(RiskAssessment.user_id == user.id)
+                    .order_by(RiskAssessment.assessed_at.desc()).first())
+                and prod.risk_level and
+                prod.risk_level * 2 - 1 - (db.query(RiskAssessment)
+                                            .filter(RiskAssessment.user_id == user.id)
+                                            .order_by(RiskAssessment.assessed_at.desc()).first().risk_level) >= 2)
+    total_pnl = round(sum((t.realized_pnl or 0) for t in sells) +
+                      sum(p.quantity * (prod.latest_price or 0) - p.principal for p, prod in positions), 2)
+    ctx = {"count": len(positions),
+           "market_value": round(market_value, 2),
+           "cash": round(cash, 2),
+           "cash_pct": round(cash / (cash + market_value) * 100, 1) if cash + market_value else 0,
+           "max_top": (max(positions, key=lambda x: x[0].quantity * (x[1].latest_price or 0))[1].name if positions else "-"),
+           "max_weight": round(max(weights), 1) if weights else 0,
+           "unfit": unfit,
+           "total_pnl": total_pnl,
+           "win_rate": round(wins / closed * 100, 1) if closed else 0,
+           "closed": closed}
+    text, source = portfolio_diagnosis_text(ctx)
+    return {"available": True, "diagnosis": text, "source": source, "ctx": ctx}
+
+
+@router.post("/watchlist-analysis", summary="AI 自选组合分析")
+def watchlist_analysis(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.models import Product, WatchlistItem
+    from app.services.llm_service import watchlist_analysis_text
+
+    rows = (db.query(WatchlistItem, Product)
+            .join(Product, WatchlistItem.product_id == Product.id)
+            .filter(WatchlistItem.user_id == user.id).all())
+    briefs = [f"{prod.name}(R{prod.risk_level}，今日{prod.latest_price})" for _, prod in rows]
+    avg = sum(prod.latest_price for _, prod in rows) / len(rows) if rows else 0
+    ctx = {"count": len(rows), "items_brief": briefs, "avg_chg": round(avg, 2)}
+    text, source = watchlist_analysis_text(ctx)
+    return {"available": True, "analysis": text, "source": source, "ctx": {"count": len(rows)}}
+
+
+@router.get("/kline-reading/{product_id}", summary="AI K线走势解读（本地落库数据）")
+def kline_reading(product_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.models import Product
+    from app.services import quant
+    from app.services.llm_service import kline_reading_text
+
+    product = db.get(Product, product_id)
+    if not product:
+        raise HTTPException(404, "产品不存在")
+    bars = quant._kline_db_read(product.code) or []
+    last30 = bars[-30:]
+    if len(last30) < 5:
+        return {"available": False, "message": "本地数据不足，等待全池落库"}
+    closes = [b["close"] for b in last30]
+    high = max(b["high"] for b in last30)
+    low = min(b["low"] for b in last30)
+    last = closes[-1]
+    pos = round((last - low) / (high - low) * 100, 1) if high > low else 50
+    cum = round((last - closes[0]) / closes[0] * 100, 2)
+    avg_vol = sum(b["volume"] for b in last30) / len(last30)
+    vol_vs = round(last30[-1]["volume"] / avg_vol * 100, 0) if avg_vol else 100
+    ctx = {"name": product.name, "code": product.code, "range_low": low, "range_high": high,
+           "last": last, "pos_pct": pos, "cum_chg": cum, "vol_vs": f"{vol_vs}%",
+           "closes_brief": ",".join(f"{v:.2f}" for v in closes[-10:])}
+    text, source = kline_reading_text(ctx)
+    return {"available": True, "reading": text, "source": source, "ctx": ctx}
