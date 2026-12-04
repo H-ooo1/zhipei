@@ -483,7 +483,7 @@ def portfolio_curve(user: User = Depends(get_current_user), db: Session = Depend
     except Exception:
         pass
     return {"available": True, "initial_cash": INITIAL_CASH, "benchmark": bench, "points": points,
-            "as_of": _market_now()["last_trading_day"]}
+            "as_of": quant._market_now()["last_trading_day"]}
 
 
 @router.get("/api/positions", summary="我的持仓（费用揭示：佣金+管理费，含费/不含费盈亏对比）")

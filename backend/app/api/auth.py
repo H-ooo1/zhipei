@@ -25,7 +25,8 @@ def register(body: AuthIn, db: Session = Depends(get_db)):
     exists = db.query(User).filter(User.username == body.username).first()
     if exists:
         raise HTTPException(400, "用户名已存在")
-    user = User(username=body.username, password_hash=hash_password(body.password))
+    user = User(username=body.username, password_hash=hash_password(body.password),
+                nickname=body.nickname or "")
     db.add(user)
     db.flush()
     db.add(AuditLog(user_id=user.id, action="register", detail={"username": user.username}))

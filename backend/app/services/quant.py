@@ -428,8 +428,7 @@ def get_kline(code: str, product_type: str, period: str = "daily", adjust: str =
     hit = _kline_cache.get(key)
     if hit and (now - hit[0]).total_seconds() < ttl:
         return {"bars": hit[1], "data_source": "cache",
-                "as_of": (hit[1][-1]["date"] if hit[1] else now.date().isoformat()),
-        "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
+                "as_of": (hit[1][-1]["date"] if hit[1] else now.date().isoformat())}
 
     if period == "minute":
         # 分时源链：腾讯盘中分时 → 新浪1分钟（收盘后可用）→ 东财 → 模拟
