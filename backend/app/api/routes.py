@@ -87,6 +87,7 @@ class AdaptationIn(BaseModel):
     product_id: int
     lots: int = Field(ge=1, le=500, description="买入手数（1手=100股，A股整手交易）")
     risk_acked: bool = Field(default=False, description="警示单：已确认理解超风险后果")
+    note: str | None = Field(default=None, max_length=200, description="交易备注（决策日志）")
 
 
 @router.post("/api/adaptation-check", summary="下单前适配性检查（主流程接口，需登录）")
@@ -189,7 +190,7 @@ def adaptation_check(
         quantity = body_shares
         db.add(Trade(order_id=order.id, user_id=user.id, product_id=product.id,
                      direction="buy", quantity=quantity, price=trade_price,
-                     amount=body_amount, commission=commission))
+                     amount=body_amount, commission=commission, note=body.note))
 
         position = (db.query(Position)
                     .filter(Position.user_id == user.id, Position.product_id == product.id)
@@ -378,6 +379,7 @@ def order_history(user: User = Depends(get_current_user), db: Session = Depends(
             "quantity": t.quantity if t else None,
             "amount": t.amount if t else o.amount,
             "commission": t.commission if t else 0,
+            "note": t.note if t else None,
             "realized_pnl": t.realized_pnl if t else None,
             "ai_source": ck.ai_source if ck else None,
         })
@@ -439,7 +441,28 @@ def portfolio_curve(user: User = Depends(get_current_user), db: Session = Depend
         pnl = round(net - INITIAL_CASH, 2)
         points.append({"date": d, "net_invest": round(INITIAL_CASH, 2),
                        "value": round(net, 2), "pnl": pnl, "cash": round(cash, 2)})
-    return {"available": True, "initial_cash": INITIAL_CASH, "points": points}
+    # 沪深300基准线：同期指数归一化（初始=100），数据来自本地落库
+    bench = []
+    try:
+        bench_bars = None
+        for bench_code in ("000300", "sh000300"):
+            cand = quant._kline_db_read(bench_code)
+            if cand:
+                bench_bars = cand
+                break
+        if bench_bars:
+            by_date = {b["date"]: b["close"] for b in bench_bars}
+            base = next((by_date[d] for d in [p["date"] for p in points] if d in by_date), None)
+            if base:
+                for p in points:
+                    if p["date"] in by_date:
+                        bench.append({"date": p["date"],
+                                      "index": round(by_date[p["date"]] / base * 100, 2)})
+            if len(bench) >= 2:
+                bench[0]["index"] = 100.0
+    except Exception:
+        pass
+    return {"available": True, "initial_cash": INITIAL_CASH, "benchmark": bench, "points": points}
 
 
 @router.get("/api/positions", summary="我的持仓（费用揭示：佣金+管理费，含费/不含费盈亏对比）")
@@ -488,6 +511,7 @@ def my_positions(user: User = Depends(get_current_user), db: Session = Depends(g
 class SellIn(BaseModel):
     product_id: int
     shares: int = Field(ge=1, description="卖出股数")
+    note: str | None = Field(default=None, max_length=200, description="卖出备注")
 
 
 @router.post("/api/orders/sell", summary="卖出平仓（降低风险敞口，无需适配检查）")
@@ -518,7 +542,7 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
 
     db.add(Trade(order_id=order.id, user_id=user.id, product_id=product.id,
                  direction="sell", quantity=qty, price=sell_price,
-                 amount=sell_amount, commission=commission, realized_pnl=realized))
+                 amount=sell_amount, commission=commission, realized_pnl=realized, note=body.note))
 
     position.quantity = round(position.quantity - qty, 4)
     position.principal = round(avg_cost * position.quantity, 2)

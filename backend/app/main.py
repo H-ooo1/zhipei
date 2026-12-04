@@ -149,6 +149,11 @@ def _migrate_columns() -> None:
                     )
                 """))
             logger.info("迁移: price_alerts 表已创建")
+        tcols = {c["name"] for c in insp.get_columns("trades")}
+        if "note" not in tcols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE trades ADD COLUMN note VARCHAR(200) NULL"))
+            logger.info("迁移: trades.note 已添加（交易备注）")
         cols = {c["name"] for c in insp.get_columns("users")}
         if "balance" not in cols:
             with engine.begin() as conn:

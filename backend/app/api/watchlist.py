@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models import AuditLog, Product, User, WatchlistItem, risk_label
+from app.models import AuditLog, Product, Trade, User, WatchlistItem, risk_label
 from app.services import quant
 
 router = APIRouter(prefix="/api/watchlist", tags=["自选"])
@@ -101,7 +101,18 @@ def kline(product_id: int, period: str = "daily", adjust: str = "qfq",
         raise HTTPException(404, "产品不存在")
     if adjust not in ("qfq", "none"):
         raise HTTPException(400, 'adjust 仅支持 qfq / none')
-    return quant.get_kline(p.code, p.product_type, period, adjust=adjust)
+    data = quant.get_kline(p.code, p.product_type, period, adjust=adjust)
+    # 叠加当前用户在该标的的历史成交（K线买卖标记）
+    trades = (db.query(Trade)
+              .filter(Trade.user_id == user.id, Trade.product_id == product_id)
+              .order_by(Trade.created_at)
+              .all())
+    data["my_trades"] = [{
+        "date": (t.created_at.date().isoformat() if t.created_at else ""),
+        "direction": t.direction, "price": t.price, "quantity": t.quantity,
+        "note": t.note,
+    } for t in trades]
+    return data
 
 
 @quant_router.get("/realtime/{product_id}", summary="实时行情快照（最新价/涨跌幅/量比/换手率/成交额）")

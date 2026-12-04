@@ -119,6 +119,7 @@ class Trade(Base):
     amount: Mapped[float] = mapped_column(Float)  # 本金（不含费，卖出时为卖出市值）
     commission: Mapped[float] = mapped_column(Float)  # 本次佣金
     realized_pnl: Mapped[float] = mapped_column(Float, default=0.0)  # 卖出实现的盈亏（含卖出佣金）
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)  # 交易备注（决策日志）
     traded_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
