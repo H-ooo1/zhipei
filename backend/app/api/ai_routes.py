@@ -219,6 +219,7 @@ def sell_review(trade_id: int, user: User = Depends(get_current_user), db: Sessi
     high = max((b["high"] for b in period), default=t.price)
     low = min((b["low"] for b in period), default=t.price)
     pct = round((t.price - low) / (high - low) * 100, 1) if high > low else 50.0
+    pct = max(0.0, min(100.0, pct))  # 夹到0-100（防止数据口径偏差时越界）
     bench_start = next((b["close"] for b in bars if b["date"] >= (buy.traded_at.date().isoformat() if buy else "")), None)
     bench_end = next((b["close"] for b in reversed(bars) if b["date"] <= t.traded_at.date().isoformat()), None)
     bench_pct = round((bench_end - bench_start) / bench_start * 100, 2) if bench_start and bench_end else 0.0
