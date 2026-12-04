@@ -39,7 +39,13 @@
     <div v-if="detail" ref="detailAnchor" class="card detail-card">
       <div class="d-head">
         <div>
-          <h2>{{ detail.code }} {{ detail.name }} · K线与实时行情</h2>
+          <h2>{{ detail.code }} {{ detail.name }} · K线与实时行情
+            <button class="mini star" :class="{ on: inWatchlist(detail.id) }"
+                    style="margin-left: 10px; vertical-align: middle"
+                    @click="toggleWatchById(detail.id); detail && (detail._force = Date.now())">
+              {{ inWatchlist(detail.id) ? '★ 已自选' : '☆ 加自选' }}
+            </button>
+          </h2>
           <p v-if="detail.rt && detail.rt.available" class="rt-strip">
             <b :class="detail.rt.change_pct >= 0 ? 'up' : 'down'">¥{{ detail.rt.price }}
               ({{ detail.rt.change_pct >= 0 ? '+' : '' }}{{ detail.rt.change_pct }}%)</b>

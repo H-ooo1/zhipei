@@ -105,10 +105,10 @@ def kline(product_id: int, period: str = "daily", adjust: str = "qfq",
     # 叠加当前用户在该标的的历史成交（K线买卖标记）
     trades = (db.query(Trade)
               .filter(Trade.user_id == user.id, Trade.product_id == product_id)
-              .order_by(Trade.created_at)
+              .order_by(Trade.traded_at)
               .all())
     data["my_trades"] = [{
-        "date": (t.created_at.date().isoformat() if t.created_at else ""),
+        "date": (t.traded_at.date().isoformat() if t.traded_at else ""),
         "direction": t.direction, "price": t.price, "quantity": t.quantity,
         "note": t.note,
     } for t in trades]

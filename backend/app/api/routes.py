@@ -419,7 +419,7 @@ def portfolio_curve(user: User = Depends(get_current_user), db: Session = Depend
         by_product.setdefault(p.id, []).append(t)
 
     # x 轴：全部产品日K日期并集（限制在首笔成交之后）
-    first_day = min(t.created_at.date() for t, _ in trades) if trades[0][0].created_at else None
+    first_day = min(t.traded_at.date() for t, _ in trades) if trades[0][0].traded_at else None
     calendars: dict[int, dict[str, float]] = {}
     all_days: set[str] = set()
     for pid, ts in by_product.items():
@@ -443,7 +443,7 @@ def portfolio_curve(user: User = Depends(get_current_user), db: Session = Depend
             cal = calendars.get(pid, {})
             qty = 0.0
             for t in ts:
-                tdate = t.created_at.date().isoformat() if t.created_at else ""
+                tdate = t.traded_at.date().isoformat() if t.traded_at else ""
                 if tdate <= d and t.direction == "buy":
                     qty += t.quantity
                     cash -= (t.amount + (t.commission or 0))
@@ -465,6 +465,11 @@ def portfolio_curve(user: User = Depends(get_current_user), db: Session = Depend
             if cand:
                 bench_bars = cand
                 break
+        if not bench_bars:  # 指数不在产品池，落库不会覆盖 → 按需拉一次并落库
+            tx = quant.tx_kline_bars("000300", "day", 400)
+            if tx:
+                quant._kline_db_upsert("000300", tx)
+                bench_bars = tx
         if bench_bars:
             by_date = {b["date"]: b["close"] for b in bench_bars}
             base = next((by_date[d] for d in [p["date"] for p in points] if d in by_date), None)

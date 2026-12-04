@@ -11,7 +11,7 @@ import os
 
 from app.core.config import get_settings, ACCOUNT_INITIAL_CASH
 
-from app.models import AuditLog, RiskAssessment, User
+from app.models import AuditLog, Position, Product, RiskAssessment, User
 from app.services import llm_service, quant
 
 router = APIRouter(prefix="/api/ai", tags=["AI问答"])
@@ -99,10 +99,13 @@ def monthly_report(user: User = Depends(get_current_user), db: Session = Depends
     buys = [t for t in month_trades if t.direction == "buy"]
     sells = [t for t in month_trades if t.direction == "sell"]
     fees = sum(t.commission for t in month_trades)
-    positions = db.query(Position).filter(Position.user_id == user.id).all()
+    positions_rows = (db.query(Position, Product)
+                      .join(Product, Position.product_id == Product.id)
+                      .filter(Position.user_id == user.id).all())
+    positions = [p for p, _ in positions_rows]
     latest = (db.query(RiskAssessment).filter(RiskAssessment.user_id == user.id)
               .order_by(RiskAssessment.assessed_at.desc()).first())
-    market_value = sum((p.latest_price or 0) * p.quantity for p in positions)
+    market_value = sum((prod.latest_price or 0) * p.quantity for p, prod in positions_rows)
     balance = getattr(user, "balance", 1000000.0)
 
     ctx = {
