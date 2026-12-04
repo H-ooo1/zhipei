@@ -161,10 +161,17 @@ def watchlist_quotes(user: User = Depends(get_current_user), db: Session = Depen
 
 @quant_router.get("/market-overview", summary="市场概览（大盘指数/板块涨跌榜/板块资金流）")
 def market_overview(user: User = Depends(get_current_user)):
+    """三路并行拉取（指数/板块/资金流）——总等待 = 最慢一路，而非三路之和。"""
+    import concurrent.futures
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        f_idx = pool.submit(quant.market_indices)
+        f_sec = pool.submit(quant.board_sectors)
+        f_flow = pool.submit(quant.sector_fund_flow_rank)
     return {
-        "indices": quant.market_indices(),
-        "sectors": quant.board_sectors(),
-        "sector_flow": quant.sector_fund_flow_rank(),
+        "indices": f_idx.result(),
+        "sectors": f_sec.result(),
+        "sector_flow": f_flow.result(),
     }
 
 
