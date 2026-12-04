@@ -2,6 +2,7 @@
   <div class="mo">
     <div class="mo-head">
       <h2>市场概览</h2>
+      <span class="asof">📅 数据更新于 {{ market.as_of || '—' }}</span>
       <span class="live">● 每分钟自动刷新</span>
     </div>
     <div v-if="!market" class="sk-wrap">
@@ -136,4 +137,8 @@ onBeforeUnmount(() => clearInterval(timer))
 .idx .row span:first-child { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .up { color: var(--c-red); }
 .down { color: var(--c-green); }
+
+<style scoped>
+.asof { font-size: 12px; color: var(--text-3); margin-left: 12px; font-weight: 400; }
 </style>
+

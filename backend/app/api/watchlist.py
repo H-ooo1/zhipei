@@ -179,10 +179,14 @@ def market_overview(user: User = Depends(get_current_user)):
         f_idx = pool.submit(quant.market_indices)
         f_sec = pool.submit(quant.board_sectors)
         f_flow = pool.submit(quant.sector_fund_flow_rank)
+    from datetime import datetime as _dt
+
+    as_of = _dt.now().strftime("%Y-%m-%d %H:%M")
     return {
-        "indices": f_idx.result(),
-        "sectors": f_sec.result(),
-        "sector_flow": f_flow.result(),
+        "as_of": as_of,
+        "indices": {**f_idx.result(), "as_of": as_of},
+        "sectors": {**f_sec.result(), "as_of": as_of},
+        "sector_flow": {**f_flow.result(), "as_of": as_of},
     }
 
 

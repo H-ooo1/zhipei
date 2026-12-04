@@ -427,7 +427,9 @@ def get_kline(code: str, product_type: str, period: str = "daily", adjust: str =
     ttl = MINUTE_TTL if period == "minute" else KLINE_TTL
     hit = _kline_cache.get(key)
     if hit and (now - hit[0]).total_seconds() < ttl:
-        return {"bars": hit[1], "data_source": "cache"}
+        return {"bars": hit[1], "data_source": "cache",
+                "as_of": (hit[1][-1]["date"] if hit[1] else now.date().isoformat()),
+        "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
 
     if period == "minute":
         # 分时源链：腾讯盘中分时 → 新浪1分钟（收盘后可用）→ 东财 → 模拟
@@ -445,7 +447,8 @@ def get_kline(code: str, product_type: str, period: str = "daily", adjust: str =
             bars = _synthetic_kline(code, 240, kind="minute")
             source = "offline_sim（行情源不可用，降级为模拟K线）"
         _kline_cache[key] = (now, bars)
-        return {"bars": bars, "data_source": source}
+        return {"bars": bars, "data_source": source,
+        "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
 
     # ---- daily / weekly / monthly ----
     # 0) 本地落库优先：收盘后/周末数据冻结，库里有最新交易日 → 0 外部请求
@@ -455,7 +458,8 @@ def get_kline(code: str, product_type: str, period: str = "daily", adjust: str =
         bars = db_bars if period == "daily" else _resample_kline(db_bars, period)
         src = "local（本地落库，零外部请求）" if period == "daily" else "local（本地日K聚合）"
         _kline_cache[key] = (now, bars)
-        return {"bars": bars, "data_source": src}
+        return {"bars": bars, "data_source": src,
+        "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
 
     # 1) 腾讯直接拉对应周期
     tx_map = {"daily": ("day", 700), "weekly": ("week", 260), "monthly": ("month", 100)}
@@ -464,7 +468,8 @@ def get_kline(code: str, product_type: str, period: str = "daily", adjust: str =
     if tx_bars:
         _kline_db_upsert(code, tx_bars)  # 落库：下次 0 请求
         _kline_cache[key] = (now, tx_bars)
-        return {"bars": tx_bars, "data_source": "tencent（腾讯财经真实行情）"}
+        return {"bars": tx_bars, "data_source": "tencent（腾讯财经真实行情）",
+        "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
 
     # 2) 新浪日K（daily 直接用；weekly/monthly 由新浪日K聚合）
     sd = sina_daily_kline(code)
@@ -476,7 +481,8 @@ def get_kline(code: str, product_type: str, period: str = "daily", adjust: str =
         if period != "daily":
             src = "sina（新浪日K聚合）"
         _kline_cache[key] = (now, bars)
-        return {"bars": bars, "data_source": src}
+        return {"bars": bars, "data_source": src,
+        "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
 
     # 3) 东财日K（weekly/monthly 由日K聚合）
     daily = _kline_daily(code, product_type)
@@ -485,7 +491,8 @@ def get_kline(code: str, product_type: str, period: str = "daily", adjust: str =
         _kline_cache[(code, "daily")] = (now, daily)
         bars = daily if period == "daily" else _resample_kline(daily, period)
         _kline_cache[key] = (now, bars)
-        return {"bars": bars, "data_source": "akshare（东方财富真实行情）"}
+        return {"bars": bars, "data_source": "akshare（东方财富真实行情）",
+        "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
 
     # 4) Baostock（官方协议接口，合法调用永不被封——保底）
     bs_bars = bs_daily_kline(code)
@@ -497,20 +504,23 @@ def get_kline(code: str, product_type: str, period: str = "daily", adjust: str =
         if period != "daily":
             src = "baostock（官方日K聚合）"
         _kline_cache[key] = (now, bars)
-        return {"bars": bars, "data_source": src}
+        return {"bars": bars, "data_source": src,
+        "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
 
     # 5) 本地库有过历史（哪怕不是最新）→ 用旧库数据顶上，好过模拟
     if db_bars:
         bars = db_bars if period == "daily" else _resample_kline(db_bars, period)
         _kline_cache[key] = (now, bars)
         stale = f"（数据截至 {db_bars[-1]['date']}，源恢复后自动更新）"
-        return {"bars": bars, "data_source": f"local（本地落库）{stale}"}
+        return {"bars": bars, "data_source": f"local（本地落库）{stale}",
+                "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
 
     # 5) 最终兜底：模拟（不写缓存——源恢复后自动切回真实数据）
     bars = _synthetic_kline(code, 120)
     if period != "daily":
         bars = _resample_kline(bars, period)
-    return {"bars": bars, "data_source": "offline_sim（行情源不可用，降级为模拟K线）"}
+    return {"bars": bars, "data_source": "offline_sim（行情源不可用，降级为模拟K线）",
+        "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
 
 
 def _pull_spot(product_type: str) -> dict[str, dict] | None:

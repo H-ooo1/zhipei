@@ -90,10 +90,16 @@
       <svg viewBox="0 0 1000 220" width="100%" height="220" preserveAspectRatio="none" class="curve-svg">
         <polyline :points="invLine" fill="none" stroke="var(--text-3)" stroke-width="1.5" stroke-dasharray="4 3" />
         <polygon :points="valArea" fill="var(--tint-blue)" />
+        <polyline v-if="benchLine" :points="benchLine" fill="none" stroke="#e3b341" stroke-width="1.5" stroke-dasharray="2 3" opacity="0.8" />
         <polyline :points="valLine" fill="none" stroke="var(--c-blue)" stroke-width="2.5" />
       </svg>
       <div class="cc-foot">
+        <span style="color: #e3b341">- - 沪深300基准（归一化）</span>
+        <span class="asof">📅 数据截至 {{ curveAsOf || '—' }}</span>
         <span>最新净值 ¥{{ fmtN(curve.at(-1)?.value) }}</span>
+        <button class="diag-btn" :disabled="diagLoading" @click="runDiagnosis">
+          {{ diagLoading ? 'AI 体检中…' : '🤖 AI 持仓体检' }}
+        </button>
         <span>累计净投入 ¥{{ fmtN(curve.at(-1)?.net_invest) }}</span>
         <span :class="lastPnl >= 0 ? 'up' : 'down'">累计盈亏 {{ lastPnl >= 0 ? '+' : '' }}¥{{ fmtN(lastPnl) }}</span>
         <span class="rate" :class="lastPnl >= 0 ? 'up' : 'down'">
@@ -175,6 +181,8 @@ function pnlClass(v) {
 
 const stats = ref({ user_level: null })
 const curve = ref([])
+const benchmark = ref([])
+const curveAsOf = ref('')
 const monthly = reactive({ report: null, source: '', cached: false, ctx: null })
 const mLoading = ref(false)
 const mError = ref('')
@@ -198,6 +206,39 @@ const invLine = computed(() => {
   return pts.map((p, i) => `${(i / (pts.length - 1)) * 990 + 5},${(10 + (1 - (p.net_invest - min) / range) * 190).toFixed(1)}`).join(' ')
 })
 const valArea = computed(() => valLine.value ? valLine.value + ` 995,210 5,210` : '')
+const benchLine = computed(() => {
+  const pts = curve.value
+  if (pts.length < 2 || !benchmark.value.length) return ''
+  const vals = pts.flatMap((p) => [p.value, p.net_invest])
+  const min = Math.min(...vals)
+  const max = Math.max(...vals)
+  const range = max - min || 1
+  const byDate = {}
+  benchmark.value.forEach((b) => { byDate[b.date] = b.index })
+  const startIdx = byDate[pts[0].date] || 100
+  const out = []
+  pts.forEach((p, i) => {
+    if (p.date in byDate) {
+      const norm = startIdx ? (byDate[p.date] / startIdx) * 100 : 100
+      out.push(`${(i / (pts.length - 1)) * 990 + 5},${(10 + (1 - (norm - min) / range) * 190).toFixed(1)}`)
+    }
+  })
+  return out.join(' ')
+})
+const diag = ref('')
+const diagSource = ref('')
+const diagLoading = ref(false)
+
+async function runDiagnosis() {
+  diagLoading.value = true
+  diag.value = ''
+  try {
+    const { data } = await api.post('/ai/portfolio-diagnosis')
+    diag.value = data.diagnosis
+    diagSource.value = data.source
+  } catch { diag.value = '诊断生成失败，稍后再试。' }
+  diagLoading.value = false
+}
 const lastPnl = computed(() => curve.value.at(-1)?.pnl ?? 0)
 const lastPnlRate = computed(() => {
   const last = curve.value.at(-1)
@@ -263,7 +304,7 @@ onMounted(async () => {
     stats.value = st
     try {
       const { data: cv } = await api.get('/portfolio/curve')
-      if (cv.available) curve.value = cv.points
+      if (cv.available) { curve.value = cv.points; benchmark.value = cv.benchmark || []; curveAsOf.value = cv.as_of || '' }
     } catch { /* 曲线为增强项 */ }
     const { data } = await api.get('/portfolio/summary')
     summary.value = data
@@ -379,6 +420,7 @@ th { color: var(--text-2); font-weight: 600; }
 .stock-row { cursor: pointer; }
 .stock-row:hover { background: var(--tint-blue); }
 .src { color: var(--text-3); font-size: 12px; }
+.asof { font-size: 12px; color: var(--text-3); }
 </style>
 
 <style scoped>

@@ -39,7 +39,8 @@
     <div v-if="detail" ref="detailAnchor" class="card detail-card">
       <div class="d-head">
         <div>
-          <h2>{{ detail.code }} {{ detail.name }} · K线与实时行情
+          <span class="asof-tag" style="font-size:12px; color: var(--text-3); margin-left: 10px">📅 数据截至 {{ detail.as_of || '—' }}</span>
+          <h2 style="display: inline">{{ detail.code }} {{ detail.name }} · K线与实时行情
             <button class="mini star" :class="{ on: inWatchlist(detail.id) }"
                     style="margin-left: 10px; vertical-align: middle"
                     @click="toggleWatchById(detail.id); detail && (detail._force = Date.now())">
