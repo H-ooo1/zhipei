@@ -126,6 +126,11 @@
           <polyline v-if="avgPath" :points="avgPath" fill="none" stroke="#e3b341" stroke-width="1.5" />
           <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#e3b341" stroke-dasharray="3 3" />
           <!-- 最新价虚线 -->
+          <g v-for="(m, mi) in tradeMarkers" :key="'tm' + mi">
+            <polygon :points="markerPoints(m)"
+                     :fill="m.direction === 'buy' ? '#e0343c' : '#00a854'"
+                     stroke="#fff" stroke-width="0.8" />
+          </g>
           <g v-if="lastPriceY != null && detail.period !== 'minute'">
             <line :x1="50" :x2="chartW - 46" :y1="lastPriceY" :y2="lastPriceY"
                   stroke="#e3b341" stroke-width="1" stroke-dasharray="5 4" opacity="0.7" />
@@ -170,6 +175,11 @@
                   class="tlabel dk">{{ tickLabel(c.date) }}</text>
           </g>
           <!-- 最新价虚线 -->
+          <g v-for="(m, mi) in tradeMarkers" :key="'tm' + mi">
+            <polygon :points="markerPoints(m)"
+                     :fill="m.direction === 'buy' ? '#e0343c' : '#00a854'"
+                     stroke="#fff" stroke-width="0.8" />
+          </g>
           <g v-if="lastPriceY != null && detail.period !== 'minute'">
             <line :x1="50" :x2="chartW - 46" :y1="lastPriceY" :y2="lastPriceY"
                   stroke="#e3b341" stroke-width="1" stroke-dasharray="5 4" opacity="0.7" />
@@ -573,6 +583,27 @@ const priceGrid = computed(() => {
   }
   return out
 })
+
+const tradeMarkers = computed(() => {
+  const marks = detail.value?.my_trades || []
+  if (!marks.length || detail.value?.period === 'minute') return []
+  const out = []
+  marks.forEach((m) => {
+    const idx = viewBars.value.findIndex((b) => b.date === m.date)
+    if (idx >= 0) out.push({ ...m, idx })
+  })
+  return out
+})
+
+function markerPoints(m) {
+  const x = xOf(m.idx)
+  const y = chartY(m.price)
+  const s = 6
+  if (m.direction === 'buy') {
+    return `${x},${y - s} ${x + s},${y + s} ${x - s},${y + s}`   // ▲ 买点
+  }
+  return `${x},${y + s} ${x - s},${y - s} ${x + s},${y - s}`     // ▼ 卖点
+}
 
 const lastPriceY = computed(() => {
   const bars = detail.value?.bars

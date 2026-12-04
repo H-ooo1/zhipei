@@ -1,7 +1,9 @@
 <template>
   <div>
     <div class="card">
-      <h2>我的自选（{{ watchlist.length }}）</h2>
+      <h2>我的自选（{{ watchlist.length }}）<button class="wl-ai-btn" :disabled="aiLoading" @click="runAnalysis">
+      {{ aiLoading ? 'AI 分析中…' : '🤖 AI 分析我的自选' }}
+    </button></h2>
       <p class="tip">
         自选标的的风险画像自动加载（单次最多 30 只）；点「K线」查看蜡烛图、盘口与资金流向。
         在「<RouterLink to="/quant">风险画像</RouterLink>」页搜索标的并加自选。可按「稳健 / 激进 / 观察」分组管理。
@@ -184,4 +186,14 @@ onMounted(() => { load(); loadAlerts() })
 .atable td { padding: 8px 10px; border-bottom: 1px dashed var(--border); }
 .hit { color: var(--c-amber); font-weight: 600; }
 .watch { color: var(--text-3); }
+</style>
+
+<style scoped>
+.wl-ai-btn { background: var(--btn-blue); color: #fff; border: 0; border-radius: 8px;
+  padding: 5px 12px; font-size: 12px; cursor: pointer; margin-left: 12px; vertical-align: middle; }
+.wl-ai-btn:disabled { opacity: .6; }
+.wl-ai-card { background: var(--bg-card); border-radius: 10px; padding: 14px 18px;
+  box-shadow: var(--shadow-card); margin: 10px 0; }
+.wl-ai-body { font-size: 13px; line-height: 1.8; white-space: pre-wrap; }
+.wl-ai-src { font-size: 11px; color: var(--text-3); margin-top: 6px; }
 </style>

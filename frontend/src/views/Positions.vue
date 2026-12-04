@@ -44,6 +44,10 @@
       <div class="skeleton skeleton-card"></div>
       <div class="skeleton skeleton-card"></div>
     </div>
+    <div v-if="diag" class="diag-card">
+      <p class="diag-t">🤖 AI 持仓体检 <span class="diag-src">{{ diagSource === 'ai' ? 'AI 生成' : '离线模板' }}</span></p>
+      <p class="diag-body">{{ diag }}</p>
+    </div>
     <p v-else-if="error" class="error">{{ error }}</p>
     <p v-else-if="!positions.length" class="empty">暂无持仓，去「模拟交易」买入一笔试试。</p>
 
@@ -379,4 +383,11 @@ th { color: var(--text-2); font-weight: 600; }
 
 <style scoped>
 .sk-wrap { margin-bottom: 12px; }
+</style>
+
+<style scoped>
+.diag-card { background: var(--bg-card); border-radius: 12px; padding: 20px; box-shadow: var(--shadow-card); margin: 14px 0; }
+.diag-t { font-weight: 700; margin-bottom: 8px; }
+.diag-src { font-size: 12px; color: var(--text-3); font-weight: 400; margin-left: 8px; }
+.diag-body { font-size: 13px; line-height: 1.8; white-space: pre-wrap; }
 </style>

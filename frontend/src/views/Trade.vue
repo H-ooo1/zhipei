@@ -68,6 +68,10 @@
             <span :class="preview.ok ? 'left-ok' : 'left-bad'">剩余 ¥{{ preview.left.toFixed(2) }}</span>
             <span v-if="!preview.ok" class="bad">余额不足</span>
           </p>
+          <label class="ack">
+            <span>📝 交易备注（为什么买？写下来，复盘时对照）</span>
+            <input v-model="tradeNote" maxlength="200" placeholder="如：新能源趋势+回调到支撑位，目标价XX" style="width: 100%" />
+          </label>
           <label v-if="preJudge && preJudge.cls === 'warn'" class="ack">
             <input type="checkbox" v-model="riskAcked" :disabled="busy" />
             我已理解该产品超出我的风险承受等级一级的后果，自愿承担相应风险
@@ -182,6 +186,7 @@ const showToast = (msg) => {
 
 const fb = ref(null)
 const riskAcked = ref(false)
+const tradeNote = ref('')
 const balance = ref(1000000)
 const preview = computed(() => {
   if (!selectedId.value || !lots.value) return null
@@ -320,8 +325,10 @@ async function placeOrder() {
       product_id: selectedId.value,
       lots: lots.value,
       risk_acked: riskAcked.value,
+      note: tradeNote.value || null,
     })
     riskAcked.value = false
+    tradeNote.value = ''
     result.value = data
     showToast(data.decision === 'block' ? '⛔ 已拦截：超出风险承受能力' :
       data.decision === 'warn' ? '⚠️ 警示放行：已留痕' : '✅ 适配放行：成交成功')

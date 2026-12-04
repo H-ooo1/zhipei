@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.core.config import ACCOUNT_INITIAL_CASH
 from app.core.database import get_db
 from app.models import AdaptationCheck, AuditLog, Order, Product, ReviewTask, User, risk_label
 
@@ -125,6 +126,43 @@ def sync_stocks_endpoint(reviewer: User = Depends(require_reviewer), db: Session
     from app.services.stock_pool import sync_stocks
 
     return sync_stocks(db)
+
+
+@router.get("/class-overview", summary="教师班级总览（全班收益/适配匹配率/拦截统计，匿名化）")
+def class_overview(reviewer: User = Depends(require_reviewer), db: Session = Depends(get_db)):
+    from app.models import AdaptationCheck, Position, Product, Trade
+    from sqlalchemy import func
+
+    users = db.query(User).filter(User.is_reviewer == 0).all()
+    students = []
+    for u in users:
+        positions = (db.query(Position, Product)
+                     .join(Product, Position.product_id == Product.id)
+                     .filter(Position.user_id == u.id, Position.quantity > 1e-9).all())
+        market_value = sum(p.quantity * (prod.latest_price or 0) for p, prod in positions)
+        total = (getattr(u, "balance", 1000000.0) or 0) + market_value
+        pnl = round(total - ACCOUNT_INITIAL_CASH, 2)
+        pnl_pct = round(pnl / ACCOUNT_INITIAL_CASH * 100, 2)
+        checks = db.query(AdaptationCheck).filter(AdaptationCheck.user_id == u.id).count()
+        blocks = db.query(AdaptationCheck).filter(AdaptationCheck.user_id == u.id,
+                                                  AdaptationCheck.decision == "block").count()
+        trades_n = db.query(Trade).filter(Trade.user_id == u.id).count()
+        students.append({
+            "user": f"学员{u.id:03d}",  # 匿名化
+            "level": u.risk_level if hasattr(u, "risk_level") else None,
+            "total_assets": round(total, 2), "pnl": pnl, "pnl_pct": pnl_pct,
+            "holdings": len(positions), "trades": trades_n,
+            "checks": checks, "blocks": blocks,
+            "match_rate": round((checks - blocks) / checks * 100, 1) if checks else None,
+        })
+    students.sort(key=lambda x: x["pnl_pct"], reverse=True)
+    return {"available": True, "students": students,
+            "summary": {
+                "count": len(students),
+                "avg_pnl_pct": round(sum(x["pnl_pct"] for x in students) / len(students), 2) if students else 0,
+                "total_checks": sum(x["checks"] for x in students),
+                "total_blocks": sum(x["blocks"] for x in students),
+            }}
 
 
 @router.post("/sync-kline-history", summary="启动全池K线历史落库（后台线程，约1.5~2小时，限速+断点续传）")

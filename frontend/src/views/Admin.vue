@@ -46,6 +46,33 @@
       </table>
     </div>
     <div class="card">
+      <h2>班级总览（匿名化）</h2>
+      <p class="tip">全班学员的总资产/收益/风险匹配率统计——教学视角的群体画像。</p>
+      <div v-if="cls.summary" class="cls-sum">
+        学员 {{ cls.summary.count }} 人 ｜ 平均收益 {{ cls.summary.avg_pnl_pct }}% ｜ 适配检查 {{ cls.summary.total_checks }} 次 ｜ 拦截 {{ cls.summary.total_blocks }} 次
+      </div>
+      <table v-if="cls.students.length">
+        <thead>
+          <tr><th>学员</th><th>总资产</th><th>盈亏</th><th>收益率</th><th>持仓</th><th>交易</th><th>适配检查</th><th>被拦截</th><th>匹配率</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="st in cls.students" :key="st.user">
+            <td>{{ st.user }}</td>
+            <td>¥{{ fmtN2(st.total_assets) }}</td>
+            <td :class="st.pnl >= 0 ? 'up' : 'down'">{{ st.pnl >= 0 ? '+' : '' }}¥{{ fmtN2(st.pnl) }}</td>
+            <td :class="st.pnl >= 0 ? 'up' : 'down'">{{ st.pnl_pct }}%</td>
+            <td>{{ st.holdings }}</td>
+            <td>{{ st.trades }}</td>
+            <td>{{ st.checks }}</td>
+            <td>{{ st.blocks }}</td>
+            <td>{{ st.match_rate != null ? st.match_rate + '%' : '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else class="empty">暂无学员数据。</p>
+    </div>
+
+    <div class="card">
       <h2>数据运维</h2>
       <p class="tip">K线历史全池落库：所有标的的日K存入本地 MySQL，之后 K 线读取走本地库（0 外部请求）。每天收盘后系统自动增量同步当日数据，无需重复手动操作。</p>
       <div class="ops-row">
@@ -97,7 +124,21 @@ const queue = ref([])
 const checks = ref([])
 const logs = ref([])
 const notes = reactive({})
-const sync = reactive({ running: false, done: 0, total: 0, failed: [] })
+const cls = reactive({ students: [], summary: null })
+
+function fmtN2(v) {
+  return Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+}
+
+async function loadClass() {
+  try {
+    const { data } = await api.get('/admin/class-overview')
+    if (data.available) {
+      cls.students = data.students
+      cls.summary = data.summary
+    }
+  } catch { /* 静默 */ }
+}
 let pollTimer = null
 
 async function refreshSync() {
@@ -152,7 +193,7 @@ async function decide(item, decision) {
   await load()
 }
 
-onMounted(() => { load(); refreshSync() })
+onMounted(() => { load(); refreshSync(); loadClass() })
 </script>
 
 <style scoped>
@@ -200,4 +241,10 @@ th { color: var(--text-2); font-weight: 600; }
 <style scoped>
 .queue-scroll { max-height: 430px; overflow-y: auto; padding-right: 6px; }
 .count { font-size: 13px; color: var(--text-3); font-weight: 400; }
+</style>
+
+<style scoped>
+.cls-sum { font-size: 13px; color: var(--text-2); margin-bottom: 10px; }
+.up { color: var(--c-red); }
+.down { color: var(--c-green); }
 </style>

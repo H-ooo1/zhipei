@@ -94,6 +94,17 @@
         <RouterLink class="btn primary" to="/trade">进入模拟交易</RouterLink>
         <button class="mini" @click="restart">重新测评</button>
       </div>
+      <div v-if="historyPoints.length >= 2" class="his-card">
+        <p class="his-t">📈 测评历史轨迹（等级成长记录）</p>
+        <svg viewBox="0 0 1000 140" width="100%" height="140" preserveAspectRatio="none">
+          <polyline :points="historyLine" fill="none" stroke="var(--c-blue)" stroke-width="2" />
+          <g v-for="(hp, i) in historyPoints" :key="i">
+            <circle :cx="hxOf(i)" :cy="hyOf(hp.level)" r="3.5" fill="var(--c-blue)" />
+            <text :x="hxOf(i)" :y="hyOf(hp.level) - 8" font-size="11" text-anchor="middle" fill="var(--text-2)">C{{ hp.level }}</text>
+          </g>
+        </svg>
+        <p class="his-legend">{{ historyPoints[0].date }} → {{ historyPoints.at(-1).date }}（共 {{ historyPoints.length }} 次测评）</p>
+      </div>
       <p class="r-note">结果仅用于课程演示的模拟盘，不构成任何投资建议。</p>
     </div>
   </div>
@@ -141,7 +152,30 @@ const LEVEL_DESC = {
 }
 
 const hasResult = ref(null)
+const historyPoints = ref([])
+loadHistory()
 
+async function loadHistory() {
+  try {
+    const { data } = await api.get('/assessment/history')
+    if (data.available) {
+      const seen = new Set()
+      historyPoints.value = data.points.filter((p) => {
+        if (!p.date || seen.has(p.date)) return false
+        seen.add(p.date)
+        return true
+      })
+    }
+  } catch { /* 静默 */ }
+}
+
+const historyLine = computed(() => {
+  const n = historyPoints.value.length
+  if (n < 2) return ''
+  return historyPoints.value.map((p, i) => `${hxOf(i)},${hyOf(p.level)}`).join(' ')
+})
+function hxOf(i) { return 40 + (i / Math.max(historyPoints.value.length - 1, 1)) * 920 }
+function hyOf(lv) { return 110 - ((lv - 1) / 9) * 80 }
 const idx = ref(0)
 const answers = reactive({})
 const result = ref(null)
@@ -270,4 +304,10 @@ async function submit() {
 .r-actions .primary { background: var(--btn-blue); color: #fff; border-radius: 8px; padding: 10px 22px;
   text-decoration: none; font-size: 14px; font-weight: 600; }
 .r-note { font-size: 11px; color: var(--text-3); }
+</style>
+
+<style scoped>
+.his-card { background: var(--bg-card); border-radius: 12px; padding: 20px; box-shadow: var(--shadow-card); margin-top: 14px; }
+.his-t { font-weight: 700; margin-bottom: 8px; }
+.his-legend { font-size: 12px; color: var(--text-3); }
 </style>

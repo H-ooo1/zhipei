@@ -60,6 +60,20 @@ class AssessmentIn(BaseModel):
     score: int = Field(ge=0, le=100, description="前端计分或后端复算的总分")
 
 
+@router.get("/api/assessment/history", summary="测评历史轨迹（等级随时间变化）")
+def assessment_history(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    recs = (db.query(RiskAssessment)
+            .filter(RiskAssessment.user_id == user.id)
+            .order_by(RiskAssessment.assessed_at)
+            .all())
+    return {"available": True, "points": [{
+        "date": (r.assessed_at.date().isoformat() if r.assessed_at else ""),
+        "level": r.risk_level,
+        "score": r.score,
+        "label": risk_label(r.risk_level),
+    } for r in recs]}
+
+
 @router.post("/api/assessment", summary="提交风险测评（需登录），落库并返回等级")
 def submit_assessment(
     body: AssessmentIn,
@@ -368,6 +382,7 @@ def order_history(user: User = Depends(get_current_user), db: Session = Depends(
         ck = checks.get(o.id)
         out.append({
             "order_id": o.id,
+            "trade_id": (trades.get(o.id).id if o.id in trades else None),
             "time": o.created_at.strftime("%m-%d %H:%M") if o.created_at else "—",
             "code": p.code, "name": p.name,
             "direction": o.direction,
