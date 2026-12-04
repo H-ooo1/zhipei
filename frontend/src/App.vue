@@ -28,6 +28,7 @@
     <div v-if="crashed" class="crash-fallback">
       <p class="crash-title">⚠ 页面模块加载失败</p>
       <p class="crash-msg">已阻止错误扩散，其他功能不受影响。可尝试刷新页面。</p>
+      <p class="crash-detail" style="font-size:11px; color: var(--text-3); word-break: break-all">{{ errMsg }}</p>
       <button class="crash-btn" @click="reloadPage">刷新页面</button>
     </div>
     <template v-else>
@@ -40,10 +41,12 @@
 import { ref, onErrorCaptured } from 'vue'
 
 const crashed = ref(false)
+const errMsg = ref('')
 const reloadPage = () => location.reload()
 
 onErrorCaptured((err) => {
   console.error('[ErrorBoundary]', err)
+  errMsg.value = String(err?.message || err).slice(0, 200)
   crashed.value = true
   return false
 })

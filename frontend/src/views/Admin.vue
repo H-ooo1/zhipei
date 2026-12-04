@@ -139,6 +139,8 @@ async function loadClass() {
     }
   } catch { /* 静默 */ }
 }
+const sync = reactive({ running: false, done: 0, total: 0, failed: [] })
+
 let pollTimer = null
 
 async function refreshSync() {
