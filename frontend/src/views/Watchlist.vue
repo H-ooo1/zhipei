@@ -160,7 +160,7 @@ onMounted(() => { load(); loadAlerts() })
 .tip { color: var(--text-2); font-size: 13px; line-height: 1.8; margin: 8px 0 14px; }
 .tip a { color: var(--c-blue); }
 .empty { color: var(--text-3); font-size: 14px; padding: 8px 0; }
-.error { color: #d33; font-size: 13px; }
+.error { color: var(--c-red); font-size: 13px; }
 .profiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 </style>
 
@@ -191,6 +191,7 @@ onMounted(() => { load(); loadAlerts() })
 <style scoped>
 .wl-ai-btn { background: var(--btn-blue); color: #fff; border: 0; border-radius: 8px;
   padding: 5px 12px; font-size: 12px; cursor: pointer; margin-left: 12px; vertical-align: middle; }
+.wl-ai-btn:hover { filter: brightness(1.12); transform: translateY(-1px); }
 .wl-ai-btn:disabled { opacity: .6; }
 .wl-ai-card { background: var(--bg-card); border-radius: 10px; padding: 14px 18px;
   box-shadow: var(--shadow-card); margin: 10px 0; }

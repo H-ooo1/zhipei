@@ -473,8 +473,8 @@ const rsiValue = computed(() => {
 const rsiState = computed(() => {
   const v = rsiValue.value
   if (v == null) return { cls: '', text: '' }
-  if (v >= 70) return { cls: 'down', text: '（超买区）' }
-  if (v <= 30) return { cls: 'up', text: '（超卖区）' }
+  if (v >= 70) return { cls: 'danger', text: '（超买区）' }
+  if (v <= 30) return { cls: 'safe', text: '（超卖区）' }
   return { cls: '', text: '' }
 })
 
@@ -856,6 +856,7 @@ onBeforeUnmount(() => {
 .price { font-size: 13px; color: var(--text-2); }
 .adj-div { width: 1px; height: 16px; background: var(--border); margin: 0 6px; }
 .mini { border: 1px solid var(--border-strong); background: var(--bg-card); border-radius: 8px; padding: 4px 12px; cursor: pointer; font-size: 12px; color: var(--text-2); }
+.mini:hover { filter: brightness(1.12); }
 .mini.star.on { background: var(--tint-amber); border-color: var(--tint-amber); color: var(--c-amber); }
 .empty { color: var(--text-3); font-size: 14px; padding: 10px 0; }
 .profiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
@@ -888,17 +889,17 @@ onBeforeUnmount(() => {
 .kq-price .chg { font-size: 13px; font-weight: 700; }
 .kq-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 20px; align-content: center; font-size: 12px; }
 .kq-grid div { display: flex; gap: 8px; }
-.kq-grid span { color: #6b7688; }
+.kq-grid span { color: var(--text-3); }
 .kq-grid b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .kq-grid .up { color: #ef5350; }
 .kq-grid .down { color: #26a69a; }
 .kq-grid .gold { color: #e3b341; }
-.ma-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #6b7688; margin-bottom: 8px; }
+.ma-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--text-3); margin-bottom: 8px; }
 .ma-legend .ml b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .chart-scroll { overflow-x: auto; scrollbar-width: none; }
 .chart-scroll::-webkit-scrollbar { display: none; }
 .sel-bar.dk { background: #161b22; border-color: #2a3140; color: #d5dae6; }
-.sel-bar.dk .k { color: #6b7688; }
+.sel-bar.dk .k { color: var(--text-3); }
 .sel-bar.dk .up { color: #ef5350; }
 .sel-bar.dk .down { color: #26a69a; }
 .tlabel.dk { fill: #656d76; }
@@ -913,8 +914,8 @@ onBeforeUnmount(() => {
 .ind-toggle { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--text-2); cursor: pointer; }
 .ind-toggle input { accent-color: var(--c-blue); }
 .rsi { font-weight: 700; }
-.rsi.up { color: var(--c-green); }
-.rsi.down { color: var(--c-red); }
+.rsi.safe { color: var(--c-green); }
+.rsi.danger { color: var(--c-red); }
 .macd-wrap { margin-top: 4px; }
 .macd-legend { font-size: 11px; color: var(--text-3); }
 .mini.kline { border-color: var(--c-blue); color: var(--c-blue); }

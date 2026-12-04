@@ -106,6 +106,7 @@ td { padding: 8px 10px; border-bottom: 1px dashed var(--border); font-variant-nu
 .note-txt { font-size: 12px; }
 .review-btn { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 6px;
   padding: 3px 8px; font-size: 12px; cursor: pointer; color: var(--text-1); }
+.review-btn:hover { filter: brightness(1.12); transform: translateY(-1px); }
 .review-btn:disabled { opacity: .5; }
 .review-pop { margin-top: 6px; font-size: 12px; line-height: 1.6; color: var(--text-1);
   background: var(--bg-subtle); border-radius: 8px; padding: 8px 10px; max-width: 320px; white-space: pre-wrap; }
