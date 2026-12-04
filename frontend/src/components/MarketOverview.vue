@@ -2,7 +2,7 @@
   <div class="mo">
     <div class="mo-head">
       <h2>市场概览</h2>
-      <span class="asof">📅 数据更新于 {{ market.as_of || '—' }}</span>
+      <span class="asof">📅 数据更新于 {{ market?.as_of || '—' }}</span>
       <span class="live">● 每分钟自动刷新</span>
     </div>
     <div v-if="!market" class="sk-wrap">
