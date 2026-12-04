@@ -70,7 +70,7 @@ def assessment_history(user: User = Depends(get_current_user), db: Session = Dep
         "date": (r.assessed_at.date().isoformat() if r.assessed_at else ""),
         "level": r.risk_level,
         "score": r.score,
-        "label": risk_label(r.risk_level),
+        "label": f"C{r.risk_level}",  # 用户等级为10级制，直接C标尺展示
     } for r in recs]}
 
 
