@@ -86,7 +86,7 @@
           <div class="bar"><div class="bar-in" :style="{ width: (sync.done / sync.total * 100) + '%' }"></div></div>
           <span class="ptext">{{ sync.done }} / {{ sync.total }} 标的（失败 {{ sync.failed.length }}）</span>
         </div>
-        <span v-else class="muted">尚未启动。执行约 1.5~2 小时（限速防风控），可随时关闭页面，后台继续。</span>
+        <span v-else class="muted">备用按钮：日常无需操作（每天收盘自动增量同步）。仅手动重跑时使用，全池约 1.5~2 小时（断点续传，可随时关闭页面）。</span>
       </div>
     </div>
 
