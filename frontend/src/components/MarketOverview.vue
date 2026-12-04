@@ -3,7 +3,8 @@
     <div class="mo-head">
       <h2>市场概览</h2>
       <span class="asof">📅 数据更新于 {{ market?.as_of || '—' }}</span>
-      <span class="live">● 每分钟自动刷新</span>
+      <span v-if="marketOpen" class="live">● 每分钟自动刷新</span>
+      <span v-else class="frozen">❄ 已收盘 · 保持收盘数据</span>
     </div>
     <div v-if="!market" class="sk-wrap">
       <div class="skeleton skeleton-line" style="width: 40%"></div>
@@ -77,6 +78,15 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import api from '../api'
 
 const market = ref(null)
+const marketOpen = computed(() => {
+  const now = new Date()
+  const day = now.getDay()
+  const hm = now.getHours() * 60 + now.getMinutes()
+  const am = hm >= 9 * 60 + 30 && hm <= 11 * 60 + 30
+  const pm = hm >= 13 * 60 && hm <= 15 * 60
+  return day >= 1 && day <= 5 && (am || pm)
+})
+
 let timer = null
 
 function fmtPct(v) {
@@ -100,7 +110,10 @@ async function load() {
 
 onMounted(() => {
   load()
-  timer = setInterval(load, 60000)
+  timer = setInterval(() => {
+    if (!marketOpen.value || document.hidden) return  // 收盘/周末/后台：保持快照
+    load()
+  }, 60000)
 })
 
 onBeforeUnmount(() => clearInterval(timer))
@@ -140,5 +153,6 @@ onBeforeUnmount(() => clearInterval(timer))
 
 <style scoped>
 .asof { font-size: 12px; color: var(--text-3); margin-left: 12px; font-weight: 400; }
+.frozen { font-size: 12px; color: var(--text-3); }
 </style>
 

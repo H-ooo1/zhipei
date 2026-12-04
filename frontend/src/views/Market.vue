@@ -380,7 +380,16 @@ function miniLine(points) {
 
 onMounted(() => {
   load()
-  timer = setInterval(load, 60000)
+  timer = setInterval(() => {
+    const now = new Date()
+    const day = now.getDay()
+    const hm = now.getHours() * 60 + now.getMinutes()
+    const am = hm >= 9 * 60 + 30 && hm <= 11 * 60 + 30
+    const pm = hm >= 13 * 60 && hm <= 15 * 60
+    const open = day >= 1 && day <= 5 && (am || pm)
+    if (!open || document.hidden) return  // 收盘/周末/后台：保持快照
+    load()
+  }, 60000)
 })
 
 onBeforeUnmount(() => clearInterval(timer))
