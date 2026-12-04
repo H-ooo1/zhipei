@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.core.config import ACCOUNT_INITIAL_CASH
 from app.core.database import get_db
 from app.models import (AdaptationCheck, AuditLog, Order, Position, PriceAlert, Product, WatchlistItem,
                         ReviewTask, RiskAssessment, Trade, User, risk_label, user_level_label)
@@ -175,7 +176,7 @@ def adaptation_check(
         commission = round(body_amount * product.commission_rate, 2)
         # 资金校验：现金余额须覆盖 本金+佣金（不足 → 拒单，教育点：仓位管理）
         total_cost = round(body_amount + commission, 2)
-        if getattr(user, "balance", 1000000.0) < total_cost:
+        if getattr(user, "balance", ACCOUNT_INITIAL_CASH) < total_cost:
             order.status = "rejected"
             db.add(AuditLog(user_id=user.id, action="place_order",
                             detail={"rejected_by": "insufficient_balance",
@@ -260,7 +261,7 @@ def adaptation_stats(user: User = Depends(get_current_user), db: Session = Depen
                       AdaptationCheck.created_at >= datetime.combine(today, datetime.min.time()))
               .all())
     return {
-        "balance": round(getattr(user, "balance", 1000000.0), 2),
+        "balance": round(getattr(user, "balance", ACCOUNT_INITIAL_CASH), 2),
         "user_level": level,
         "today_checks": len(checks),
         "block": sum(1 for c in checks if c.decision == "block"),
@@ -284,8 +285,10 @@ def list_alerts(user: User = Depends(get_current_user), db: Session = Depends(ge
               .order_by(PriceAlert.id.desc())
               .all())
     out = []
+    alert_prices = quant.live_prices([p.code for _, p in alerts],
+                                     {p.code: p.latest_price for _, p in alerts})
     for a, p in alerts:
-        price = quant.live_price(p.code, p.product_type, p.latest_price)
+        price = alert_prices.get(p.code, p.latest_price)
         hit = (a.direction == "above" and price >= a.target_price) or \
               (a.direction == "below" and price <= a.target_price)
         out.append({
@@ -415,7 +418,7 @@ def portfolio_curve(user: User = Depends(get_current_user), db: Session = Depend
     days = sorted(d for d in all_days if (not first_day or _dt.date.fromisoformat(d) >= first_day))
 
     points = []
-    INITIAL_CASH = 1000000.0
+    INITIAL_CASH = ACCOUNT_INITIAL_CASH
     for d in days:
         holdings_value = 0.0
         cash = INITIAL_CASH  # 现金按真实流水回放：初始100万 - 买入(本金+佣金) + 卖出(市值-佣金)
@@ -533,7 +536,7 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
                             "realized_pnl": realized}))
     db.commit()
     return {
-        "balance": round(getattr(user, "balance", 1000000.0), 2),
+        "balance": round(getattr(user, "balance", ACCOUNT_INITIAL_CASH), 2),
         "order_id": order.id,
         "product": f"{product.code} {product.name}",
         "quantity": qty,
@@ -550,7 +553,9 @@ def portfolio_summary(user: User = Depends(get_current_user), db: Session = Depe
             .join(Product, Position.product_id == Product.id)
             .filter(Position.user_id == user.id)
             .all())
-    total_market = sum(round(p.quantity * quant.live_price(prod.code, prod.product_type, prod.latest_price), 2)
+    prices = quant.live_prices([prod.code for _, prod in rows],
+                               {prod.code: prod.latest_price for _, prod in rows})
+    total_market = sum(round(p.quantity * prices.get(prod.code, prod.latest_price), 2)
                        for p, prod in rows)
     total_principal = sum(round(p.principal, 2) for p, _ in rows)
     total_commission = sum(round(p.commission_paid, 2) for p, _ in rows)

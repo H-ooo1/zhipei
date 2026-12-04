@@ -20,3 +20,4 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+ACCOUNT_INITIAL_CASH = 1000000.0  # 模拟账户初始资金（全局唯一口径）

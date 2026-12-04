@@ -887,6 +887,20 @@ def stock_rank() -> dict:
     return {"gainers": rows[:15], "losers": rows[-15:][::-1]}
 
 
+def live_prices(codes: list[str], fallbacks: dict[str, float]) -> dict[str, float]:
+    """批量实时价：一次腾讯批量请求（N+1 消除），收盘后直接库内价，失败回落库内价。"""
+    codes = [c for c in codes if c]
+    if not codes:
+        return {}
+    if _market_now()["phase"] != "trading":
+        return {c: fallbacks.get(c, 0.0) for c in codes}
+    q = tx_quotes(codes)
+    out = {}
+    for c in codes:
+        out[c] = (q.get(c) or {}).get("price") or fallbacks.get(c, 0.0)
+    return out
+
+
 def live_price(code: str, product_type: str, fallback: float) -> float:
     """实时价：盘中走腾讯批量报价；收盘后/周末直接用库内收盘价（0 外部请求）。"""
     if _market_now()["phase"] != "trading":
