@@ -164,7 +164,7 @@ onMounted(async () => {
 .v-line.block, .mock-verdict.block .v-line { color: var(--c-red); }
 .mock-verdict.warn .v-line { color: var(--c-amber); }
 .mock-verdict.allow .v-line { color: var(--c-green); }
-.rule { font-weight: 400; font-size: 10px; color: var(--text-3); margin-left: 6px; }
+.rule { font-weight: 400; font-size: 11px; color: var(--text-3); margin-left: 6px; }
 .v-reason { color: var(--text-2); margin-top: 3px; line-height: 1.6; }
 .mock-foot { margin-top: 12px; font-size: 11px; color: var(--c-blue); text-align: center; }
 

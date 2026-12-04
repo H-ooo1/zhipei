@@ -321,7 +321,8 @@ onMounted(async () => {
 .empty { color: var(--text-3); font-size: 14px; padding: 12px 0; }
 .error { color: #d33; font-size: 13px; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+td { font-variant-numeric: tabular-nums; }
 th { color: var(--text-2); font-weight: 600; }
 .tag { margin-left: 6px; font-size: 11px; background: var(--tint-blue); color: var(--c-blue); border-radius: 8px; padding: 1px 6px; }
 .up { color: var(--c-red); font-weight: 600; }
@@ -376,7 +377,7 @@ th { color: var(--text-2); font-weight: 600; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 12px 0 8px; }
 .stat { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
 .stat .label { font-size: 12px; color: var(--text-2); }
-.stat .value { font-size: 17px; font-weight: 700; margin-top: 4px; }
+.stat .value { font-size: 16px; font-weight: 700; margin-top: 4px; }
 .stat .sub { font-size: 11px; color: var(--text-3); margin-top: 2px; }
 .erosion { color: var(--c-amber); }
 .curve-card { background: var(--bg-card); border-radius: 12px; padding: 18px 20px; box-shadow: var(--shadow-card); margin-bottom: 14px; }

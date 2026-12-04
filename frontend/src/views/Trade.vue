@@ -466,7 +466,7 @@ input, select { width: 100%; padding: 9px 12px; border: 1px solid var(--border-s
 .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
 .tabs button { border: 1px solid var(--border-strong); background: var(--bg-card); color: var(--text-2); padding: 7px 28px; border-radius: 8px; cursor: pointer; font-size: 14px; }
 .tabs button.active { background: var(--c-blue); border-color: var(--c-blue); color: #fff; font-weight: 600; }
-h2 { font-size: 17px; }
+h2 { font-size: 16px; }
 .up { color: var(--c-red); font-weight: 600; }
 .down { color: var(--c-green); font-weight: 600; }
 </style>

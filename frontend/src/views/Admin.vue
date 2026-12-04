@@ -200,7 +200,7 @@ onMounted(() => { load(); refreshSync(); loadClass() })
 
 <style scoped>
 .grid { display: grid; gap: 20px; }
-.card { background: var(--bg-card); border-radius: 12px; padding: 28px; box-shadow: var(--shadow-card); }
+.card { background: var(--bg-card); border-radius: 12px; padding: 20px; box-shadow: var(--shadow-card); }
 h2 { margin-bottom: 6px; }
 .tip { color: var(--text-2); font-size: 13px; margin-bottom: 16px; }
 .empty { color: var(--text-3); font-size: 14px; padding: 12px 0; }

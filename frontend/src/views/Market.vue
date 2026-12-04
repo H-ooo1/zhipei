@@ -390,7 +390,7 @@ onBeforeUnmount(() => clearInterval(timer))
 .market-page { display: grid; gap: 16px; }
 .monitor { display: grid; gap: 14px; }
 .m-head { display: flex; justify-content: space-between; align-items: baseline; }
-.m-head h2 { font-size: 17px; }
+.m-head h2 { font-size: 16px; }
 .m-date { font-size: 12px; color: var(--text-2); }
 .m-title { font-size: 13px; color: var(--text-2); margin-top: 6px; }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }

@@ -871,7 +871,7 @@ onBeforeUnmount(() => {
 .src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
 .detail-card { border: 1.5px solid var(--c-blue); }
 .d-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-.d-head h2 { font-size: 17px; margin-bottom: 6px; }
+.d-head h2 { font-size: 16px; margin-bottom: 6px; }
 .d-ops { display: flex; gap: 6px; }
 .d-ops .mini.on { background: var(--c-blue); border-color: var(--c-blue); color: #fff; }
 .rt-strip { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--text-2); align-items: center; }

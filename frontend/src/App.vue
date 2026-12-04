@@ -68,7 +68,7 @@ function logout() {
 
 <style>
 * { margin: 0; box-sizing: border-box; }
-body { font-family: 'Microsoft YaHei', system-ui, sans-serif; background: var(--bg-page); color: var(--text-1); }
+body { font-family: 'Microsoft YaHei', system-ui, sans-serif; background: var(--bg-page); color: var(--text-1); line-height: 1.6; -webkit-font-smoothing: antialiased; }
 .nav { display: flex; align-items: center; gap: 18px; padding: 12px 28px; background: var(--nav-bg); color: var(--nav-fg); border-bottom: 1px solid var(--border); }
 .nav .logo { font-size: 20px; font-weight: 700; color: var(--c-blue); }
 .nav nav { display: flex; gap: 14px; flex-wrap: wrap; }

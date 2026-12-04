@@ -102,7 +102,7 @@ onMounted(scrollMsgs)
 .ai-page { display: grid; grid-template-columns: 280px 1fr; gap: 16px; align-items: stretch; }
 @media (max-width: 800px) { .ai-page { grid-template-columns: 1fr; } }
 .card { background: var(--bg-card); border-radius: 12px; padding: 22px; box-shadow: var(--shadow-card); }
-.ai-side h2 { font-size: 17px; margin-bottom: 10px; }
+.ai-side h2 { font-size: 16px; margin-bottom: 10px; }
 .desc { font-size: 13px; color: var(--text-2); line-height: 1.8; }
 .cap { font-size: 13px; font-weight: 700; margin: 12px 0 4px; }
 .ai-side ul { margin: 0; padding-left: 18px; font-size: 12px; color: var(--text-2); line-height: 1.9; }
@@ -116,7 +116,7 @@ onMounted(scrollMsgs)
 .msg { max-width: 80%; padding: 12px 14px; border-radius: 12px; font-size: 14px; line-height: 1.8; white-space: pre-wrap; }
 .msg.user { align-self: flex-end; background: var(--btn-blue); color: #fff; }
 .msg.ai { align-self: flex-start; background: var(--tint-blue); border: 1px solid var(--tint-blue); }
-.src { display: block; font-size: 10px; color: var(--text-3); margin-top: 6px; }
+.src { display: block; font-size: 11px; color: var(--text-3); margin-top: 6px; }
 .dots { color: var(--text-3); }
 .input-row { display: flex; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); }
 .input-row input { flex: 1; padding: 11px 14px; border: 1px solid var(--border-strong); border-radius: 10px; box-sizing: border-box; font-size: 14px; }
