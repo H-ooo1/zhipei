@@ -27,6 +27,9 @@
             <span>佣金 {{ fmtRate(p.commission_rate) }}</span>
             <span v-if="userLevel" class="hint" :class="hintOf(p).cls">{{ hintOf(p).text }}</span>
             <span class="ops">
+              <button class="mini star" :class="{ on: inWatchlist(p.id) }" @click.stop="toggleWatchById(p.id)">
+                {{ inWatchlist(p.id) ? '★ 已自选' : '☆ 加自选' }}
+              </button>
               <button class="mini kline" @click.stop="viewKline(p)">K线</button>
               <button v-if="searching" class="mini" @click.stop="selectFromSearch(p)">选中</button>
             </span>
@@ -167,6 +170,37 @@ const TYPE_LABELS = {
 }
 
 const products = ref([])
+const wlIds = ref(new Set())
+
+function inWatchlist(pid) {
+  return wlIds.value.has(pid)
+}
+
+async function toggleWatchById(pid) {
+  try {
+    if (inWatchlist(pid)) {
+      const item = watchlistItems.value.find((x) => x.product_id === pid)
+      if (item) await api.delete(`/watchlist/${item.id}`)
+      wlIds.value.delete(pid)
+      wlIds.value = new Set(wlIds.value)
+    } else {
+      await api.post(`/watchlist/${pid}`)
+      wlIds.value.add(pid)
+      wlIds.value = new Set(wlIds.value)
+      await loadWatchlistIds()
+    }
+  } catch { /* 静默 */ }
+}
+
+const watchlistItems = ref([])
+
+async function loadWatchlistIds() {
+  try {
+    const { data } = await api.get('/watchlist')
+    watchlistItems.value = data
+    wlIds.value = new Set(data.map((x) => x.product_id))
+  } catch { /* 静默 */ }
+}
 const cat = ref('all')
 const selectedId = ref(null)
 const loadError = ref('')
@@ -366,6 +400,7 @@ watch(side, (v) => {
 })
 
 onMounted(async () => {
+  loadWatchlistIds()
   try {
     const { data: st } = await api.get('/adaptation/stats')
     balance.value = st.balance ?? 1000000
@@ -469,10 +504,14 @@ input, select { width: 100%; padding: 9px 12px; border: 1px solid var(--border-s
 h2 { font-size: 16px; }
 .up { color: var(--c-red); font-weight: 600; }
 .down { color: var(--c-green); font-weight: 600; }
+.mini.star { color: var(--c-gold); }
+.mini.star.on { background: var(--tint-amber); color: var(--c-gold); }
 </style>
 
 <style scoped>
 .left-ok { color: var(--c-green); margin-left: 8px; }
 .left-bad { color: var(--c-red); margin-left: 8px; font-weight: 600; }
 .bad { color: var(--c-red); margin-left: 8px; font-weight: 600; }
+.mini.star { color: var(--c-gold); }
+.mini.star.on { background: var(--tint-amber); color: var(--c-gold); }
 </style>
