@@ -136,6 +136,13 @@
           <p v-if="!myPositions.length && !sellLoading" class="submit-error">暂无持仓，请先买入。</p>
           <div v-if="sellResult" class="verdict allow">
             <p class="decision-line">✅ {{ sellResult.message }}</p>
+            <p class="fee">
+              卖出市值 ¥{{ sellResult.sell_amount }} ｜ 费用 ¥{{ sellResult.commission }}
+              <span v-if="sellResult.fee_detail">
+                （佣金 ¥{{ sellResult.fee_detail.broker_fee }} ｜ 印花税 ¥{{ sellResult.fee_detail.stamp_tax }} ｜ 过户费 ¥{{ sellResult.fee_detail.transfer_fee }}）
+              </span>
+              → <b>实际到账 ¥{{ sellResult.net_amount }}</b>
+            </p>
             <p class="fee">实现盈亏 <b :class="sellResult.realized_pnl >= 0 ? 'up' : 'down'">¥{{ sellResult.realized_pnl }}</b>，总览见「我的持仓」</p>
           </div>
         </template>

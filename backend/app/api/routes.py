@@ -597,7 +597,9 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
         "sell_amount": sell_amount,
         "commission": commission,
         "realized_pnl": realized,
-        "message": f"已卖出 {qty} 份，实现盈亏 ¥{realized}（已扣卖出佣金 ¥{commission}）",
+        "net_amount": round(sell_amount - commission, 2),
+        "fee_detail": {"broker_fee": broker_fee, "stamp_tax": stamp_tax, "transfer_fee": transfer_fee},
+        "message": f"已卖出 {qty} 份，实现盈亏 ¥{realized}（费用 ¥{commission}：佣金+印花税+过户费，已从回款扣除）",
     }
 
 
