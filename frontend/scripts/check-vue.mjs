@@ -28,7 +28,15 @@ for (const f of files) {
   for (const m of script.matchAll(/import\s*\{([^}]+)\}\s*from/g))
     for (const x of m[1].split(',')) defined.add(x.trim().split(/\s+as\s+/).pop().trim())
   for (const m of script.matchAll(/import\s+([A-Za-z_$][\w$]*)\s+from/g)) defined.add(m[1])
-  defined.add('$route'); defined.add('$router'); defined.add('$emit')
+    // defineProps 多行对象：解析顶层键名
+  for (const m of script.matchAll(/defineProps\(([\s\S]*?)\)\n/g)) {
+    const body = m[1]
+    for (const line of body.split('\n')) {
+      const km = line.match(/^\s*(\w+)\s*:/)
+      if (km) defined.add(km[1])
+    }
+  }
+defined.add('$route'); defined.add('$router'); defined.add('$emit')
 
   const exprs = []
   for (const m of tmpl.matchAll(/\{\{([^}]+)\}\}/g)) exprs.push(m[1])
