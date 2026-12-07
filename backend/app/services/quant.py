@@ -1188,8 +1188,31 @@ def start_price_refresher() -> None:
     import threading
     import time as _time
 
+    def wait_for_network(max_wait=600):
+        """开机无网时静默等待（探测腾讯/百度连通，5秒一次，最多10分钟）——网络通了才开始工作。"""
+        import urllib.request as _u
+
+        for _ in range(max_wait // 5):
+            for probe in ("https://hq.sinajs.cn", "https://www.baidu.com"):
+                try:
+                    _u.urlopen(probe, timeout=3)
+                    return True
+                except Exception:
+                    continue
+            _time.sleep(5)
+        return False  # 超时也继续跑（源链有自己的熔断兜底）
+
     def worker():
         from app.core.database import SessionLocal
+
+        # 开机无网场景：等到网络可用再开始（避免第一轮全失败的无效熔断）
+        try:
+            if not wait_for_network():
+                logger.warning("启动等待网络超时（10分钟），仍进入正常循环（源链熔断兜底）")
+            else:
+                logger.info("网络就绪，价格刷新线程开始工作")
+        except Exception:
+            pass
 
         while True:
             try:
