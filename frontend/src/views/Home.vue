@@ -3,8 +3,8 @@
     <!-- Hero：左文案 + 右产品示意 -->
     <section class="hero">
       <div class="hero-left">
-        <p class="eyebrow">适投 · 投资者风险适配与模拟交易系统</p>
-        <h1>把适当性管理<br/>做成每一次交易的<br/>默认动作</h1>
+        <p class="eyebrow"><i class="dot"></i>适投 · 投资者风险适配与模拟交易系统</p>
+        <h1>把适当性管理<br/>做成每一次交易的<br/><em>默认动作</em></h1>
         <p class="sub">
           风险测评定位你的承受能力，规则引擎逐笔判定，
           超配拦截、AI 解释、全程留痕——在模拟盘里学会敬畏风险。
@@ -127,20 +127,38 @@ onMounted(async () => {
 
 /* Hero：左右两栏 */
 .hero {
-  border-radius: 16px; padding: 44px 44px 36px;
+  position: relative; overflow: hidden;
+  border-radius: 16px; padding: 48px 48px 38px;
   background: var(--hero-grad);
   border: 1px solid var(--border);
   color: var(--text-1); display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 44px; align-items: center;
 }
+.hero::before { content: ''; position: absolute; top: -120px; right: -80px; width: 380px; height: 380px;
+  border-radius: 50%; background: radial-gradient(circle, var(--tint-blue), transparent 70%); pointer-events: none; }
 @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
-.eyebrow { font-size: 13px; color: var(--c-blue); letter-spacing: 2px; margin-bottom: 14px; font-weight: 600; }
-.hero h1 { font-size: 36px; line-height: 1.4; margin-bottom: 16px; }
-.sub { font-size: 14px; line-height: 2; color: var(--text-2); max-width: 480px; margin-bottom: 24px; }
+.eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px;
+  color: var(--c-blue); letter-spacing: 2px; margin-bottom: 18px; font-weight: 600;
+  border: 1px solid var(--c-blue); border-radius: 999px; padding: 5px 14px;
+  background: var(--tint-blue); }
+.eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c-blue);
+  animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+.hero h1 { font-size: 42px; line-height: 1.28; margin-bottom: 18px; font-weight: 800;
+  letter-spacing: .5px; animation: rise .7s ease both; }
+.hero h1 em { font-style: normal;
+  background: linear-gradient(120deg, var(--c-blue), var(--c-amber));
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.sub { font-size: 14px; line-height: 2; color: var(--text-2); max-width: 480px; margin-bottom: 26px; animation: rise .7s .1s ease both; }
 .cta { display: flex; gap: 12px; margin-bottom: 30px; }
 .btn { padding: 12px 28px; border-radius: 10px; text-decoration: none; font-size: 15px; font-weight: 600; }
-.btn.primary { background: var(--btn-blue); color: #fff; }
-.btn.ghost { border: 1.5px solid var(--c-blue); color: var(--c-blue); background: transparent; }
-.hero-stats { display: flex; gap: 34px; }
+.btn.primary { background: var(--btn-blue); color: #fff; box-shadow: 0 4px 14px var(--tint-blue);
+  transition: transform .15s, box-shadow .15s; animation: rise .7s .2s ease both; }
+.btn.primary:hover { transform: translateY(-2px); box-shadow: 0 8px 22px var(--tint-blue); }
+.btn.ghost { border: 1.5px solid var(--c-blue); color: var(--c-blue); background: transparent;
+  transition: background .15s, transform .15s; animation: rise .7s .3s ease both; }
+.btn.ghost:hover { background: var(--tint-blue); transform: translateY(-2px); }
+.hero-stats { display: flex; gap: 34px;  animation: rise .7s .4s ease both; }
 .hero-stats div { display: flex; flex-direction: column; }
 .hero-stats b { font-size: 20px; color: var(--c-blue); }
 .hero-stats span { font-size: 11px; color: var(--text-3); margin-top: 2px; }
