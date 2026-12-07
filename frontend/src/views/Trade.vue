@@ -13,6 +13,19 @@
         <button v-if="searchQ" class="search-clear" @click="searchQ = ''" title="清空">×</button>
       </div>
       <p v-if="loadError" class="submit-error">{{ loadError }} <button class="mini" @click="location.reload()">刷新</button></p>
+      <div v-if="aiPop" class="ai-pop-mask" @click.self="aiPop = null">
+        <div class="ai-pop-card">
+          <div class="ai-pop-head">
+            <b>🤖 AI 分析 · {{ aiPop.name }}</b>
+            <button class="ai-pop-close" @click="aiPop = null">×</button>
+          </div>
+          <p v-if="aiPop.loading" class="ai-pop-body">AI 分析中，约 5~15 秒…</p>
+          <template v-else>
+            <p class="ai-pop-body">{{ aiPop.text }}</p>
+            <p class="ai-pop-src">{{ aiPop.source === 'ai' ? 'AI 生成 · 仅供参考，不构成投资建议' : '离线模板' }}</p>
+          </template>
+        </div>
+      </div>
       <div class="chips" v-if="!searching">
         <button v-for="c in categories" :key="c.key" :class="{ active: cat === c.key }" @click="cat = c.key">
           {{ c.label }}
@@ -33,6 +46,7 @@
               <button class="mini star" :class="{ on: inWatchlist(p.id) }" @click.stop="toggleWatchById(p.id)">
                 {{ inWatchlist(p.id) ? '★ 已自选' : '☆ 加自选' }}
               </button>
+              <button class="mini ai-pop" @click.stop="openAiPop(p)" title="AI 分析该标的">🤖 AI</button>
               <button class="mini kline" @click.stop="viewKline(p)">K线</button>
               <button v-if="searching" class="mini" @click.stop="selectFromSearch(p)">选中</button>
             </span>
@@ -206,6 +220,19 @@ async function toggleWatchById(pid) {
 }
 
 const watchlistItems = ref([])
+const aiPop = ref(null)
+
+async function openAiPop(p) {
+  aiPop.value = { name: `${p.code} ${p.name}`, loading: true, text: '', source: '' }
+  try {
+    const { data } = await api.get(`/ai/kline-reading/${p.id}`)
+    aiPop.value.text = data.reading || data.analysis || '暂无分析内容'
+    aiPop.value.source = data.source || 'ai'
+  } catch {
+    aiPop.value.text = '分析生成失败，稍后再试。'
+    aiPop.value.source = 'error'
+  }
+}
 
 async function loadWatchlistIds() {
   try {
@@ -558,6 +585,18 @@ mark { background: var(--tint-amber); color: var(--c-gold); padding: 0 2px; bord
 .prow:hover { background: var(--bg-subtle); }
 .prow:hover .mini { opacity: 1; }
 .prow .mini { opacity: .75; }
+.mini.ai-pop { color: var(--c-blue); }
+.mini.ai-pop:hover { background: var(--tint-blue); }
+.ai-pop-mask { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100;
+  display: flex; align-items: center; justify-content: center; }
+.ai-pop-card { width: min(560px, 90vw); max-height: 70vh; overflow: auto;
+  background: var(--bg-card); border-radius: 14px; padding: 22px 24px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+.ai-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.ai-pop-close { background: var(--bg-subtle); border: 0; border-radius: 50%; width: 28px; height: 28px;
+  font-size: 16px; cursor: pointer; color: var(--text-2); }
+.ai-pop-close:hover { color: var(--c-red); }
+.ai-pop-body { font-size: 13px; line-height: 1.9; white-space: pre-wrap; color: var(--text-1); }
+.ai-pop-src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
 </style>
 
 <style scoped>
@@ -566,4 +605,16 @@ mark { background: var(--tint-amber); color: var(--c-gold); padding: 0 2px; bord
 .bad { color: var(--c-red); margin-left: 8px; font-weight: 600; }
 .mini.star { color: var(--c-gold); }
 .mini.star.on { background: var(--tint-amber); color: var(--c-gold); }
+.mini.ai-pop { color: var(--c-blue); }
+.mini.ai-pop:hover { background: var(--tint-blue); }
+.ai-pop-mask { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100;
+  display: flex; align-items: center; justify-content: center; }
+.ai-pop-card { width: min(560px, 90vw); max-height: 70vh; overflow: auto;
+  background: var(--bg-card); border-radius: 14px; padding: 22px 24px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+.ai-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.ai-pop-close { background: var(--bg-subtle); border: 0; border-radius: 50%; width: 28px; height: 28px;
+  font-size: 16px; cursor: pointer; color: var(--text-2); }
+.ai-pop-close:hover { color: var(--c-red); }
+.ai-pop-body { font-size: 13px; line-height: 1.9; white-space: pre-wrap; color: var(--text-1); }
+.ai-pop-src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
 </style>
