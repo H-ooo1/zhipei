@@ -42,7 +42,10 @@ import { ref, onErrorCaptured } from 'vue'
 
 const crashed = ref(false)
 const errMsg = ref('')
-const reloadPage = () => location.reload()
+const reloadPage = () => {
+  try { localStorage.removeItem('quant_period') } catch {}
+  location.reload()
+}
 
 onErrorCaptured((err) => {
   console.error('[ErrorBoundary]', err)
