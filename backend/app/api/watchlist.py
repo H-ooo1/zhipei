@@ -172,26 +172,32 @@ def watchlist_quotes(user: User = Depends(get_current_user), db: Session = Depen
 
 @quant_router.get("/market-overview", summary="市场概览（大盘指数/板块涨跌榜/板块资金流）")
 def market_overview(user: User = Depends(get_current_user)):
-    """三路并行拉取（指数/板块/资金流）——总等待 = 最慢一路，而非三路之和。"""
-    import concurrent.futures
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        f_idx = pool.submit(quant.market_indices)
-        f_sec = pool.submit(quant.board_sectors)
-        f_flow = pool.submit(quant.sector_fund_flow_rank)
+    """收盘后走三级缓存（内存→当日文件→源，零外呼秒开）；盘中三路并行实时拉取。"""
     from datetime import datetime as _dt
 
     # 收盘后/周末/盘前显示最近收盘时刻（数据冻结语义），盘中显示当前分钟
     _phase = quant._market_now()
     if _phase["phase"] == "trading":
         as_of = _dt.now().strftime("%Y-%m-%d %H:%M")
-    else:
-        as_of = _phase["last_trading_day"] + " 15:00（收盘）"
+        import concurrent.futures
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+            f_idx = pool.submit(quant.market_indices)
+            f_sec = pool.submit(quant.board_sectors)
+            f_flow = pool.submit(quant.sector_fund_flow_rank)
+        return {
+            "as_of": as_of,
+            "indices": {**f_idx.result(), "as_of": as_of},
+            "sectors": {**f_sec.result(), "as_of": as_of},
+            "sector_flow": {**f_flow.result(), "as_of": as_of},
+        }
+    # 收盘冻结：复用 market_tabs 的三级缓存（同一数据源，文件缓存重启零外呼）
+    as_of = _phase["last_trading_day"] + " 15:00（收盘）"
+    tabs = quant.market_tabs()
     return {
         "as_of": as_of,
-        "indices": {**f_idx.result(), "as_of": as_of},
-        "sectors": {**f_sec.result(), "as_of": as_of},
-        "sector_flow": {**f_flow.result(), "as_of": as_of},
+        "indices": {**(tabs.get("indices") or {}), "as_of": as_of},
+        "sectors": {**(tabs.get("boards") or {}), "as_of": as_of},
+        "sector_flow": {**(tabs.get("fund_flow") or {}), "as_of": as_of},
     }
 
 
