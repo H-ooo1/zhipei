@@ -29,8 +29,11 @@ def list_products(search: str = "", type: str = "", limit: int = 60,
     items = (q.order_by(Product.curated.desc(), Product.risk_level, Product.code)
              .limit(max(1, min(limit, 200)))
              .all())
-    # 批量预取实时价（一次腾讯请求），失败逐只回落库内价
-    quotes = quant.tx_quotes([p.code for p in items])
+    # 收盘后：直接用库内收盘价（零外呼，响应<50ms）；盘中才批量拉实时价
+    if quant._market_now()["phase"] == "trading":
+        quotes = quant.tx_quotes([p.code for p in items])
+    else:
+        quotes = {}
     return [
         {
             "id": p.id,

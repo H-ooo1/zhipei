@@ -7,12 +7,15 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.core.database import get_db
 import json
+import time
 import os
 
 from app.core.config import get_settings, ACCOUNT_INITIAL_CASH
 
 from app.models import AuditLog, Position, Product, RiskAssessment, User
 from app.services import llm_service, quant
+
+_reading_cache = {}
 
 router = APIRouter(prefix="/api/ai", tags=["AI问答"])
 
@@ -300,6 +303,10 @@ def kline_reading(product_id: int, user: User = Depends(get_current_user), db: S
     product = db.get(Product, product_id)
     if not product:
         raise HTTPException(404, "产品不存在")
+    # 缓存命中：收盘后同标的当日分析直接复用（LLM 16s → <5ms）
+    _hit = _reading_cache.get(product_id)
+    if _hit and time.time() - _hit[0] < _hit[2]:
+        return _hit[1]
     bars = quant._kline_db_read(product.code) or []
     last30 = bars[-30:]
     if len(last30) < 5:
@@ -321,5 +328,10 @@ def kline_reading(product_id: int, user: User = Depends(get_current_user), db: S
            "fund": fund, "news_titles": " | ".join(n["title"] for n in news) or "（暂无近期新闻）",
            "closes_brief": ",".join(f"{v:.2f}" for v in closes[-10:])}
     text, source = kline_reading_text(ctx)
-    return {"available": True, "reading": text, "source": source, "ctx": ctx,
-            "volume": vol_m, "fundamental": fund, "news": news}
+    result = {"available": True, "reading": text, "source": source, "ctx": ctx,
+              "volume": vol_m, "fundamental": fund, "news": news}
+    # 结果缓存：收盘后数据冻结→缓存16小时；盘中10分钟
+    _phase = quant._market_now()
+    _reading_cache[product_id] = (time.time(), result,
+                                  10 * 60 if _phase["phase"] == "trading" else 16 * 3600)
+    return result
