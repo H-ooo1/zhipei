@@ -68,7 +68,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { watch,  computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import api from '../api'
 import ProfileCard from '../components/ProfileCard.vue'
