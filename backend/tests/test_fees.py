@@ -19,7 +19,7 @@ def test_tc32_buy_creates_trade_and_position_with_commission(client, user_token,
     from app.services.quant import live_price
     trade_price = live_price(product.code, product.product_type, product.latest_price)
     amount = round(lots * 100 * trade_price, 2)
-    expected_commission = round(amount * product.commission_rate, 2)
+    expected_commission = round(max(round(amount * product.commission_rate, 2), 5.0) + round(amount * 0.00001, 2), 2)
     assert data["commission"] == expected_commission
     assert data["quantity"] == lots * 100
     assert abs(data["amount"] - amount) < 0.05

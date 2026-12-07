@@ -24,7 +24,8 @@ def test_tc38_sell_reduces_position_and_records_realized_pnl(client, user_token,
                        json={"product_id": product.id, "shares": sell_shares})
     assert resp.status_code == 200
     data = resp.json()
-    sell_commission = round(data["sell_amount"] * product.commission_rate, 2)
+    _sa = data["sell_amount"]
+    sell_commission = round(max(round(_sa * product.commission_rate, 2), 5.0) + round(_sa * 0.0005, 2) + round(_sa * 0.00001, 2), 2)
     assert abs(data["commission"] - sell_commission) < 0.01
 
     positions_after = client.get("/api/positions", headers=headers).json()

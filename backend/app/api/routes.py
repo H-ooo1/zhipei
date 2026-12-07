@@ -186,10 +186,14 @@ def adaptation_check(
     # 放行/警示的订单立即成交（模拟盘），计算佣金并更新持仓（费用揭示）
     commission = 0.0
     quantity = 0.0
+    broker_fee = transfer_fee = stamp_tax = 0.0
     if result.decision in ("allow", "warn"):
         trade_price = quant.live_price(product.code, product.product_type, product.latest_price)
-        commission = round(body_amount * product.commission_rate, 2)
-        # 资金校验：现金余额须覆盖 本金+佣金（不足 → 拒单，教育点：仓位管理）
+        # A股真实费用模型：佣金（费率，最低5元）+ 过户费 0.001%（双边）
+        broker_fee = max(round(body_amount * product.commission_rate, 2), 5.0)
+        transfer_fee = round(body_amount * 0.00001, 2)
+        commission = round(broker_fee + transfer_fee, 2)  # Trade.commission = 交易总成本
+        # 资金校验：现金余额须覆盖 本金+全部费用（不足 → 拒单，教育点：仓位管理）
         total_cost = round(body_amount + commission, 2)
         if getattr(user, "balance", ACCOUNT_INITIAL_CASH) < total_cost:
             order.status = "rejected"
@@ -236,8 +240,9 @@ def adaptation_check(
         "ai_source": ai_source,
         "user_risk": user_level_label(latest.risk_level),
         "product_risk": risk_label(product.risk_level),
-        # 费用揭示：本次成交的佣金与份额
+        # 费用揭示：本次成交的费用明细（教育点：交易有成本）
         "commission": commission,
+        "fee_detail": {"broker_fee": broker_fee, "transfer_fee": transfer_fee, "stamp_tax": 0.0},
         "quantity": quantity,
         "amount": body_amount, "lots": body.lots, "risk_acked": body.risk_acked,
     }
@@ -552,7 +557,11 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
     qty = body.shares
     sell_price = quant.live_price(product.code, product.product_type, product.latest_price)
     sell_amount = round(qty * sell_price, 2)
-    commission = round(sell_amount * product.commission_rate, 2)
+    # A股真实费用模型：佣金（最低5元）+ 印花税 0.05%（仅卖出）+ 过户费 0.001%
+    broker_fee = max(round(sell_amount * product.commission_rate, 2), 5.0)
+    stamp_tax = round(sell_amount * 0.0005, 2)
+    transfer_fee = round(sell_amount * 0.00001, 2)
+    commission = round(broker_fee + stamp_tax + transfer_fee, 2)  # 交易总成本
     avg_cost = position.principal / position.quantity if position.quantity > 1e-9 else 0.0
     realized = round((sell_price - avg_cost) * qty - commission, 2)
 

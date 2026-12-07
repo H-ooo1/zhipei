@@ -67,7 +67,7 @@
             <button v-for="q in [1, 5, 10, 20]" :key="q" @click="lots = q">{{ q }} 手</button>
           </div>
           <p class="estimate" v-if="selected && lots > 0">
-            买入 {{ lots * 100 }} 股 ｜ 预估金额 ¥{{ buyAmount.toFixed(2) }} ｜ 预估佣金 ¥{{ (buyAmount * selected.commission_rate).toFixed(2) }}
+            买入 {{ lots * 100 }} 股 ｜ 预估金额 ¥{{ buyAmount.toFixed(2) }} ｜ 预估费用 ¥{{ estFee(buyAmount) }}（佣金≥5元+过户费）
           </p>
           <p class="estimate" v-if="preview">
             将扣款 <b>¥{{ preview.total.toFixed(2) }}</b>（含佣金）
@@ -94,7 +94,10 @@
             </p>
             <p class="reason">{{ result.reason }}</p>
             <p v-if="result.commission > 0 || result.quantity > 0" class="fee">
-              💰 已成交：{{ result.quantity }} 股 ｜ 佣金 <b>¥{{ result.commission }}</b>
+              💰 已成交：{{ result.quantity }} 股 ｜ 交易费用 <b>¥{{ result.commission }}</b>
+              <span v-if="result.fee_detail" class="fee-detail">
+                （佣金 ¥{{ result.fee_detail.broker_fee }} ｜ 过户费 ¥{{ result.fee_detail.transfer_fee }}）
+              </span>
             </p>
             <div v-if="result.ai_explanation" class="ai-box">
               <p class="ai-title">
@@ -291,6 +294,12 @@ const displayList = computed(() => {
 })
 
 // 实时搜索：1 个字即搜（先本地过滤精选池立即出结果，250ms 后搜全 A 股合并）
+function estFee(amount) {
+  const broker = Math.max(Math.round(amount * (selected.value?.commission_rate || 0) * 100) / 100, 5)
+  const transfer = Math.round(amount * 0.00001 * 100) / 100
+  return (broker + transfer).toFixed(2)
+}
+
 function hl(name) {
   const v = searchQ.value.trim()
   if (!v || !name) return name
