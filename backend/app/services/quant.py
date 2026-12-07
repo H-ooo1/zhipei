@@ -1041,6 +1041,7 @@ def board_concepts() -> dict:
         return {"available": False, "all": [], "message": "概念板块数据不可用（东财风控中）"}
 
 
+_MONITOR_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "monitor_cache.json")  # backend/data/
 _TABS_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "market_tabs_cache.json")  # backend/data/
 
 
@@ -1173,6 +1174,18 @@ def monitor_data() -> dict:
     hit = _monitor_cache.get("monitor")
     if hit and (now - hit[0]).total_seconds() < _cache_ttl(SPOT_TTL):
         return hit[1]
+    # 收盘/周末/盘前：读当日文件缓存（重启零外呼）
+    _phase = _market_now()
+    if _phase["phase"] != "trading":
+        try:
+            import json as _mj
+            if os.path.exists(_MONITOR_FILE):
+                blob = _mj.load(open(_MONITOR_FILE, encoding="utf-8"))
+                if blob.get("date") == _phase["last_trading_day"]:
+                    _monitor_cache["monitor"] = (now, blob["payload"], 3600)
+                    return blob["payload"]
+        except Exception:
+            pass  # 文件损坏→重新拉源（预期降级）
 
     from concurrent.futures import ThreadPoolExecutor
 
@@ -1190,6 +1203,16 @@ def monitor_data() -> dict:
         "sector_flow": f_flow.result(),
     }
     _monitor_cache["monitor"] = (now, payload)
+    # 收盘冻结落文件：重启零外呼
+    _phase = _market_now()
+    if _phase["phase"] != "trading":
+        try:
+            import json as _mj
+            os.makedirs(os.path.dirname(_MONITOR_FILE), exist_ok=True)
+            _mj.dump({"date": _phase["last_trading_day"], "payload": payload},
+                     open(_MONITOR_FILE, "w", encoding="utf-8"), ensure_ascii=False, default=str)
+        except Exception:
+            pass  # 写失败不影响主流程
     return payload
 
 
