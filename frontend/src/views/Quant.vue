@@ -40,6 +40,7 @@
       <div class="d-head">
         <div>
           <span class="asof-tag" style="font-size:12px; color: var(--text-3); margin-left: 10px">📅 数据截至 {{ detail.as_of || '—' }}</span>
+          <button class="mini ai-pop" @click="openAiPop(detail)">🤖 AI 分析</button>
           <h2 style="display: inline">{{ detail.code }} {{ detail.name }} · K线与实时行情
             <button class="mini star" :class="{ on: inWatchlist(detail.id) }"
                     style="margin-left: 10px; vertical-align: middle"
@@ -224,6 +225,19 @@
         </div>
         <p class="kline-note">红=收涨，绿=收跌；右轴为价格；图表可左右滑动回看更早日期（{{ periodLabel }}）。鼠标悬停/点击可定位任一时刻。</p>
 
+        <div v-if="aiPop" class="ai-pop-mask" @click.self="aiPop = null">
+          <div class="ai-pop-card">
+            <div class="ai-pop-head">
+              <b>🤖 AI 多维分析 · {{ aiPop.name }}</b>
+              <button class="ai-pop-close" @click="aiPop = null">×</button>
+            </div>
+            <p v-if="aiPop.loading" class="ai-pop-body">AI 分析中，约 5~15 秒…</p>
+            <template v-else>
+              <p class="ai-pop-body">{{ aiPop.text }}</p>
+              <p class="ai-pop-src">{{ aiPop.source === 'ai' ? 'AI 生成 · 仅供参考，不构成投资建议' : '离线模板' }}</p>
+            </template>
+          </div>
+        </div>
         <!-- 五档盘口 + 资金流向 -->
         <div class="duo">
           <div class="depth">
@@ -317,6 +331,19 @@ async function handleQueryPid() {
 }
 let refreshTimer = null
 let pendingPeriod = localStorage.getItem('quant_period') || ''  // 打开详情时应用的周期偏好
+const aiPop = ref(null)
+
+async function openAiPop(p) {
+  aiPop.value = { name: `${p.code} ${p.name}`, loading: true, text: '', source: '' }
+  try {
+    const { data } = await api.get(`/ai/kline-reading/${p.id}`)
+    aiPop.value.text = data.reading || '暂无分析内容'
+    aiPop.value.source = data.source || 'ai'
+  } catch {
+    aiPop.value.text = '分析生成失败，稍后再试。'
+    aiPop.value.source = 'error'
+  }
+}
 
 const timeTick = computed(() => Math.max(1, Math.ceil(viewBars.value.length / 10)))
 
@@ -961,4 +988,16 @@ onBeforeUnmount(() => {
 .bar.in { background: #f5b5b1; }
 .bar.out { background: #a8d8b9; }
 .empty { color: var(--text-3); font-size: 13px; }
+.mini.ai-pop { color: var(--c-blue); margin-right: 8px; }
+.mini.ai-pop:hover { background: var(--tint-blue); }
+.ai-pop-mask { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100;
+  display: flex; align-items: center; justify-content: center; }
+.ai-pop-card { width: min(600px, 92vw); max-height: 72vh; overflow: auto;
+  background: var(--bg-card); border-radius: 14px; padding: 22px 24px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+.ai-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.ai-pop-close { background: var(--bg-subtle); border: 0; border-radius: 50%; width: 28px; height: 28px;
+  font-size: 16px; cursor: pointer; color: var(--text-2); }
+.ai-pop-close:hover { color: var(--c-red); }
+.ai-pop-body { font-size: 13px; line-height: 1.9; white-space: pre-wrap; color: var(--text-1); }
+.ai-pop-src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
 </style>
