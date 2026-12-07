@@ -12,6 +12,7 @@ import math
 import random
 import threading
 from pathlib import Path
+import os
 import time
 from datetime import datetime, timedelta
 from app.core.database import SessionLocal
@@ -1040,12 +1041,44 @@ def board_concepts() -> dict:
         return {"available": False, "all": [], "message": "概念板块数据不可用（东财风控中）"}
 
 
+_TABS_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "market_tabs_cache.json")
+
+
+def _tabs_file_load(today: str) -> dict | None:
+    """读当日文件缓存（收盘冻结：重启后零外呼秒开）。"""
+    try:
+        import json
+        if os.path.exists(_TABS_FILE):
+            blob = json.load(open(_TABS_FILE, encoding="utf-8"))
+            if blob.get("date") == today:
+                return blob.get("payload")
+    except Exception:
+        pass  # 文件损坏→当作无缓存，重新拉源（预期降级）
+    return None
+
+
+def _tabs_file_save(today: str, payload: dict) -> None:
+    try:
+        import json
+        os.makedirs(os.path.dirname(_TABS_FILE), exist_ok=True)
+        json.dump({"date": today, "payload": payload}, open(_TABS_FILE, "w", encoding="utf-8"), ensure_ascii=False)
+    except Exception:
+        pass  # 写失败不影响主流程（下次重写）
+
+
 def market_tabs() -> dict:
-    """行情页聚合数据：各数据源并行拉取（缓存 60 秒）。"""
+    """行情页聚合数据：内存缓存 → 当日文件缓存（收盘冻结零外呼）→ 多源并行拉取。"""
     now = datetime.now()
     hit = _tabs_cache.get("tabs")
     if hit and (now - hit[0]).total_seconds() < hit[2]:
         return hit[1]
+    # 收盘/周末/盘前：读当日文件缓存（重启后也秒开、零外呼）
+    _phase = _market_now()
+    if _phase["phase"] != "trading":
+        _fp = _tabs_file_load(_phase["last_trading_day"])
+        if _fp:
+            _tabs_cache["tabs"] = (now, _fp, 3600)
+            return _fp
 
     from concurrent.futures import ThreadPoolExecutor
 
@@ -1076,6 +1109,20 @@ def market_tabs() -> dict:
     ok = (payload.get("indices", {}).get("available")
           and payload.get("boards", {}).get("available")
           and payload.get("concepts", {}).get("available"))
+    if ok and _phase["phase"] != "trading":
+        _tabs_file_save(_phase["last_trading_day"], payload)  # 收盘数据落文件：重启零外呼
+    if not ok:
+        # 源不可用（封禁/超时）→ stale-while-error：用最近一次文件缓存兜底，永远有数据秒回
+        import glob as _glob
+        try:
+            if os.path.exists(_TABS_FILE):
+                import json as _json
+                blob = _json.load(open(_TABS_FILE, encoding="utf-8"))
+                if blob.get("payload"):
+                    _tabs_cache["tabs"] = (now, blob["payload"], 60)
+                    return blob["payload"]
+        except Exception:
+            pass  # 兜底文件也损坏 → 返回本次残缺payload（前端有各自的空态处理）
     _tabs_cache["tabs"] = (now, payload, _cache_ttl(SPOT_TTL) if ok else SPOT_TTL)
     return payload
 
