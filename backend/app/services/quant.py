@@ -1041,7 +1041,7 @@ def board_concepts() -> dict:
         return {"available": False, "all": [], "message": "概念板块数据不可用（东财风控中）"}
 
 
-_TABS_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "market_tabs_cache.json")
+_TABS_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "market_tabs_cache.json")  # backend/data/
 
 
 def _tabs_file_load(today: str) -> dict | None:
@@ -1061,7 +1061,8 @@ def _tabs_file_save(today: str, payload: dict) -> None:
     try:
         import json
         os.makedirs(os.path.dirname(_TABS_FILE), exist_ok=True)
-        json.dump({"date": today, "payload": payload}, open(_TABS_FILE, "w", encoding="utf-8"), ensure_ascii=False)
+        json.dump({"date": today, "payload": payload}, open(_TABS_FILE, "w", encoding="utf-8"),
+                  ensure_ascii=False, default=str)  # default=str: datetime等对象序列化兜底
     except Exception:
         pass  # 写失败不影响主流程（下次重写）
 
