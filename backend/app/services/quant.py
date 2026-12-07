@@ -1202,13 +1202,17 @@ def fundamental_snapshot(code: str) -> dict:
             quarter = (q.month - 1) // 3 or 4
             if (q.month - 1) // 3 == 0:
                 y, quarter = y - 1, 4
-            rs = bs.query_profit_data(code=code, year=y, quarter=quarter)
-            row = rs.get_row_data() if rs.next() else None
-            if row:
-                out = {"available": True, "year": y, "quarter": quarter,
-                       "roe": row[4] if len(row) > 4 else "",
-                       "net_profit": row[3] if len(row) > 3 else "",
-                       "eps": row[5] if len(row) > 5 else ""}
+            # 季报披露滞后：当前季无数据往前回退最多 3 季
+            for back in range(3):
+                yy, qq = (y, quarter - back) if quarter - back > 0 else (y - 1, quarter - back + 4)
+                rs = bs.query_profit_data(code=code, year=yy, quarter=qq)
+                row = rs.get_row_data() if rs.next() else None
+                if row:
+                    out = {"available": True, "year": yy, "quarter": qq,
+                           "roe": row[4] if len(row) > 4 else "",
+                           "net_profit": row[3] if len(row) > 3 else "",
+                           "eps": row[5] if len(row) > 5 else ""}
+                    break
     except Exception as exc:
         out = {"available": False, "err": str(exc)[:60]}
     try:
