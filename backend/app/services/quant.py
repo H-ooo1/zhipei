@@ -12,6 +12,7 @@ import math
 import random
 import threading
 from pathlib import Path
+import time
 from datetime import datetime, timedelta
 from app.core.database import SessionLocal
 
@@ -1175,6 +1176,88 @@ def watchlist_realtime_quotes(db, user_id: int) -> list[dict]:
             "turnover_rate": q.get("turnover_rate") if q else None,
             "amount": q.get("amount") if q else None,
         })
+    return out
+
+
+# 缓存：财报 24h / 新闻 30min（进程内）
+_fund_cache = {}
+_news_cache = {}
+
+
+def fundamental_snapshot(code: str) -> dict:
+    """季度盈利能力快照（Baostock 官方接口）：ROE / 净利润 / 营收增速。24h 缓存。"""
+    now = time.time()
+    hit = _fund_cache.get(code)
+    if hit and now - hit[0] < 86400:
+        return hit[1]
+    out = {"available": False}
+    try:
+        import baostock as _bs
+        lg = _bs.login()
+        if lg and getattr(lg, "error_code", "1") == "0":
+            bs = _bs
+            import datetime as _dt
+            q = _dt.date.today()
+            y = q.year
+            quarter = (q.month - 1) // 3 or 4
+            if (q.month - 1) // 3 == 0:
+                y, quarter = y - 1, 4
+            rs = bs.query_profit_data(code=code, year=y, quarter=quarter)
+            row = rs.get_row_data() if rs.next() else None
+            if row:
+                out = {"available": True, "year": y, "quarter": quarter,
+                       "roe": row[4] if len(row) > 4 else "",
+                       "net_profit": row[3] if len(row) > 3 else "",
+                       "eps": row[5] if len(row) > 5 else ""}
+    except Exception as exc:
+        out = {"available": False, "err": str(exc)[:60]}
+    try:
+        _bs.logout()
+    except Exception:
+        pass
+    _fund_cache[code] = (now, out)
+    return out
+
+
+def news_snapshot(code: str, limit: int = 5) -> list:
+    """个股近期新闻（东方财富 akshare）。30min 缓存，失败静默返回空。"""
+    now = time.time()
+    hit = _news_cache.get(code)
+    if hit and now - hit[0] < 1800:
+        return hit[1]
+    items = []
+    try:
+        import akshare as ak
+        df = ak.stock_news_em(symbol=code)
+        for _, r in df.head(limit).iterrows():
+            items.append({"title": str(r.get("新闻标题", ""))[:60],
+                          "time": str(r.get("发布时间", ""))[:16],
+                          "src": str(r.get("文章来源", ""))})
+    except Exception:
+        items = []
+    _news_cache[code] = (now, items)
+    return items
+
+
+def volume_metrics(bars: list) -> dict:
+    """量比（今日量/近5日均量）与量能趋势。"""
+    out = {"volume_ratio": None, "trend": "unknown", "recent_vols": []}
+    try:
+        vols = [b.get("volume") or 0 for b in bars[-10:]]
+        if len(vols) >= 6:
+            today = vols[-1]
+            base5 = sum(vols[-6:-1]) / 5
+            if base5 > 0 and today > 0:
+                out["volume_ratio"] = round(today / base5, 2)
+            out["recent_vols"] = vols[-5:]
+            if all(vols[-i] >= vols[-i - 1] for i in range(2, 5)):
+                out["trend"] = "放量递增"
+            elif all(vols[-i] <= vols[-i - 1] for i in range(2, 5)):
+                out["trend"] = "缩量递减"
+            else:
+                out["trend"] = "量能波动"
+    except Exception:
+        pass
     return out
 
 

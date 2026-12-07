@@ -405,16 +405,23 @@ def watchlist_analysis_text(ctx: dict) -> tuple[str, str]:
 
 def kline_reading_text(ctx: dict) -> tuple[str, str]:
     """K线走势解读。"""
+    vol_r = ctx.get("volume_ratio")
+    vol_line = f"今日量比 {vol_r}（较5日均量），量能趋势：{ctx.get('vol_trend')}" if vol_r else f"今日量能较30日均值 {ctx['vol_vs']}"
+    fund = ctx.get("fund") or {}
+    fund_line = (f"最近财报({fund.get('year')}Q{fund.get('quarter')})：ROE {fund.get('roe')}，每股收益 {fund.get('eps')}"
+                 if fund.get("available") else "财报数据暂不可用")
+    news_line = f"近期新闻标题：{ctx.get('news_titles')}"
     offline = (
         f"【离线模板】{ctx['name']} 近30个交易日：区间 {ctx['range_low']}~{ctx['range_high']}，"
-        f"当前价 {ctx['last']} 位于区间 {ctx['pos_pct']} 分位，30日累计 {ctx['cum_chg']}%。"
-        f"今日成交量较30日均值 {ctx['vol_vs']}。"
+        f"当前价 {ctx['last']} 位于区间 {ctx['pos_pct']} 分位，30日累计 {ctx['cum_chg']}%。{vol_line}。{fund_line}。"
         f"以上仅为历史数据描述，不构成投资建议。市场有风险，投资须谨慎。"
     )
     prompt = (
-        f"解读 {ctx['name']}（{ctx['code']}）近期走势：近30个交易日区间 {ctx['range_low']}~{ctx['range_high']}，"
-        f"当前 {ctx['last']}（区间 {ctx['pos_pct']} 分位），30日累计 {ctx['cum_chg']}%，"
-        f"今日量能较均值 {ctx['vol_vs']}，30日数据点：{ctx['closes_brief']}。"
-        f"请客观描述走势特征并提示风险，不要预测股价。"
+        f"从技术面、量能、基本面、消息面四个维度简评 {ctx['name']}（{ctx['code']}）近期状态：\n"
+        f"1)技术面：近30日区间 {ctx['range_low']}~{ctx['range_high']}，当前 {ctx['last']}（区间 {ctx['pos_pct']} 分位），30日累计 {ctx['cum_chg']}%；\n"
+        f"2)量能：{vol_line}；\n"
+        f"3)基本面：{fund_line}；\n"
+        f"4)消息面：{news_line}\n"
+        f"各维度1-2句客观描述（利好/利空/中性），最后一句风险提示。不要预测股价，不要给买卖建议。"
     )
     return generate_text(prompt, offline)

@@ -312,8 +312,14 @@ def kline_reading(product_id: int, user: User = Depends(get_current_user), db: S
     cum = round((last - closes[0]) / closes[0] * 100, 2)
     avg_vol = sum(b["volume"] for b in last30) / len(last30)
     vol_vs = round(last30[-1]["volume"] / avg_vol * 100, 0) if avg_vol else 100
+    vol_m = quant.volume_metrics(bars)
+    fund = quant.fundamental_snapshot(product.code)
+    news = quant.news_snapshot(product.code)
     ctx = {"name": product.name, "code": product.code, "range_low": low, "range_high": high,
            "last": last, "pos_pct": pos, "cum_chg": cum, "vol_vs": f"{vol_vs}%",
+           "volume_ratio": vol_m.get("volume_ratio"), "vol_trend": vol_m.get("trend"),
+           "fund": fund, "news_titles": " | ".join(n["title"] for n in news) or "（暂无近期新闻）",
            "closes_brief": ",".join(f"{v:.2f}" for v in closes[-10:])}
     text, source = kline_reading_text(ctx)
-    return {"available": True, "reading": text, "source": source, "ctx": ctx}
+    return {"available": True, "reading": text, "source": source, "ctx": ctx,
+            "volume": vol_m, "fundamental": fund, "news": news}
