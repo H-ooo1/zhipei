@@ -181,7 +181,12 @@ def market_overview(user: User = Depends(get_current_user)):
         f_flow = pool.submit(quant.sector_fund_flow_rank)
     from datetime import datetime as _dt
 
-    as_of = _dt.now().strftime("%Y-%m-%d %H:%M")
+    # 收盘后/周末/盘前显示最近收盘时刻（数据冻结语义），盘中显示当前分钟
+    _phase = quant._market_now()
+    if _phase["phase"] == "trading":
+        as_of = _dt.now().strftime("%Y-%m-%d %H:%M")
+    else:
+        as_of = _phase["last_trading_day"] + " 15:00（收盘）"
     return {
         "as_of": as_of,
         "indices": {**f_idx.result(), "as_of": as_of},
