@@ -316,6 +316,7 @@ async function handleQueryPid() {
   } catch { /* 产品不存在则忽略 */ }
 }
 let refreshTimer = null
+let pendingPeriod = localStorage.getItem('quant_period') || ''  // 打开详情时应用的周期偏好
 
 const timeTick = computed(() => Math.max(1, Math.ceil(viewBars.value.length / 10)))
 
@@ -682,7 +683,7 @@ function volH(v, bars) {
 }
 
 async function openDetail(p) {
-  detail.value = { product: p, period: 'daily', loading: true, bars: [], data_source: '', rt: null, depth: null, flow: null, code: p.code, name: p.name }
+  detail.value = { product: p, period: pendingPeriod || 'daily', loading: true, bars: [], data_source: '', rt: null, depth: null, flow: null, code: p.code, name: p.name }
   scrollTo(detailAnchor)
   await Promise.all([
     loadDetail(p.id, 'daily'),
@@ -832,7 +833,7 @@ onMounted(() => {
   loadWatchlist()
   const savedPeriod = localStorage.getItem('quant_period')
   if (savedPeriod && !route.query.pid && !route.query.code) {
-    detail.value.period = savedPeriod  // 恢复上次周期偏好
+    pendingPeriod = savedPeriod  // 延迟到 openDetail 时应用（detail 此时还是 null）
   }
   handleQueryPid()
 })
