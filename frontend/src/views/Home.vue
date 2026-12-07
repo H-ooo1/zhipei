@@ -4,7 +4,7 @@
     <section class="hero">
       <div class="hero-left">
         <p class="eyebrow"><i class="dot"></i>适投 · 投资者风险适配与模拟交易系统</p>
-        <h1>把适当性管理<br/>做成每一次交易的<br/><em>默认动作</em></h1>
+        <h1>把适当性管理<br/>融入每次交易<br/>成为默认动作</h1>
         <p class="sub">
           风险测评定位你的承受能力，规则引擎逐笔判定，
           超配拦截、AI 解释、全程留痕——在模拟盘里学会敬畏风险。
@@ -143,11 +143,8 @@ onMounted(async () => {
 .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c-blue);
   animation: pulse 2s infinite; }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
-.hero h1 { font-size: 42px; line-height: 1.28; margin-bottom: 18px; font-weight: 800;
-  letter-spacing: .5px; animation: rise .7s ease both; }
-.hero h1 em { font-style: normal;
-  background: linear-gradient(120deg, var(--c-blue), var(--c-amber));
-  -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero h1 { font-size: 40px; line-height: 1.38; margin-bottom: 18px; font-weight: 800;
+  letter-spacing: 2px; animation: rise .7s ease both; }
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 .sub { font-size: 14px; line-height: 2; color: var(--text-2); max-width: 480px; margin-bottom: 26px; animation: rise .7s .1s ease both; }
 .cta { display: flex; gap: 12px; margin-bottom: 30px; }
