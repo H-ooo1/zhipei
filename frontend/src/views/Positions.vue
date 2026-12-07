@@ -122,7 +122,20 @@
         <p class="m-src">来源：{{ monthly.source === 'ai' ? '大模型生成' : '规则模板（AI 服务降级）' }}<span v-if="monthly.cached"> · 本月已缓存</span></p>
         <p class="m-body">{{ monthly.report }}</p>
         <p class="m-ctx" v-if="monthly.ctx">买入 {{ monthly.ctx['本月买入笔数'] }} 笔 / 卖出 {{ monthly.ctx['本月卖出笔数'] }} 笔 / 佣金 ¥{{ monthly.ctx['本月佣金合计'] }}</p>
+        <div v-if="aiPop" class="ai-pop-mask" @click.self="aiPop = null">
+    <div class="ai-pop-card">
+      <div class="ai-pop-head">
+        <b>🤖 AI 多维分析 · {{ aiPop.name }}</b>
+        <button class="ai-pop-close" @click="aiPop = null">×</button>
+      </div>
+      <p v-if="aiPop.loading" class="ai-pop-body">AI 分析中，约 5~15 秒…</p>
+      <template v-else>
+        <p class="ai-pop-body">{{ aiPop.text }}</p>
+        <p class="ai-pop-src">{{ aiPop.source === 'ai' ? 'AI 生成 · 仅供参考，不构成投资建议' : '离线模板' }}</p>
       </template>
+    </div>
+  </div>
+</template>
     </div>
 
     <div class="tbl-head">
@@ -169,6 +182,20 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useRouter } from 'vue-router'
+
+const aiPop = ref(null)
+
+async function openAiPop(p) {
+  aiPop.value = { name: `${p.code} ${p.name}`, loading: true, text: '', source: '' }
+  try {
+    const { data } = await api.get(`/ai/kline-reading/${p.product_id}`)
+    aiPop.value.text = data.reading || '暂无分析内容'
+    aiPop.value.source = data.source || 'ai'
+  } catch {
+    aiPop.value.text = '分析生成失败，稍后再试。'
+    aiPop.value.source = 'error'
+  }
+}
 
 const router = useRouter()
 import api from '../api'
@@ -429,10 +456,34 @@ th { color: var(--text-2); font-weight: 600; }
 .stock-row:hover { background: var(--tint-blue); }
 .src { color: var(--text-3); font-size: 12px; }
 .asof { font-size: 12px; color: var(--text-3); }
+.mini.ai-pop { color: var(--c-blue); }
+.mini.ai-pop:hover { background: var(--tint-blue); }
+.ai-pop-mask { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100;
+  display: flex; align-items: center; justify-content: center; }
+.ai-pop-card { width: min(560px, 90vw); max-height: 70vh; overflow: auto;
+  background: var(--bg-card); border-radius: 14px; padding: 22px 24px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+.ai-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.ai-pop-close { background: var(--bg-subtle); border: 0; border-radius: 50%; width: 28px; height: 28px;
+  font-size: 16px; cursor: pointer; color: var(--text-2); }
+.ai-pop-close:hover { color: var(--c-red); }
+.ai-pop-body { font-size: 13px; line-height: 1.9; white-space: pre-wrap; color: var(--text-1); }
+.ai-pop-src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
 </style>
 
 <style scoped>
 .sk-wrap { margin-bottom: 12px; }
+.mini.ai-pop { color: var(--c-blue); }
+.mini.ai-pop:hover { background: var(--tint-blue); }
+.ai-pop-mask { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100;
+  display: flex; align-items: center; justify-content: center; }
+.ai-pop-card { width: min(560px, 90vw); max-height: 70vh; overflow: auto;
+  background: var(--bg-card); border-radius: 14px; padding: 22px 24px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+.ai-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.ai-pop-close { background: var(--bg-subtle); border: 0; border-radius: 50%; width: 28px; height: 28px;
+  font-size: 16px; cursor: pointer; color: var(--text-2); }
+.ai-pop-close:hover { color: var(--c-red); }
+.ai-pop-body { font-size: 13px; line-height: 1.9; white-space: pre-wrap; color: var(--text-1); }
+.ai-pop-src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
 </style>
 
 <style scoped>
@@ -440,4 +491,16 @@ th { color: var(--text-2); font-weight: 600; }
 .diag-t { font-weight: 700; margin-bottom: 8px; }
 .diag-src { font-size: 12px; color: var(--text-3); font-weight: 400; margin-left: 8px; }
 .diag-body { font-size: 13px; line-height: 1.8; white-space: pre-wrap; }
+.mini.ai-pop { color: var(--c-blue); }
+.mini.ai-pop:hover { background: var(--tint-blue); }
+.ai-pop-mask { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100;
+  display: flex; align-items: center; justify-content: center; }
+.ai-pop-card { width: min(560px, 90vw); max-height: 70vh; overflow: auto;
+  background: var(--bg-card); border-radius: 14px; padding: 22px 24px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+.ai-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.ai-pop-close { background: var(--bg-subtle); border: 0; border-radius: 50%; width: 28px; height: 28px;
+  font-size: 16px; cursor: pointer; color: var(--text-2); }
+.ai-pop-close:hover { color: var(--c-red); }
+.ai-pop-body { font-size: 13px; line-height: 1.9; white-space: pre-wrap; color: var(--text-1); }
+.ai-pop-src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
 </style>

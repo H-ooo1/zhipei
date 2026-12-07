@@ -11,6 +11,8 @@
         </div>
       </div>
       <p class="r-desc">{{ levelDescFor(hasResult.risk_level).desc }}</p>
+      <button class="mini ai-read-btn" :disabled="aiLoading" @click="aiRead">🤖 {{ aiLoading ? 'AI 解读中…' : 'AI 解读我的风险类型' }}</button>
+      <p v-if="aiText" class="ai-read-text">{{ aiText }}</p>
       <div class="r-fit">
         <p class="r-fit-k">适配产品类型</p>
         <p class="r-fit-v">{{ levelDescFor(hasResult.risk_level).fit }}</p>
@@ -149,6 +151,24 @@ const LEVEL_DESC = {
   8: { title: '成长型', desc: '能承受较大波动，以长期成长为主要目标。', fit: '股票型基金、成长股组合' },
   9: { title: '进取偏低', desc: '高风险偏好，能接受深度回撤并保持理性。', fit: '股票、行业主题基金' },
   10: { title: '进取型', desc: '充分理解高风险高收益，能理性面对极端行情。', fit: '权益类资产、高波动品种' },
+}
+
+const aiLoading = ref(false)
+const aiText = ref('')
+
+async function aiRead() {
+  const lv = hasResult.value
+  if (!lv || aiLoading.value) return
+  aiLoading.value = true
+  try {
+    const { data } = await api.post('/ai/ask', {
+      question: `我的风险测评结果是 C${lv.risk_level}（${levelDescFor(lv.risk_level).title}，得分 ${lv.score}）。请用三句话向投资新手解释：这个等级的投资者适合什么类型的产品、投资时最需要注意什么、常见误区。不要预测市场，不要推荐具体股票。`,
+    })
+    aiText.value = data.answer || '暂无解读'
+  } catch {
+    aiText.value = '解读生成失败，稍后再试。'
+  }
+  aiLoading.value = false
 }
 
 const hasResult = ref(null)
@@ -304,10 +324,18 @@ async function submit() {
 .r-actions .primary { background: var(--btn-blue); color: #fff; border-radius: 8px; padding: 10px 22px;
   text-decoration: none; font-size: 14px; font-weight: 600; }
 .r-note { font-size: 11px; color: var(--text-3); }
+.ai-read-btn { margin-top: 12px; color: var(--c-blue); }
+.ai-read-btn:hover { background: var(--tint-blue); }
+.ai-read-text { font-size: 13px; line-height: 1.9; background: var(--tint-blue);
+  border-radius: 10px; padding: 12px 14px; margin-top: 10px; color: var(--text-1); }
 </style>
 
 <style scoped>
 .his-card { background: var(--bg-card); border-radius: 12px; padding: 20px; box-shadow: var(--shadow-card); margin-top: 14px; }
 .his-t { font-weight: 700; margin-bottom: 8px; }
 .his-legend { font-size: 12px; color: var(--text-3); }
+.ai-read-btn { margin-top: 12px; color: var(--c-blue); }
+.ai-read-btn:hover { background: var(--tint-blue); }
+.ai-read-text { font-size: 13px; line-height: 1.9; background: var(--tint-blue);
+  border-radius: 10px; padding: 12px 14px; margin-top: 10px; color: var(--text-1); }
 </style>

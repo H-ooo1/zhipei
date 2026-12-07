@@ -47,6 +47,13 @@
         </div>
       </div>
     </section>
+    <!-- AI 市场速评（懒加载：主数据渲染后 1.2s 再拉，失败静默） -->
+    <div v-if="aiComment" class="card ai-speed-card">
+      <p class="ai-speed-title">🤖 AI 市场速评 <span class="ai-speed-src">{{ aiComment.date }}</span></p>
+      <p class="ai-speed-body">{{ aiComment.comment }}</p>
+      <p class="ai-speed-note">来源：{{ aiComment.source === 'ai' ? 'AI 生成 · 仅供参考' : '离线模板' }}</p>
+    </div>
+
 
     <!-- 市场概览 -->
     <MarketOverview />
@@ -98,6 +105,12 @@ const token = localStorage.getItem('token')
 const adapt = ref({ user_level: null, today_checks: 0, allow: 0, warn: 0, block: 0, assessed_at: null })
 
 onMounted(async () => {
+  setTimeout(async () => {
+    try {
+      const { data } = await api.get('/ai/daily-report')
+      if (data.available && data.comment) aiComment.value = data
+    } catch { /* 静默：AI 卡不出现即降级 */ }
+  }, 1200)
   if (!token) return
   try {
     const { data } = await api.get('/adaptation/stats')
@@ -105,6 +118,7 @@ onMounted(async () => {
   } catch { /* 未登录或异常静默 */ }
 })
 
+const aiComment = ref(null)
 const curatedCount = ref(21)
 
 const entries = [
@@ -210,4 +224,9 @@ onMounted(async () => {
 .entry .arrow { margin-left: auto; font-size: 20px; color: var(--text-3); }
 
 .disclaimer { text-align: center; font-size: 12px; color: var(--text-3); padding: 4px 0 12px; }
+.ai-speed-card { margin-top: 20px; border-left: 3px solid var(--c-blue); }
+.ai-speed-title { font-weight: 700; margin-bottom: 8px; }
+.ai-speed-src { font-size: 11px; color: var(--text-3); font-weight: 400; margin-left: 6px; }
+.ai-speed-body { font-size: 13px; line-height: 1.9; color: var(--text-1); }
+.ai-speed-note { font-size: 11px; color: var(--text-3); margin-top: 8px; }
 </style>
