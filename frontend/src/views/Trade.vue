@@ -7,8 +7,11 @@
         <h2>标的池</h2>
         <span class="count">{{ searching ? '搜索结果' : `${filtered.length} 只精选` }}</span>
       </div>
-      <input class="search" v-model.trim="searchQ" maxlength="12"
-             placeholder="🔍 搜索代码或名称，可搜全 A 股 5000+（如 600519 / 茅台）" />
+      <div class="search-wrap">
+        <input class="search" v-model.trim="searchQ" maxlength="12"
+               placeholder="🔍 输入代码或名称即搜（如 6 / 茅 / 600519 / 茅台）" />
+        <button v-if="searchQ" class="search-clear" @click="searchQ = ''" title="清空">×</button>
+      </div>
       <p v-if="loadError" class="submit-error">{{ loadError }} <button class="mini" @click="location.reload()">刷新</button></p>
       <div class="chips" v-if="!searching">
         <button v-for="c in categories" :key="c.key" :class="{ active: cat === c.key }" @click="cat = c.key">
@@ -117,7 +120,7 @@
           <label>选择持仓</label>
           <select v-model.number="sellPosId" :disabled="busy">
             <option v-for="p in myPositions" :key="p.position_id" :value="p.position_id">
-              {{ p.code }} {{ p.name }} ｜ 持有 {{ Math.floor(p.quantity) }} 股 ｜ 市值 ¥{{ p.market_value }}
+              {{ p.code }} <span v-html="hl(p.name)"></span> ｜ 持有 {{ Math.floor(p.quantity) }} 股 ｜ 市值 ¥{{ p.market_value }}
             </option>
           </select>
           <label>卖出股数</label>
@@ -282,27 +285,47 @@ const filtered = computed(() =>
   (cat.value === 'all' ? products.value : products.value.filter((p) => p.product_type === cat.value))
 )
 
-const displayList = computed(() => (searching.value ? searchResults.value : filtered.value))
+const displayList = computed(() => {
+  if (searching.value) return searchResults.value.length ? searchResults.value : localFiltered.value
+  return filtered.value
+})
 
-// 搜索防抖：输入≥2字符搜全 A 股，清空回到精选池
+// 实时搜索：1 个字即搜（先本地过滤精选池立即出结果，250ms 后搜全 A 股合并）
+function hl(name) {
+  const v = searchQ.value.trim()
+  if (!v || !name) return name
+  const idx = name.toLowerCase().indexOf(v.toLowerCase())
+  if (idx < 0) return name
+  return name.slice(0, idx) + '<mark>' + name.slice(idx, idx + v.length) + '</mark>' + name.slice(idx + v.length)
+}
+
+const localFiltered = computed(() => {
+  const v = searchQ.value.toLowerCase()
+  if (!v) return []
+  return products.value.filter((p) => p.code.includes(v) || p.name.toLowerCase().includes(v))
+})
+
 watch(searchQ, (v) => {
   clearTimeout(searchTimer)
   if (!v) {
     searching.value = false
     searchResults.value = []
+    searchError.value = ''
     return
   }
-  if (v.length < 2) return
   searchTimer = setTimeout(async () => {
     try {
       const { data } = await api.get('/products', { params: { search: v, limit: 50 } })
-      searchResults.value = data
+      // 本地精选池命中结果排在前面
+      const localHits = localFiltered.value
+      const merged = [...localHits, ...data.filter((d) => !localHits.some((l) => l.id === d.id))]
+      searchResults.value = merged
       searching.value = true
-      searchError.value = data.length ? '' : `没有找到「${v}」相关的标的，换个关键词试试`
+      searchError.value = merged.length ? '' : `没有找到「${v}」相关的标的，换个关键词试试`
     } catch {
       searchError.value = '搜索失败，请重试'
     }
-  }, 300)
+  }, 250)
 })
 
 const selected = computed(() => {
@@ -507,6 +530,18 @@ h2 { font-size: 16px; }
 .down { color: var(--c-green); font-weight: 600; }
 .mini.star { color: var(--c-gold); }
 .mini.star.on { background: var(--tint-amber); color: var(--c-gold); }
+
+.search-wrap { position: relative; }
+.search-clear { position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  background: var(--bg-subtle); color: var(--text-2); border: 0; border-radius: 50%;
+  width: 22px; height: 22px; font-size: 14px; cursor: pointer; line-height: 1; }
+.search-clear:hover { color: var(--c-red); background: var(--tint-red); }
+.search:focus { border-color: var(--c-blue); box-shadow: 0 0 0 3px var(--tint-blue); outline: none; }
+mark { background: var(--tint-amber); color: var(--c-gold); padding: 0 2px; border-radius: 3px; }
+.prow { transition: background .15s, transform .1s; }
+.prow:hover { background: var(--bg-subtle); }
+.prow:hover .mini { opacity: 1; }
+.prow .mini { opacity: .75; }
 </style>
 
 <style scoped>
