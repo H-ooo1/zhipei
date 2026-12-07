@@ -13,19 +13,7 @@
         <button v-if="searchQ" class="search-clear" @click="searchQ = ''" title="清空">×</button>
       </div>
       <p v-if="loadError" class="submit-error">{{ loadError }} <button class="mini" @click="location.reload()">刷新</button></p>
-      <div v-if="aiPop" class="ai-pop-mask" @click.self="aiPop = null">
-        <div class="ai-pop-card">
-          <div class="ai-pop-head">
-            <b>🤖 AI 分析 · {{ aiPop.name }}</b>
-            <button class="ai-pop-close" @click="aiPop = null">×</button>
-          </div>
-          <p v-if="aiPop.loading" class="ai-pop-body">AI 分析中，约 5~15 秒…</p>
-          <template v-else>
-            <p class="ai-pop-body">{{ aiPop.text }}</p>
-            <p class="ai-pop-src">{{ aiPop.source === 'ai' ? 'AI 生成 · 仅供参考，不构成投资建议' : '离线模板' }}</p>
-          </template>
-        </div>
-      </div>
+      <AiPopOverlay :pop="aiPop" @close="aiPop = null" />
       <div class="chips" v-if="!searching">
         <button v-for="c in categories" :key="c.key" :class="{ active: cat === c.key }" @click="cat = c.key">
           {{ c.label }}
@@ -175,6 +163,7 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
+import AiPopOverlay from '../components/AiPopOverlay.vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 const router = useRouter()
@@ -542,7 +531,7 @@ input, select { width: 100%; padding: 9px 12px; border: 1px solid var(--border-s
 .btn { margin-top: 14px; width: 100%; background: var(--btn-blue); color: #fff; border: 0; padding: 11px; border-radius: 8px; cursor: pointer; font-size: 15px; }
 .btn:disabled { background: var(--btn-blue); cursor: wait; }
 .btn.sell { background: var(--c-red); }
-.submit-error { margin-top: 12px; color: #d33; font-size: 13px; }
+.submit-error { margin-top: 12px; color: var(--c-red); font-size: 13px; }
 .verdict { margin-top: 16px; padding: 14px; border-radius: 10px; font-size: 14px; }
 .verdict.allow { background: var(--tint-green); border: 1px solid var(--tint-green); }
 .verdict.warn { background: var(--tint-amber); border: 1px solid var(--tint-amber); }
@@ -587,16 +576,6 @@ mark { background: var(--tint-amber); color: var(--c-gold); padding: 0 2px; bord
 .prow .mini { opacity: .75; }
 .mini.ai-pop { color: var(--c-blue); }
 .mini.ai-pop:hover { background: var(--tint-blue); }
-.ai-pop-mask { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100;
-  display: flex; align-items: center; justify-content: center; }
-.ai-pop-card { width: min(560px, 90vw); max-height: 70vh; overflow: auto;
-  background: var(--bg-card); border-radius: 14px; padding: 22px 24px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
-.ai-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.ai-pop-close { background: var(--bg-subtle); border: 0; border-radius: 50%; width: 28px; height: 28px;
-  font-size: 16px; cursor: pointer; color: var(--text-2); }
-.ai-pop-close:hover { color: var(--c-red); }
-.ai-pop-body { font-size: 13px; line-height: 1.9; white-space: pre-wrap; color: var(--text-1); }
-.ai-pop-src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
 </style>
 
 <style scoped>
@@ -607,14 +586,4 @@ mark { background: var(--tint-amber); color: var(--c-gold); padding: 0 2px; bord
 .mini.star.on { background: var(--tint-amber); color: var(--c-gold); }
 .mini.ai-pop { color: var(--c-blue); }
 .mini.ai-pop:hover { background: var(--tint-blue); }
-.ai-pop-mask { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100;
-  display: flex; align-items: center; justify-content: center; }
-.ai-pop-card { width: min(560px, 90vw); max-height: 70vh; overflow: auto;
-  background: var(--bg-card); border-radius: 14px; padding: 22px 24px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
-.ai-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.ai-pop-close { background: var(--bg-subtle); border: 0; border-radius: 50%; width: 28px; height: 28px;
-  font-size: 16px; cursor: pointer; color: var(--text-2); }
-.ai-pop-close:hover { color: var(--c-red); }
-.ai-pop-body { font-size: 13px; line-height: 1.9; white-space: pre-wrap; color: var(--text-1); }
-.ai-pop-src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
 </style>

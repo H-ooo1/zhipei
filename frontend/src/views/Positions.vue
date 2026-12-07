@@ -90,11 +90,11 @@
       <svg viewBox="0 0 1000 220" width="100%" height="220" preserveAspectRatio="none" class="curve-svg">
         <polyline :points="invLine" fill="none" stroke="var(--text-3)" stroke-width="1.5" stroke-dasharray="4 3" />
         <polygon :points="valArea" fill="var(--tint-blue)" />
-        <polyline v-if="benchLine" :points="benchLine" fill="none" stroke="#e3b341" stroke-width="1.5" stroke-dasharray="2 3" opacity="0.8" />
+        <polyline v-if="benchLine" :points="benchLine" fill="none" stroke="var(--c-gold)" stroke-width="1.5" stroke-dasharray="2 3" opacity="0.8" />
         <polyline :points="valLine" fill="none" stroke="var(--c-blue)" stroke-width="2.5" />
       </svg>
       <div class="cc-foot">
-        <span style="color: #e3b341">- - 沪深300基准（归一化）</span>
+        <span style="color: var(--c-gold)">- - 沪深300基准（归一化）</span>
         <span class="asof">📅 数据截至 {{ curveAsOf || '—' }}</span>
         <span>最新净值 ¥{{ fmtN(curve.at(-1)?.value) }}</span>
         <button class="diag-btn" :disabled="diagLoading" @click="runDiagnosis">
@@ -122,19 +122,7 @@
         <p class="m-src">来源：{{ monthly.source === 'ai' ? '大模型生成' : '规则模板（AI 服务降级）' }}<span v-if="monthly.cached"> · 本月已缓存</span></p>
         <p class="m-body">{{ monthly.report }}</p>
         <p class="m-ctx" v-if="monthly.ctx">买入 {{ monthly.ctx['本月买入笔数'] }} 笔 / 卖出 {{ monthly.ctx['本月卖出笔数'] }} 笔 / 佣金 ¥{{ monthly.ctx['本月佣金合计'] }}</p>
-        <div v-if="aiPop" class="ai-pop-mask" @click.self="aiPop = null">
-    <div class="ai-pop-card">
-      <div class="ai-pop-head">
-        <b>🤖 AI 多维分析 · {{ aiPop.name }}</b>
-        <button class="ai-pop-close" @click="aiPop = null">×</button>
-      </div>
-      <p v-if="aiPop.loading" class="ai-pop-body">AI 分析中，约 5~15 秒…</p>
-      <template v-else>
-        <p class="ai-pop-body">{{ aiPop.text }}</p>
-        <p class="ai-pop-src">{{ aiPop.source === 'ai' ? 'AI 生成 · 仅供参考，不构成投资建议' : '离线模板' }}</p>
-      </template>
-    </div>
-  </div>
+      <AiPopOverlay :pop="aiPop" @close="aiPop = null" />
 </template>
     </div>
 
@@ -179,7 +167,9 @@
 </template>
 
 <script setup>
+import { fmtN } from '../utils/format.js'
 import { computed, onMounted, reactive, ref } from 'vue'
+import AiPopOverlay from '../components/AiPopOverlay.vue'
 import { RouterLink } from 'vue-router'
 import { useRouter } from 'vue-router'
 
@@ -279,7 +269,7 @@ const lastPnlRate = computed(() => {
   if (!last || !last.net_invest) return 0
   return ((last.pnl / last.net_invest) * 100).toFixed(2)
 })
-function fmtN(v) { return v == null ? '—' : Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) }
+
 
 async function genMonthly() {
   mLoading.value = true
@@ -353,7 +343,7 @@ onMounted(async () => {
 .card { background: var(--bg-card); border-radius: 12px; padding: 28px; box-shadow: var(--shadow-card); }
 .tip { color: var(--text-2); font-size: 13px; margin: 8px 0 16px; line-height: 1.7; }
 .empty { color: var(--text-3); font-size: 14px; padding: 12px 0; }
-.error { color: #d33; font-size: 13px; }
+.error { color: var(--c-red); font-size: 13px; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 td { font-variant-numeric: tabular-nums; }
@@ -458,32 +448,12 @@ th { color: var(--text-2); font-weight: 600; }
 .asof { font-size: 12px; color: var(--text-3); }
 .mini.ai-pop { color: var(--c-blue); }
 .mini.ai-pop:hover { background: var(--tint-blue); }
-.ai-pop-mask { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100;
-  display: flex; align-items: center; justify-content: center; }
-.ai-pop-card { width: min(560px, 90vw); max-height: 70vh; overflow: auto;
-  background: var(--bg-card); border-radius: 14px; padding: 22px 24px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
-.ai-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.ai-pop-close { background: var(--bg-subtle); border: 0; border-radius: 50%; width: 28px; height: 28px;
-  font-size: 16px; cursor: pointer; color: var(--text-2); }
-.ai-pop-close:hover { color: var(--c-red); }
-.ai-pop-body { font-size: 13px; line-height: 1.9; white-space: pre-wrap; color: var(--text-1); }
-.ai-pop-src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
 </style>
 
 <style scoped>
 .sk-wrap { margin-bottom: 12px; }
 .mini.ai-pop { color: var(--c-blue); }
 .mini.ai-pop:hover { background: var(--tint-blue); }
-.ai-pop-mask { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100;
-  display: flex; align-items: center; justify-content: center; }
-.ai-pop-card { width: min(560px, 90vw); max-height: 70vh; overflow: auto;
-  background: var(--bg-card); border-radius: 14px; padding: 22px 24px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
-.ai-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.ai-pop-close { background: var(--bg-subtle); border: 0; border-radius: 50%; width: 28px; height: 28px;
-  font-size: 16px; cursor: pointer; color: var(--text-2); }
-.ai-pop-close:hover { color: var(--c-red); }
-.ai-pop-body { font-size: 13px; line-height: 1.9; white-space: pre-wrap; color: var(--text-1); }
-.ai-pop-src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
 </style>
 
 <style scoped>
@@ -493,14 +463,4 @@ th { color: var(--text-2); font-weight: 600; }
 .diag-body { font-size: 13px; line-height: 1.8; white-space: pre-wrap; }
 .mini.ai-pop { color: var(--c-blue); }
 .mini.ai-pop:hover { background: var(--tint-blue); }
-.ai-pop-mask { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100;
-  display: flex; align-items: center; justify-content: center; }
-.ai-pop-card { width: min(560px, 90vw); max-height: 70vh; overflow: auto;
-  background: var(--bg-card); border-radius: 14px; padding: 22px 24px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
-.ai-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.ai-pop-close { background: var(--bg-subtle); border: 0; border-radius: 50%; width: 28px; height: 28px;
-  font-size: 16px; cursor: pointer; color: var(--text-2); }
-.ai-pop-close:hover { color: var(--c-red); }
-.ai-pop-body { font-size: 13px; line-height: 1.9; white-space: pre-wrap; color: var(--text-1); }
-.ai-pop-src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
 </style>

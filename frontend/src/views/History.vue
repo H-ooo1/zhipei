@@ -45,6 +45,7 @@
 </template>
 
 <script setup>
+import { fmtN } from '../utils/format.js'
 import { onMounted, reactive, ref } from 'vue'
 import api from '../api'
 
@@ -71,7 +72,7 @@ function decText(r) {
   if (r.decision === 'allow') return '✓ 放行成交'
   return r.status === 'filled' ? '成交' : r.status
 }
-function fmt(v) { return v == null ? '—' : Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) }
+
 function pnlCls(v) { return v == null ? '' : (v >= 0 ? 'up' : 'down') }
 
 onMounted(async () => {

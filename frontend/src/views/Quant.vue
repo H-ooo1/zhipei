@@ -131,8 +131,8 @@
           </g>
           <polygon :points="lineArea" fill="rgba(46,224,200,.10)" />
           <polyline :points="linePath" fill="none" stroke="#2ee0c8" stroke-width="2" />
-          <polyline v-if="avgPath" :points="avgPath" fill="none" stroke="#e3b341" stroke-width="1.5" />
-          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#e3b341" stroke-dasharray="3 3" />
+          <polyline v-if="avgPath" :points="avgPath" fill="none" stroke="var(--c-gold)" stroke-width="1.5" />
+          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="var(--c-gold)" stroke-dasharray="3 3" />
           <!-- 最新价虚线 -->
           <g v-for="(m, mi) in tradeMarkers" :key="'tm' + mi">
             <polygon :points="markerPoints(m)"
@@ -141,13 +141,13 @@
           </g>
           <g v-if="lastPriceY != null && detail.period !== 'minute'">
             <line :x1="50" :x2="chartW - 46" :y1="lastPriceY" :y2="lastPriceY"
-                  stroke="#e3b341" stroke-width="1" stroke-dasharray="5 4" opacity="0.7" />
-            <rect :x="chartW - 46" :y="lastPriceY - 9" width="52" height="16" fill="#e3b341" rx="2" />
+                  stroke="var(--c-gold)" stroke-width="1" stroke-dasharray="5 4" opacity="0.7" />
+            <rect :x="chartW - 46" :y="lastPriceY - 9" width="52" height="16" fill="var(--c-gold)" rx="2" />
             <text :x="chartW - 45" :y="lastPriceY + 3" font-size="10" fill="#0d1117">{{ lastPriceLabel }}</text>
           </g>
           <g v-if="mouseY != null">
-            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="#e3b341" stroke-dasharray="3 3" />
-            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="#e3b341" rx="2" />
+            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="var(--c-gold)" stroke-dasharray="3 3" />
+            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="var(--c-gold)" rx="2" />
             <text :x="chartW - 24" :y="mouseY + 3" text-anchor="middle" class="axis-tag">{{ mouseYPrice?.toFixed(2) }}</text>
           </g>
           <g v-for="(c, i) in viewBars" :key="i">
@@ -190,16 +190,16 @@
           </g>
           <g v-if="lastPriceY != null && detail.period !== 'minute'">
             <line :x1="50" :x2="chartW - 46" :y1="lastPriceY" :y2="lastPriceY"
-                  stroke="#e3b341" stroke-width="1" stroke-dasharray="5 4" opacity="0.7" />
-            <rect :x="chartW - 46" :y="lastPriceY - 9" width="52" height="16" fill="#e3b341" rx="2" />
+                  stroke="var(--c-gold)" stroke-width="1" stroke-dasharray="5 4" opacity="0.7" />
+            <rect :x="chartW - 46" :y="lastPriceY - 9" width="52" height="16" fill="var(--c-gold)" rx="2" />
             <text :x="chartW - 45" :y="lastPriceY + 3" font-size="10" fill="#0d1117">{{ lastPriceLabel }}</text>
           </g>
           <g v-if="mouseY != null">
-            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="#e3b341" stroke-dasharray="3 3" />
-            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="#e3b341" rx="2" />
+            <line x1="50" :x2="chartW - 46" :y1="mouseY" :y2="mouseY" stroke="var(--c-gold)" stroke-dasharray="3 3" />
+            <rect :x="chartW - 46" :y="mouseY - 9" width="44" height="16" fill="var(--c-gold)" rx="2" />
             <text :x="chartW - 24" :y="mouseY + 3" text-anchor="middle" class="axis-tag">{{ mouseYPrice?.toFixed(2) }}</text>
           </g>
-          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="#e3b341" stroke-dasharray="3 3" />
+          <line v-if="selIdx >= 0" :x1="selX" :x2="selX" y1="10" y2="210" stroke="var(--c-gold)" stroke-dasharray="3 3" />
         </svg>
         <!-- 成交量柱 -->
         <p class="vol-title">成交量</p>
@@ -213,7 +213,7 @@
           <p class="vol-title">MACD(12,26,9) <span class="macd-legend">DIF:{{ fmtN(macd.difLast) }} DEA:{{ fmtN(macd.deaLast) }}</span></p>
           <svg :viewBox="`0 0 ${chartW} 110`" width="100%" height="110" preserveAspectRatio="none">
             <line x1="50" :x2="chartW - 46" y1="55" y2="55" stroke="#3d444d" stroke-width="1" />
-            <line x1="50" :x2="chartW - 46" y1="55" y2="55" stroke="#e3b341" stroke-width="0.6" stroke-dasharray="3 4" opacity="0.5" />
+            <line x1="50" :x2="chartW - 46" y1="55" y2="55" stroke="var(--c-gold)" stroke-width="0.6" stroke-dasharray="3 4" opacity="0.5" />
             <rect v-for="(v, j) in macd.hist.slice(viewStart)" :key="j" :x="xOf(j) - candleW() / 2" :width="candleW()"
                   :y="v >= 0 ? 55 - macd.hv(i) : 55" :height="macd.hv(i)"
                   :fill="v >= 0 ? '#f2545b' : '#2fbf71'" opacity="0.85" />
@@ -224,20 +224,7 @@
         </div>
         </div>
         <p class="kline-note">红=收涨，绿=收跌；右轴为价格；图表可左右滑动回看更早日期（{{ periodLabel }}）。鼠标悬停/点击可定位任一时刻。</p>
-
-        <div v-if="aiPop" class="ai-pop-mask" @click.self="aiPop = null">
-          <div class="ai-pop-card">
-            <div class="ai-pop-head">
-              <b>🤖 AI 多维分析 · {{ aiPop.name }}</b>
-              <button class="ai-pop-close" @click="aiPop = null">×</button>
-            </div>
-            <p v-if="aiPop.loading" class="ai-pop-body">AI 分析中，约 5~15 秒…</p>
-            <template v-else>
-              <p class="ai-pop-body">{{ aiPop.text }}</p>
-              <p class="ai-pop-src">{{ aiPop.source === 'ai' ? 'AI 生成 · 仅供参考，不构成投资建议' : '离线模板' }}</p>
-            </template>
-          </div>
-        </div>
+      <AiPopOverlay :pop="aiPop" @close="aiPop = null" />
         <!-- 五档盘口 + 资金流向 -->
         <div class="duo">
           <div class="depth">
@@ -286,6 +273,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import AiPopOverlay from '../components/AiPopOverlay.vue'
 import api from '../api'
 import { useRoute } from 'vue-router'
 import ProfileCard from '../components/ProfileCard.vue'
@@ -886,7 +874,7 @@ onBeforeUnmount(() => {
 .search-row input { flex: 1; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 8px; box-sizing: border-box; }
 .btn { background: var(--btn-blue); color: #fff; border: 0; padding: 10px 26px; border-radius: 8px; cursor: pointer; }
 .btn:disabled { background: var(--btn-blue); }
-.error { color: #d33; font-size: 13px; margin-top: 10px; }
+.error { color: var(--c-red); font-size: 13px; margin-top: 10px; }
 .label { font-size: 12px; color: var(--text-3); margin: 14px 0 6px; }
 .results { display: grid; gap: 6px; }
 .result-row { display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px;
@@ -940,7 +928,7 @@ onBeforeUnmount(() => {
 .kq-grid b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .kq-grid .up { color: #ef5350; }
 .kq-grid .down { color: #26a69a; }
-.kq-grid .gold { color: #e3b341; }
+.kq-grid .gold { color: var(--c-gold); }
 .ma-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--text-3); margin-bottom: 8px; }
 .ma-legend .ml b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .chart-scroll { overflow-x: auto; scrollbar-width: none; }
@@ -990,14 +978,4 @@ onBeforeUnmount(() => {
 .empty { color: var(--text-3); font-size: 13px; }
 .mini.ai-pop { color: var(--c-blue); margin-right: 8px; }
 .mini.ai-pop:hover { background: var(--tint-blue); }
-.ai-pop-mask { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100;
-  display: flex; align-items: center; justify-content: center; }
-.ai-pop-card { width: min(600px, 92vw); max-height: 72vh; overflow: auto;
-  background: var(--bg-card); border-radius: 14px; padding: 22px 24px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
-.ai-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.ai-pop-close { background: var(--bg-subtle); border: 0; border-radius: 50%; width: 28px; height: 28px;
-  font-size: 16px; cursor: pointer; color: var(--text-2); }
-.ai-pop-close:hover { color: var(--c-red); }
-.ai-pop-body { font-size: 13px; line-height: 1.9; white-space: pre-wrap; color: var(--text-1); }
-.ai-pop-src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
 </style>

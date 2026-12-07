@@ -111,6 +111,7 @@
 </template>
 
 <script setup>
+import { fmtN as fmtN2 } from '../utils/format.js'
 import { onMounted, reactive, ref } from 'vue'
 import api from '../api'
 
@@ -126,9 +127,7 @@ const logs = ref([])
 const notes = reactive({})
 const cls = reactive({ students: [], summary: null })
 
-function fmtN2(v) {
-  return Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
-}
+
 
 async function loadClass() {
   try {

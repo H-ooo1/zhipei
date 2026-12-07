@@ -486,7 +486,7 @@ def portfolio_curve(user: User = Depends(get_current_user), db: Session = Depend
             if len(bench) >= 2:
                 bench[0]["index"] = 100.0
     except Exception:
-        pass
+        pass  # 基准指数数据缺失/解析失败 → 降级为只画收益曲线（预期行为）
     return {"available": True, "initial_cash": INITIAL_CASH, "benchmark": bench, "points": points,
             "as_of": quant._market_now()["last_trading_day"]}
 

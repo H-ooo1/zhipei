@@ -62,7 +62,7 @@ def _load_cache():
             _monthly_cache = blob.get("monthly", {})
             _daily_cache = blob.get("daily", {})
     except Exception:
-        pass
+        pass  # 缓存读写失败属预期降级（损坏→下次重新生成），不打日志避免刷屏
 
 
 def _save_cache():
@@ -71,7 +71,7 @@ def _save_cache():
         json.dump({"monthly": _monthly_cache, "daily": _daily_cache},
                   open(_CACHE_FILE, "w", encoding="utf-8"), ensure_ascii=False)
     except Exception:
-        pass
+        pass  # 缓存读写失败属预期降级（损坏→下次重新生成），不打日志避免刷屏
 
 
 _monthly_cache: dict[str, tuple] = {}
@@ -176,7 +176,7 @@ def _load_review_cache() -> dict:
         if os.path.exists(_REVIEW_CACHE_FILE):
             return json.load(open(_REVIEW_CACHE_FILE, encoding="utf-8"))
     except Exception:
-        pass
+        pass  # 缓存读写失败属预期降级（损坏→下次重新生成），不打日志避免刷屏
     return {}
 
 
@@ -185,7 +185,7 @@ def _save_review_cache(cache: dict) -> None:
         os.makedirs(os.path.dirname(_REVIEW_CACHE_FILE), exist_ok=True)
         json.dump(cache, open(_REVIEW_CACHE_FILE, "w", encoding="utf-8"), ensure_ascii=False)
     except Exception:
-        pass
+        pass  # 缓存读写失败属预期降级（损坏→下次重新生成），不打日志避免刷屏
 
 
 @router.get("/sell-review/{trade_id}", summary="卖出决策 AI 复盘（按成交记录懒生成+缓存）")
