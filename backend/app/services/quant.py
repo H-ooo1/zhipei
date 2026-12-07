@@ -1687,14 +1687,14 @@ def sync_kline_increments(db) -> int:
     if _kline_daily_synced.get(today):
         return -1  # 今天已同步
 
-    products = db.query(Product.code, Product.latest_price).all()
+    products = db.query(Product.code, Product.product_type).all()
     all_codes = [c for c, _ in products]
     active = set(active_watch_codes(db))
 
     n = 0
     # a) 活跃标的：完整 OHLC（每只一次源链）
     for code in active:
-        ptype = next((t for c, _ in products if c == code), "stock")
+        ptype = next((pt for c, pt in products if c == code), "stock")
         try:
             k = get_kline(code, ptype, "daily")
             if k["bars"] and "sim" not in k["data_source"]:
