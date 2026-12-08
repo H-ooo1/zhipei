@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 # glm-5.x 是思考型模型，实测 low 档全流程也要 15-25 秒；
 # 现场演示若嫌慢可调回 8 秒（会频繁走降级模板），或后续改成后台生成+前端轮询
 # thinking 模型首token慢(10-20s思考)，read必须给足；连接/写入单独收紧
-LLM_TIMEOUT = httpx.Timeout(connect=5.0, read=45.0, write=10.0, pool=5.0)
+LLM_TIMEOUT = httpx.Timeout(connect=5.0, read=20.0, write=10.0, pool=5.0)  # 总预算: 采集5s+生成20s≈25s上限
 
 # 提示词务必简短：glm-5.x 对冗长指令会产生失控的长思考链，
 # 曾把 2048 输出预算全部耗在思考上导致正文为空
@@ -347,21 +347,9 @@ def generate_text(user_prompt: str, offline_text: str) -> tuple[str, str]:
         text = text.strip()
         if text and len(text) >= 50:
             return text, "ai"
-        # 过短视为异常输出（thinking吃配额/断流）→ 重试一次
-        logger.warning("AI输出过短(%d字)，重试一次", len(text))
+        logger.warning("AI输出过短(%d字)，降级离线（用户可点重试）", len(text))
     except Exception as exc:
-        logger.warning("AI辅助生成失败: %s（将重试/降级）", exc)
-    # 重试一次（非流式，快速判定）
-    try:
-        payload["stream"] = False
-        with httpx.Client(timeout=LLM_TIMEOUT) as client:
-            resp = client.post(settings.llm_base_url + "/chat/completions",
-                               json=payload, headers=headers)
-            text = (resp.json()["choices"][0]["message"]["content"] or "").strip()
-            if text and len(text) >= 50:
-                return text, "ai"
-    except Exception as exc:
-        logger.warning("AI重试失败，降级离线: %s", exc)
+        logger.warning("AI生成失败，降级离线（用户可点重试）: %s", exc)
     return offline_text, "offline"
 
 

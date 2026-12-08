@@ -30,7 +30,7 @@ export function clearSession() {
   localStorage.removeItem(USER_KEY)
 }
 
-const api = axios.create({ baseURL: '/api' })
+const api = axios.create({ baseURL: '/api', timeout: 30000 })  // 全局30s硬超时，防悬挂
 
 // 请求自动携带 Token
 api.interceptors.request.use((config) => {

@@ -178,7 +178,7 @@ const aiPop = ref(null)
 async function openAiPop(p) {
   aiPop.value = { name: `${p.code} ${p.name}`, loading: true, text: '', source: '' }
   try {
-    const { data } = await api.get(`/ai/kline-reading/${p.product_id}`)
+    const { data } = await api.get(`/ai/kline-reading/${p.product_id}`, { timeout: 50000 })
     aiPop.value.text = data.reading || '暂无分析内容'
     aiPop.value.source = data.source || 'ai'
   } catch {
