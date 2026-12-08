@@ -25,7 +25,8 @@ def _reading_file_load():
         blob = json.load(open(_READING_FILE, encoding="utf-8"))
         if blob.get("date") == time.strftime("%Y-%m-%d"):
             for pid, item in (blob.get("items") or {}).items():
-                _reading_cache[int(pid)] = (time.time(), item, 16 * 3600)
+                _ttl = 16 * 3600 if item.get("source") == "ai" else 10 * 60
+                _reading_cache[int(pid)] = (time.time(), item, _ttl)
     except Exception:
         pass  # 文件损坏→空缓存重新生成（预期降级）
 
@@ -328,6 +329,7 @@ def kline_reading(product_id: int, user: User = Depends(get_current_user), db: S
     product = db.get(Product, product_id)
     if not product:
         raise HTTPException(404, "产品不存在")
+    _t_req = time.time()
     # 缓存命中：收盘后同标的当日分析直接复用（LLM 16s → <5ms）
     _hit = _reading_cache.get(product_id)
     if _hit and time.time() - _hit[0] < _hit[2]:
@@ -362,7 +364,9 @@ def kline_reading(product_id: int, user: User = Depends(get_current_user), db: S
               "volume": vol_m, "fundamental": fund, "news": news}
     # 结果缓存：收盘后数据冻结→缓存16小时；盘中10分钟
     _phase = quant._market_now()
-    _reading_cache[product_id] = (time.time(), result,
-                                  10 * 60 if _phase["phase"] == "trading" else 16 * 3600)
+    # AI 结果缓存到收盘；离线结果只缓存10分钟（AI恢复后重试可得真结果）
+    _ttl = 10 * 60 if (source != "ai" or _phase["phase"] == "trading") else 16 * 3600
+    _reading_cache[product_id] = (time.time(), result, _ttl)
     _reading_file_save()  # 持久化（重启后秒回）
+    logger.info("kline-reading %s(%s): %s", product.code, source, round(time.time() - _t_req, 1))
     return result

@@ -133,9 +133,12 @@ def _warmup_ai_readings():
             import httpx
             db = SessionLocal()
             try:
+                # 预热池 = 精选池 ∪ 热门股TOP50（用户最可能点到的全覆盖）
+                from app.services.quant import HOT_CODES
                 ids = [row[0] for row in db.query(Product.id)
-                       .filter(Product.curated == 1, Product.product_type == "stock")
-                       .order_by(Product.risk_level).limit(30).all()]
+                       .filter(Product.code.in_(HOT_CODES) | (Product.curated == 1),
+                               Product.product_type == "stock")
+                       .order_by(Product.curated.desc(), Product.risk_level).all()]
             finally:
                 db.close()
             if not ids:
