@@ -1782,9 +1782,12 @@ _hot_cache: dict[str, tuple[datetime, list[dict]]] = {}
 def hot_stocks_realtime() -> dict:
     """热门股实时行情（腾讯批量，50 只成交活跃股）。缓存 60 秒；收盘零外呼走库内。"""
     now = datetime.now()
+    _phase = _market_now()
+    _as_of = (now.strftime("%Y-%m-%d %H:%M") if _phase["phase"] == "trading"
+              else _phase["last_trading_day"] + " 15:00（收盘）")
     hit = _hot_cache.get("hot")
     if hit and (now - hit[0]).total_seconds() < _cache_ttl(SPOT_TTL):
-        return {"available": True, "source": "tencent", "rows": hit[1]}
+        return {"available": True, "source": "tencent", "as_of": _as_of, "rows": hit[1]}
     # 收盘后零外呼：库内价 + 日K最后两根回填涨跌幅/OHLC（数据完整展示）
     if _market_now()["phase"] != "trading":
         try:
@@ -1824,7 +1827,7 @@ def hot_stocks_realtime() -> dict:
                         rows.append({"code": code, "name": p.name, "price": p.latest_price,
                                      "change_pct": None, "high": None, "low": None,
                                      "turnover_rate": None, "amount": None})
-                return {"available": bool(rows), "source": "snapshot", "rows": rows}
+                return {"available": bool(rows), "source": "snapshot", "as_of": _as_of, "rows": rows}
             finally:
                 db.close()
         except Exception:
@@ -1846,7 +1849,7 @@ def hot_stocks_realtime() -> dict:
     if not rows:
         return {"available": False, "source": "tencent", "rows": [], "message": "热门股行情暂不可用"}
     _hot_cache["hot"] = (now, rows)
-    return {"available": True, "source": "tencent", "rows": rows}
+    return {"available": True, "source": "tencent", "as_of": _as_of, "rows": rows}
 
 
 # ==================== 全池落库 & 收盘增量 ====================

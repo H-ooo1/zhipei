@@ -160,7 +160,7 @@
       <!-- 东财榜不可用时的热门股实时榜（腾讯源） -->
       <template v-else>
         <h2>热门股实时 <span class="src">腾讯源 · 50 只成交活跃股 · 点击行查看详情</span></h2>
-        <p class="tip">全市场榜单源临时限流，已自动切换为热门股实时行情（腾讯源），功能恢复后自动切回。</p>
+        <p class="tip">{{ hot.as_of ? '数据截至 ' + hot.as_of : '热门股实时行情（腾讯源）' }} · 点击行查看风险画像详情。</p>
         <p v-if="!hot.available" class="empty">{{ hot.message || '加载中…' }}</p>
         <table v-else class="hot-t">
           <thead>
