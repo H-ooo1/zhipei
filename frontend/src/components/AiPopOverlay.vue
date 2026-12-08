@@ -7,7 +7,7 @@
       </div>
       <div v-if="pop.loading" class="ai-loading">
         <div class="ai-progress"><div class="ai-progress-bar"></div></div>
-        <p class="ai-loading-text">正在汇总技术面、量能、财报与消息面…</p>
+        <p class="ai-loading-text">正在汇总技术面、量能、财报与消息面… <span class="ai-elapsed">{{ elapsed }}s</span></p>
         <p class="ai-loading-sub">通常 5~15 秒；AI 繁忙时约 15 秒后自动切换离线速览</p>
       </div>
       <template v-else>
@@ -22,8 +22,20 @@
 </template>
 
 <script setup>
-defineProps({ pop: { type: Object, required: true } })
-defineEmits(['close'])
+import { ref, watch, onUnmounted } from 'vue'
+
+const props = defineProps({ pop: { type: Object, required: true } })
+defineEmits(['close', 'retry'])
+
+const elapsed = ref(0)
+let timer = null
+function startTimer() {
+  elapsed.value = 0
+  if (timer) clearInterval(timer)
+  timer = setInterval(() => { elapsed.value++ }, 1000)
+}
+watch(() => props.pop, (v) => { if (v && v.loading) startTimer() }, { immediate: true })
+onUnmounted(() => { if (timer) clearInterval(timer) })
 </script>
 
 <style scoped>

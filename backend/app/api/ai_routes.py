@@ -320,8 +320,13 @@ def kline_reading(product_id: int, user: User = Depends(get_current_user), db: S
     avg_vol = sum(b["volume"] for b in last30) / len(last30)
     vol_vs = round(last30[-1]["volume"] / avg_vol * 100, 0) if avg_vol else 100
     vol_m = quant.volume_metrics(bars)
-    fund = quant.fundamental_snapshot(product.code)
-    news = quant.news_snapshot(product.code)
+    # 财报/新闻与LLM前采集并行化（原串行7s+ → 并行max(5,2)≈5s）
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=2) as _pool:
+        _f_fund = _pool.submit(quant.fundamental_snapshot, product.code)
+        _f_news = _pool.submit(quant.news_snapshot, product.code)
+    fund = _f_fund.result()
+    news = _f_news.result()
     ctx = {"name": product.name, "code": product.code, "range_low": low, "range_high": high,
            "last": last, "pos_pct": pos, "cum_chg": cum, "vol_vs": f"{vol_vs}%",
            "volume_ratio": vol_m.get("volume_ratio"), "vol_trend": vol_m.get("trend"),
