@@ -19,6 +19,20 @@ RUN_FRONTEND = os.path.join(BASE_DIR, "frontend_run.py")
 LOG_DIR = os.path.join(BACKEND_DIR, "logs")
 
 
+WATCHDOG = os.path.join(BASE_DIR, "backend_watchdog.py")
+
+
+def watchdog_running() -> bool:
+    """检查看门狗进程是否存活（按命令行匹配）。"""
+    try:
+        out = subprocess.check_output(
+            ["wmic", "process", "where", "name='python.exe'", "get", "commandline"],
+            text=True, encoding="gbk", errors="ignore")
+        return "backend_watchdog" in out
+    except Exception:
+        return False
+
+
 def port_in_use(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.settimeout(1)
@@ -44,6 +58,13 @@ def start_all():
     else:
         results.append("前端 5173 → 已在运行，跳过")
 
+    # 看门狗：常驻巡检 8000，后端死亡 30 秒自动拉起（本启动器的核心保障）
+    if not watchdog_running():
+        os.system(f'start "zhipie-watchdog" /min "{PYTHON_EXE}" "{WATCHDOG}"')
+        results.append("看门狗 → 已启动（30秒巡检自愈）")
+    else:
+        results.append("看门狗 → 已在运行，跳过")
+
     ok_b = ok_f = False
     for _ in range(25):
         time.sleep(1)
@@ -59,6 +80,19 @@ def start_all():
 
 def stop_all():
     results = []
+    # 先停看门狗（否则它会 30 秒内把后端拉回来）
+    try:
+        out = subprocess.check_output(
+            ["wmic", "process", "where", "name='python.exe'", "get", "processid,commandline"],
+            text=True, encoding="gbk", errors="ignore")
+        for line in out.splitlines():
+            if "backend_watchdog" in line:
+                pid = line.strip().split()[-1]
+                if pid.isdigit():
+                    subprocess.run(["taskkill", "/F", "/PID", pid], capture_output=True)
+                    results.append(f"看门狗 → 已停止 (PID {pid})")
+    except Exception:
+        pass
     for port, name in ((8000, "后端"), (5173, "前端")):
         if port_in_use(port):
             out = subprocess.check_output("netstat -ano", text=True, encoding="gbk", errors="ignore")
