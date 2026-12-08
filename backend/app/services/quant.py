@@ -1811,13 +1811,15 @@ def hot_stocks_realtime() -> dict:
                         continue
                     rr = last2.get(code)
                     if rr and len(rr) >= 2:
-                        prev_close = float(rr[1][5])
-                        close = float(rr[0][5])
+                        # kline_daily 列序: (date, open, high, low, close, volume)
+                        prev_close = float(rr[1][4])
+                        close = float(rr[0][4])
+                        vol = float(rr[0][5]) if rr[0][5] is not None else 0.0
                         chg = round((close - prev_close) / prev_close * 100, 2) if prev_close else None
                         rows.append({"code": code, "name": p.name, "price": close,
                                      "change_pct": chg, "high": float(rr[0][2]), "low": float(rr[0][3]),
                                      "open": float(rr[0][1]), "turnover_rate": None,
-                                     "amount": float(rr[0][4]) if rr[0][4] is not None else None})
+                                     "amount": round(vol * close, 0) if vol else None})  # 成交额≈量×收盘价近似
                     elif p.latest_price:
                         rows.append({"code": code, "name": p.name, "price": p.latest_price,
                                      "change_pct": None, "high": None, "low": None,
