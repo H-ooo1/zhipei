@@ -5,10 +5,17 @@
         <b>🤖 AI 多维分析 · {{ pop.name }}</b>
         <button class="ai-pop-close" @click="$emit('close')">×</button>
       </div>
-      <p v-if="pop.loading" class="ai-pop-body">AI 分析中，约 5~15 秒…</p>
+      <div v-if="pop.loading" class="ai-loading">
+        <div class="ai-progress"><div class="ai-progress-bar"></div></div>
+        <p class="ai-loading-text">正在汇总技术面、量能、财报与消息面…</p>
+        <p class="ai-loading-sub">通常 5~15 秒；AI 繁忙时约 15 秒后自动切换离线速览</p>
+      </div>
       <template v-else>
         <p class="ai-pop-body">{{ pop.text }}</p>
-        <p class="ai-pop-src">{{ pop.source === 'ai' ? 'AI 生成 · 仅供参考，不构成投资建议' : '离线模板' }}</p>
+        <p class="ai-pop-src">
+          {{ pop.source === 'ai' ? '🤖 AI 生成 · 仅供参考，不构成投资建议' : pop.source === 'error' ? '⚠️ 生成失败 · 可关闭后重试' : '📄 离线速览 · 数据真实，AI 点评暂不可用' }}
+        </p>
+        <button v-if="pop.source === 'error'" class="ai-retry" @click="$emit('retry')">重试</button>
       </template>
     </div>
   </div>
@@ -30,4 +37,14 @@ defineEmits(['close'])
 .ai-pop-close:hover { color: var(--c-red); }
 .ai-pop-body { font-size: 13px; line-height: 1.9; white-space: pre-wrap; color: var(--text-1); }
 .ai-pop-src { font-size: 11px; color: var(--text-3); margin-top: 10px; }
+.ai-loading { padding: 8px 0; }
+.ai-progress { height: 4px; background: var(--bg-subtle); border-radius: 999px; overflow: hidden; }
+.ai-progress-bar { height: 100%; width: 40%; border-radius: 999px;
+  background: linear-gradient(90deg, var(--c-blue), var(--c-amber));
+  animation: aiSlide 1.4s ease-in-out infinite; }
+@keyframes aiSlide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+.ai-loading-text { font-size: 13px; margin-top: 14px; color: var(--text-1); }
+.ai-loading-sub { font-size: 11px; color: var(--text-3); margin-top: 6px; }
+.ai-retry { margin-top: 10px; background: var(--tint-blue); color: var(--c-blue);
+  border: 1px solid var(--c-blue); border-radius: 8px; padding: 6px 18px; cursor: pointer; font-size: 12px; }
 </style>
