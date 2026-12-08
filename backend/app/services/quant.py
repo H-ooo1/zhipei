@@ -1785,18 +1785,43 @@ def hot_stocks_realtime() -> dict:
     hit = _hot_cache.get("hot")
     if hit and (now - hit[0]).total_seconds() < _cache_ttl(SPOT_TTL):
         return {"available": True, "source": "tencent", "rows": hit[1]}
-    # 收盘后零外呼：库内价降级（热度榜按成交额缓存在盘中更新）
+    # 收盘后零外呼：库内价 + 日K最后两根回填涨跌幅/OHLC（数据完整展示）
     if _market_now()["phase"] != "trading":
         try:
+            from sqlalchemy import text as _t
             from app.models import Product
             db = SessionLocal()
             try:
+                # 每只热门股最后两根日K：算涨跌幅 + 回填 OHLC
+                last2 = {}
+                for code in HOT_CODES:
+                    rr = db.execute(_t(
+                        "SELECT date, open, high, low, close, volume FROM kline_daily "
+                        "WHERE code=:c ORDER BY date DESC LIMIT 2"), {"c": code}).fetchall()
+                    if len(rr) >= 2:
+                        last2[code] = rr
                 ps = (db.query(Product)
-                      .filter(Product.code.in_(HOT_CODES), Product.latest_price > 0)
-                      .order_by(Product.curated.desc()).limit(30).all())
-                rows = [{"code": p.code, "name": p.name, "price": p.latest_price,
-                         "change_pct": None, "high": None, "low": None,
-                         "turnover_rate": None, "amount": None} for p in ps]
+                      .filter(Product.code.in_(HOT_CODES))
+                      .all())
+                pmap = {p.code: p for p in ps}
+                rows = []
+                for code in HOT_CODES:
+                    p = pmap.get(code)
+                    if not p:
+                        continue
+                    rr = last2.get(code)
+                    if rr and len(rr) >= 2:
+                        prev_close = float(rr[1][5])
+                        close = float(rr[0][5])
+                        chg = round((close - prev_close) / prev_close * 100, 2) if prev_close else None
+                        rows.append({"code": code, "name": p.name, "price": close,
+                                     "change_pct": chg, "high": float(rr[0][2]), "low": float(rr[0][3]),
+                                     "open": float(rr[0][1]), "turnover_rate": None,
+                                     "amount": float(rr[0][4]) if rr[0][4] is not None else None})
+                    elif p.latest_price:
+                        rows.append({"code": code, "name": p.name, "price": p.latest_price,
+                                     "change_pct": None, "high": None, "low": None,
+                                     "turnover_rate": None, "amount": None})
                 return {"available": bool(rows), "source": "snapshot", "rows": rows}
             finally:
                 db.close()

@@ -140,7 +140,7 @@
             <tr v-for="s in (data?.stock_rank?.gainers || [])" :key="s.code" class="stock-row" @click="viewStock(s.pid)">
               <td><b>{{ s.code }}</b> {{ s.name }}</td>
               <td>{{ s.price }}</td>
-              <td class="up">+{{ s.change_pct }}%</td>
+              <td class="up">{{ s.change_pct == null ? '—' : '+' + s.change_pct + '%' }}</td>
             </tr>
           </table>
         </div>
@@ -150,7 +150,7 @@
             <tr v-for="s in (data?.stock_rank?.losers || [])" :key="s.code" class="stock-row" @click="viewStock(s.pid)">
               <td><b>{{ s.code }}</b> {{ s.name }}</td>
               <td>{{ s.price }}</td>
-              <td class="down">{{ s.change_pct }}%</td>
+              <td class="down">{{ s.change_pct == null ? '—' : s.change_pct + '%' }}</td>
             </tr>
           </table>
         </div>
@@ -170,8 +170,8 @@
             <tr v-for="s in hot.rows" :key="s.code" class="stock-row" @click="viewStockByCode(s.code)">
               <td><b>{{ s.code }}</b> {{ s.name }}</td>
               <td>{{ s.price }}</td>
-              <td :class="s.change_pct >= 0 ? 'up' : 'down'">
-                {{ s.change_pct >= 0 ? '+' : '' }}{{ s.change_pct }}%
+              <td :class="(s.change_pct ?? 0) >= 0 ? 'up' : 'down'">
+                {{ s.change_pct == null ? '—' : (s.change_pct >= 0 ? '+' : '') + s.change_pct + '%' }}
               </td>
               <td>{{ s.high ?? '—' }}</td>
               <td>{{ s.low ?? '—' }}</td>
