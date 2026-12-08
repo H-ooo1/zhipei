@@ -45,7 +45,7 @@
 </template>
 
 <script setup>
-import { fmtN } from '../utils/format.js'
+import { fmtN as fmt } from '../utils/format.js'
 import { onMounted, reactive, ref } from 'vue'
 import api from '../api'
 

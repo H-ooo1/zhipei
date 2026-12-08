@@ -1227,6 +1227,15 @@ def watchlist_realtime_quotes(db, user_id: int) -> list[dict]:
             .join(Product, WatchlistItem.product_id == Product.id)
             .filter(WatchlistItem.user_id == user_id)
             .all())
+    # 收盘后零外呼：直接用库内收盘价（数据冻结语义）；盘中才拉实时
+    if _market_now()["phase"] != "trading":
+        return [{
+            "product_id": p.id, "code": p.code, "name": p.name,
+            "risk_label": risk_label(p.risk_level),
+            "price": p.latest_price, "change_pct": None,
+            "high": None, "low": None, "open": None,
+            "volume_ratio": None, "turnover_rate": None, "amount": None,
+        } for _, p in rows]
     tx = tx_quotes([p.code for _, p in rows]) or {}
     spot_stock = _fetch_spot("stock") or {}
     spot_fund = _fetch_spot("fund") or {}
@@ -1771,12 +1780,28 @@ _hot_cache: dict[str, tuple[datetime, list[dict]]] = {}
 
 
 def hot_stocks_realtime() -> dict:
-    """热门股实时行情（腾讯批量，50 只成交活跃股）。缓存 60 秒。"""
+    """热门股实时行情（腾讯批量，50 只成交活跃股）。缓存 60 秒；收盘零外呼走库内。"""
     now = datetime.now()
     hit = _hot_cache.get("hot")
     if hit and (now - hit[0]).total_seconds() < _cache_ttl(SPOT_TTL):
         return {"available": True, "source": "tencent", "rows": hit[1]}
-
+    # 收盘后零外呼：库内价降级（热度榜按成交额缓存在盘中更新）
+    if _market_now()["phase"] != "trading":
+        try:
+            from app.models import Product
+            db = SessionLocal()
+            try:
+                ps = (db.query(Product)
+                      .filter(Product.code.in_(HOT_CODES), Product.latest_price > 0)
+                      .order_by(Product.curated.desc()).limit(30).all())
+                rows = [{"code": p.code, "name": p.name, "price": p.latest_price,
+                         "change_pct": None, "high": None, "low": None,
+                         "turnover_rate": None, "amount": None} for p in ps]
+                return {"available": bool(rows), "source": "snapshot", "rows": rows}
+            finally:
+                db.close()
+        except Exception:
+            pass
     q = tx_quotes(HOT_CODES)
     rows = []
     for code in HOT_CODES:

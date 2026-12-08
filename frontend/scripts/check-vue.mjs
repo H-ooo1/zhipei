@@ -28,14 +28,19 @@ for (const f of files) {
   for (const m of script.matchAll(/import\s*\{([^}]+)\}\s*from/g))
     for (const x of m[1].split(',')) defined.add(x.trim().split(/\s+as\s+/).pop().trim())
   for (const m of script.matchAll(/import\s+([A-Za-z_$][\w$]*)\s+from/g)) defined.add(m[1])
-    // defineProps 多行对象：解析顶层键名
-  for (const m of script.matchAll(/defineProps\(([\s\S]*?)\)\n/g)) {
+    // defineProps 对象键名解析（多行/单行，非贪婪到第一个平衡括号近似）
+  for (const m of script.matchAll(/defineProps\s*\(\s*\{([\s\S]*?)\}\s*\)/g)) {
     const body = m[1]
     for (const line of body.split('\n')) {
       const km = line.match(/^\s*(\w+)\s*:/)
       if (km) defined.add(km[1])
     }
   }
+  // defineEmits([...]) 的字符串事件名不进模板变量，跳过
+  // 解构赋值 const { a, b } = ... 支持
+  for (const m of script.matchAll(/const\s*\{([^}]+)\}\s*=\s*(?!require)/g))
+    for (const x of m[1].split(','))
+      defined.add(x.trim().split(/\s+as\s+/).pop().trim())
 defined.add('$route'); defined.add('$router'); defined.add('$emit')
 
   const exprs = []
