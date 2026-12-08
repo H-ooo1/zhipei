@@ -39,36 +39,36 @@
     <div v-if="detail" ref="detailAnchor" class="card detail-card">
       <div class="d-head">
         <div>
-          <span class="asof-tag" style="font-size:12px; color: var(--text-3); margin-left: 10px">📅 数据截至 {{ detail.as_of || '—' }}</span>
+          <span class="asof-tag" style="font-size:12px; color: var(--text-3); margin-left: 10px">📅 数据截至 {{ detail?.as_of || '—' }}</span>
           <button class="mini ai-pop" @click="openAiPop(detail)">🤖 AI 分析</button>
-          <h2 style="display: inline">{{ detail.code }} {{ detail.name }} · K线与实时行情
-            <button class="mini star" :class="{ on: inWatchlist(detail.id) }"
+          <h2 style="display: inline">{{ detail?.code }} {{ detail?.name }} · K线与实时行情
+            <button class="mini star" :class="{ on: inWatchlist(detail?.id) }"
                     style="margin-left: 10px; vertical-align: middle"
-                    @click="toggleWatchById(detail.id); detail && (detail._force = Date.now())">
-              {{ inWatchlist(detail.id) ? '★ 已自选' : '☆ 加自选' }}
+                    @click="toggleWatchById(detail?.id); detail && (detail._force = Date.now())">
+              {{ inWatchlist(detail?.id) ? '★ 已自选' : '☆ 加自选' }}
             </button>
           </h2>
-          <p v-if="detail.rt && detail.rt.available" class="rt-strip">
-            <b :class="detail.rt.change_pct >= 0 ? 'up' : 'down'">¥{{ detail.rt.price }}
-              ({{ detail.rt.change_pct >= 0 ? '+' : '' }}{{ detail.rt.change_pct }}%)</b>
-            <span>今开 ¥{{ detail.rt.open ?? '—' }}</span>
-            <span>最高 ¥{{ detail.rt.high ?? '—' }}</span>
-            <span>最低 ¥{{ detail.rt.low ?? '—' }}</span>
-            <span>量比 <b class="hl">{{ detail.rt.volume_ratio ?? '—' }}</b></span>
-            <span>换手率 <b class="hl">{{ detail.rt.turnover_rate ?? '—' }}%</b></span>
-            <span>成交额 ¥{{ fmtYi(detail.rt.amount) }}</span>
+          <p v-if="detail?.rt && detail?.rt.available" class="rt-strip">
+            <b :class="detail?.rt.change_pct >= 0 ? 'up' : 'down'">¥{{ detail?.rt.price }}
+              ({{ detail?.rt.change_pct >= 0 ? '+' : '' }}{{ detail?.rt.change_pct }}%)</b>
+            <span>今开 ¥{{ detail?.rt.open ?? '—' }}</span>
+            <span>最高 ¥{{ detail?.rt.high ?? '—' }}</span>
+            <span>最低 ¥{{ detail?.rt.low ?? '—' }}</span>
+            <span>量比 <b class="hl">{{ detail?.rt.volume_ratio ?? '—' }}</b></span>
+            <span>换手率 <b class="hl">{{ detail?.rt.turnover_rate ?? '—' }}%</b></span>
+            <span>成交额 ¥{{ fmtYi(detail?.rt.amount) }}</span>
             <span class="live">● 每30秒自动刷新</span>
           </p>
           <p v-else class="rt-strip off">实时快照暂不可用（非交易时段或行情源异常），以下K线仍可查看</p>
         </div>
         <div class="d-ops">
-          <button class="mini" :class="{ on: detail.period === 'daily' }" @click="setPeriod('daily')">日K</button>
-          <button class="mini" :class="{ on: detail.period === 'weekly' }" @click="setPeriod('weekly')">周K</button>
-          <button class="mini" :class="{ on: detail.period === 'monthly' }" @click="setPeriod('monthly')">月K</button>
+          <button class="mini" :class="{ on: detail?.period === 'daily' }" @click="setPeriod('daily')">日K</button>
+          <button class="mini" :class="{ on: detail?.period === 'weekly' }" @click="setPeriod('weekly')">周K</button>
+          <button class="mini" :class="{ on: detail?.period === 'monthly' }" @click="setPeriod('monthly')">月K</button>
           <span class="adj-div"></span>
           <button class="mini" :class="{ on: adjust === 'qfq' }" @click="setAdjust('qfq')">前复权</button>
           <button class="mini" :class="{ on: adjust === 'none' }" @click="setAdjust('none')">不复权</button>
-          <button class="mini" :class="{ on: detail.period === 'minute' }" @click="setPeriod('minute')">分时</button>
+          <button class="mini" :class="{ on: detail?.period === 'minute' }" @click="setPeriod('minute')">分时</button>
           <label class="ind-toggle"><input type="checkbox" v-model="showMA" /> MA</label>
           <label class="ind-toggle"><input type="checkbox" v-model="showBOLL" /> BOLL</label>
           <label class="ind-toggle"><input type="checkbox" v-model="showMACD" /> MACD</label>
@@ -76,30 +76,30 @@
         </div>
       </div>
 
-      <p v-if="detail.loading" class="empty">K线数据加载中…</p>
-      <p v-else-if="detail.error" class="error">{{ detail.error }}</p>
+      <p v-if="detail?.loading" class="empty">K线数据加载中…</p>
+      <p v-else-if="detail?.error" class="error">{{ detail?.error }}</p>
       <template v-else>
-        <p class="kline-src">数据源：{{ detail.data_source.startsWith('akshare') ? '真实行情（腾讯/东方财富）' : '模拟K线（源不可用已降级）' }}</p>
+        <p class="kline-src">数据源：{{ detail?.data_source.startsWith('akshare') ? '真实行情（腾讯/东方财富）' : '模拟K线（源不可用已降级）' }}</p>
         <div class="kline-dark">
         <!-- 行情条：官方式大字现价 + 高低开/量比/换手/额 -->
         <div class="kq-bar">
           <div class="kq-price">
-            <p class="big" :class="priceUp ? 'up' : 'down'">{{ detail.rt?.price ?? detail.latest_price }}</p>
+            <p class="big" :class="priceUp ? 'up' : 'down'">{{ detail?.rt?.price ?? detail?.latest_price }}</p>
             <p class="chg" :class="priceUp ? 'up' : 'down'">
-              {{ (detail.rt?.change_pct ?? 0) >= 0 ? '+' : '' }}{{ detail.rt?.change_pct ?? 0 }}%
+              {{ (detail?.rt?.change_pct ?? 0) >= 0 ? '+' : '' }}{{ detail?.rt?.change_pct ?? 0 }}%
             </p>
           </div>
           <div class="kq-grid">
-            <div><span>高</span><b class="up">{{ detail.rt?.high ?? '—' }}</b></div>
-            <div><span>低</span><b class="down">{{ detail.rt?.low ?? '—' }}</b></div>
-            <div><span>开</span><b>{{ detail.rt?.open ?? '—' }}</b></div>
-            <div><span>量比</span><b class="gold">{{ detail.rt?.volume_ratio ?? '—' }}</b></div>
-            <div><span>换手</span><b>{{ detail.rt?.turnover_rate == null ? '—' : detail.rt.turnover_rate + '%' }}</b></div>
-            <div><span>总额</span><b>{{ fmtYi(detail.rt?.amount) }}</b></div>
+            <div><span>高</span><b class="up">{{ detail?.rt?.high ?? '—' }}</b></div>
+            <div><span>低</span><b class="down">{{ detail?.rt?.low ?? '—' }}</b></div>
+            <div><span>开</span><b>{{ detail?.rt?.open ?? '—' }}</b></div>
+            <div><span>量比</span><b class="gold">{{ detail?.rt?.volume_ratio ?? '—' }}</b></div>
+            <div><span>换手</span><b>{{ detail?.rt?.turnover_rate == null ? '—' : detail?.rt.turnover_rate + '%' }}</b></div>
+            <div><span>总额</span><b>{{ fmtYi(detail?.rt?.amount) }}</b></div>
           </div>
         </div>
         <!-- 均线图例条（随十字线更新，官方样式） -->
-        <div class="ma-legend" v-if="detail.period !== 'minute'">
+        <div class="ma-legend" v-if="detail?.period !== 'minute'">
           <span class="ml">MA5 <b style="color:#e8eaf0">{{ maAtSel[5]?.v ?? '—' }}</b></span>
           <span class="ml">MA10 <b style="color:var(--c-gold)">{{ maAtSel[10]?.v ?? '—' }}</b></span>
           <span class="ml">MA20 <b style="color:#b03bd4">{{ maAtSel[20]?.v ?? '—' }}</b></span>
@@ -113,7 +113,7 @@
           <span>低 ¥{{ selBar.low }}</span>
           <span :class="selBar.close >= selBar.open ? 'up' : 'down'">收 ¥{{ selBar.close }}（{{ selChg }}）</span>
           <span>成交量 {{ fmtVol(selBar.volume) }}</span>
-          <template v-if="showMA && detail.period !== 'minute'">
+          <template v-if="showMA && detail?.period !== 'minute'">
             <span v-for="(line, n) in maAtSel" :key="n" :style="{ color: line.color }">MA{{ n }}: {{ line.v }}</span>
           </template>
           <span class="rsi" :class="rsiState.cls">RSI(14): {{ rsiValue ?? '—' }}{{ rsiState.text }}</span>
