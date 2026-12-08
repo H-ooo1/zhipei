@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models import AuditLog, Product, Trade, User, WatchlistItem, risk_label
+from datetime import datetime as _dt_now
+
 from app.services import quant
 
 router = APIRouter(prefix="/api/watchlist", tags=["自选"])
@@ -102,6 +104,10 @@ def kline(product_id: int, period: str = "daily", adjust: str = "qfq",
     if adjust not in ("qfq", "none"):
         raise HTTPException(400, 'adjust 仅支持 qfq / none')
     data = quant.get_kline(p.code, p.product_type, period, adjust=adjust)
+    # 数据时刻语义：收盘后/周末/盘前 → 最近收盘时刻；盘中 → 当前分钟
+    _phase = quant._market_now()
+    data["as_of"] = (_dt_now().strftime("%Y-%m-%d %H:%M") if _phase["phase"] == "trading"
+                     else _phase["last_trading_day"] + " 15:00（收盘）")
     # 叠加当前用户在该标的的历史成交（K线买卖标记）
     trades = (db.query(Trade)
               .filter(Trade.user_id == user.id, Trade.product_id == product_id)
