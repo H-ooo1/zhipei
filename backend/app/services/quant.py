@@ -1328,10 +1328,10 @@ def volume_metrics(bars: list) -> dict:
             base5 = sum(vols[-6:-1]) / 5
             if base5 > 0 and today > 0:
                 out["volume_ratio"] = round(today / base5, 2)
-            elif today == 0:
-                out["trend"] = "今日无成交数据（停牌或数据未更新）"
             out["recent_vols"] = vols[-5:]
-            if all(vols[-i] >= vols[-i - 1] for i in range(2, 5)):
+            if today == 0:
+                out["trend"] = "今日无成交数据（停牌或数据未更新）"
+            elif all(vols[-i] >= vols[-i - 1] for i in range(2, 5)):
                 out["trend"] = "放量递增"
             elif all(vols[-i] <= vols[-i - 1] for i in range(2, 5)):
                 out["trend"] = "缩量递减"
