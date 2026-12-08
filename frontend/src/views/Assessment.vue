@@ -2,7 +2,7 @@
   <div class="assess">
     <!-- 已测评：显示当前等级卡 -->
     <div v-if="hasResult && !result" class="card result-card">
-      <p class="r-eyebrow">您已完成风险测评（{{ hasResult.assessed_at ? hasResult.assessed_at.slice(0, 10) + ' 测评' : '历史测评' }}）</p>
+      <p class="r-eyebrow">您已完成风险测评（{{ hasResult.assessed_at ? hasResult.assessed_at?.slice(0, 10) + ' 测评' : '历史测评' }}）</p>
       <div class="r-hero">
         <div class="r-badge" :class="'lv' + hasResult.risk_level">C{{ hasResult.risk_level }}</div>
         <div>
@@ -86,7 +86,7 @@
         </p>
         <p v-if="metrics" class="r-metrics">
           模型效果可验证：测试集准确率 <b>{{ (metrics.accuracy * 100).toFixed(1) }}%</b>
-          ｜ F1(macro) <b>{{ metrics.f1_macro.toFixed(2) }}</b>
+          ｜ F1(macro) <b>{{ metrics?.f1_macro?.toFixed(2) }}</b>
           ｜ 交叉验证 {{ metrics.cv_accuracy_mean !== undefined ? (metrics.cv_accuracy_mean * 100).toFixed(1) + '%' : '—' }}
           ｜ 样本 {{ metrics.samples }} 条（{{ metrics.data_source || '模拟数据' }}）
         </p>

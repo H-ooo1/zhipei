@@ -4,30 +4,30 @@
     <div v-if="summary" class="cards">
       <div class="stat">
         <p class="label">持仓市值</p>
-        <p class="value">¥{{ summary.total_market_value.toFixed(2) }}</p>
+        <p class="value">¥{{ summary?.total_market_value?.toFixed(2) }}</p>
       </div>
       <div class="stat">
         <p class="label">投入本金</p>
-        <p class="value">¥{{ summary.total_principal.toFixed(2) }}</p>
+        <p class="value">¥{{ summary?.total_principal?.toFixed(2) }}</p>
       </div>
       <div class="stat">
         <p class="label">浮动盈亏</p>
-        <p class="value" :class="pnlClass(summary.unrealized_pnl)">¥{{ summary.unrealized_pnl.toFixed(2) }}</p>
-        <p class="sub">扣全部佣金后 ¥{{ summary.unrealized_pnl_in_fee.toFixed(2) }}</p>
+        <p class="value" :class="pnlClass(summary.unrealized_pnl)">¥{{ summary?.unrealized_pnl?.toFixed(2) }}</p>
+        <p class="sub">扣全部佣金后 ¥{{ summary?.unrealized_pnl_in_fee?.toFixed(2) }}</p>
       </div>
       <div class="stat">
         <p class="label">已实现盈亏</p>
-        <p class="value" :class="pnlClass(summary.realized_pnl)">¥{{ summary.realized_pnl.toFixed(2) }}</p>
+        <p class="value" :class="pnlClass(summary.realized_pnl)">¥{{ summary?.realized_pnl?.toFixed(2) }}</p>
         <p class="sub">卖出平仓后落袋的部分</p>
       </div>
       <div class="stat">
         <p class="label">累计费用</p>
-        <p class="value erosion">¥{{ summary.total_fee.toFixed(2) }}</p>
-        <p class="sub">佣金 ¥{{ summary.total_commission.toFixed(2) }} + 管理费 ¥{{ summary.total_management_fee.toFixed(2) }}</p>
+        <p class="value erosion">¥{{ summary?.total_fee?.toFixed(2) }}</p>
+        <p class="sub">佣金 ¥{{ summary?.total_commission?.toFixed(2) }} + 管理费 ¥{{ summary?.total_management_fee?.toFixed(2) }}</p>
       </div>
       <div class="stat">
         <p class="label">总盈亏</p>
-        <p class="value" :class="pnlClass(summary.total_pnl)">¥{{ summary.total_pnl.toFixed(2) }}</p>
+        <p class="value" :class="pnlClass(summary.total_pnl)">¥{{ summary?.total_pnl?.toFixed(2) }}</p>
         <p class="sub">浮动 + 已实现 − 全部费用</p>
       </div>
     </div>

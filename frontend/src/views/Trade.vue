@@ -72,8 +72,8 @@
             买入 {{ lots * 100 }} 股 ｜ 预估金额 ¥{{ buyAmount.toFixed(2) }} ｜ 预估费用 ¥{{ estFee(buyAmount) }}（佣金≥5元+过户费）
           </p>
           <p class="estimate" v-if="preview">
-            将扣款 <b>¥{{ preview.total.toFixed(2) }}</b>（含佣金）
-            <span :class="preview.ok ? 'left-ok' : 'left-bad'">剩余 ¥{{ preview.left.toFixed(2) }}</span>
+            将扣款 <b>¥{{ preview.total?.toFixed(2) }}</b>（含佣金）
+            <span :class="preview.ok ? 'left-ok' : 'left-bad'">剩余 ¥{{ preview.left?.toFixed(2) }}</span>
             <span v-if="!preview.ok" class="bad">余额不足</span>
           </p>
           <label class="ack">
@@ -98,7 +98,7 @@
             <p v-if="result.commission > 0 || result.quantity > 0" class="fee">
               💰 已成交：{{ result.quantity }} 股 ｜ 交易费用 <b>¥{{ result.commission }}</b>
               <span v-if="result.fee_detail" class="fee-detail">
-                （佣金 ¥{{ result.fee_detail.broker_fee }} ｜ 过户费 ¥{{ result.fee_detail.transfer_fee }}）
+                （佣金 ¥{{ result.fee_detail?.broker_fee }} ｜ 过户费 ¥{{ result.fee_detail?.transfer_fee }}）
               </span>
             </p>
             <div v-if="result.ai_explanation" class="ai-box">
@@ -141,7 +141,7 @@
             <p class="fee">
               卖出市值 ¥{{ sellResult.sell_amount }} ｜ 费用 ¥{{ sellResult.commission }}
               <span v-if="sellResult.fee_detail">
-                （佣金 ¥{{ sellResult.fee_detail.broker_fee }} ｜ 印花税 ¥{{ sellResult.fee_detail.stamp_tax }} ｜ 过户费 ¥{{ sellResult.fee_detail.transfer_fee }}）
+                （佣金 ¥{{ sellResult.fee_detail?.broker_fee }} ｜ 印花税 ¥{{ sellResult.fee_detail?.stamp_tax }} ｜ 过户费 ¥{{ sellResult.fee_detail?.transfer_fee }}）
               </span>
               → <b>实际到账 ¥{{ sellResult.net_amount }}</b>
             </p>

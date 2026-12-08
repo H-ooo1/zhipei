@@ -122,7 +122,7 @@
         <!-- 图表区（横向滚动，可回看历史日期） -->
         <div class="chart-scroll" ref="scrollRef" @wheel.prevent="onWheel">
         <!-- 分时：价格折线 + 面积 -->
-        <svg v-if="detail.period === 'minute'" :viewBox="`0 0 ${chartW} 240`"
+        <svg v-if="detail?.period === 'minute'" :viewBox="`0 0 ${chartW} 240`"
              width="100%" height="240" preserveAspectRatio="none"
              @mousedown="onChartDown" @mousemove="onChartDrag" @mouseup="onChartUp" @mouseleave="onLeave" @click="onChartEvt">
           <g v-for="g in priceGrid" :key="'g' + g.p">
@@ -139,7 +139,7 @@
                      :fill="m.direction === 'buy' ? '#e0343c' : '#00a854'"
                      stroke="#fff" stroke-width="0.8" />
           </g>
-          <g v-if="lastPriceY != null && detail.period !== 'minute'">
+          <g v-if="lastPriceY != null && detail?.period !== 'minute'">
             <line :x1="50" :x2="chartW - 46" :y1="lastPriceY" :y2="lastPriceY"
                   stroke="var(--c-gold)" stroke-width="1" stroke-dasharray="5 4" opacity="0.7" />
             <rect :x="chartW - 46" :y="lastPriceY - 9" width="52" height="16" fill="var(--c-gold)" rx="2" />
@@ -188,7 +188,7 @@
                      :fill="m.direction === 'buy' ? '#e0343c' : '#00a854'"
                      stroke="#fff" stroke-width="0.8" />
           </g>
-          <g v-if="lastPriceY != null && detail.period !== 'minute'">
+          <g v-if="lastPriceY != null && detail?.period !== 'minute'">
             <line :x1="50" :x2="chartW - 46" :y1="lastPriceY" :y2="lastPriceY"
                   stroke="var(--c-gold)" stroke-width="1" stroke-dasharray="5 4" opacity="0.7" />
             <rect :x="chartW - 46" :y="lastPriceY - 9" width="52" height="16" fill="var(--c-gold)" rx="2" />
@@ -209,12 +209,12 @@
                 :fill="c.close >= c.open ? 'var(--c-red)' : 'var(--c-green)'" opacity="0.7" />
         </svg>
         <!-- MACD 副图 -->
-        <div v-if="showMACD && detail.period !== 'minute'" class="macd-wrap">
+        <div v-if="showMACD && detail?.period !== 'minute'" class="macd-wrap">
           <p class="vol-title">MACD(12,26,9) <span class="macd-legend">DIF:{{ fmtN(macd.difLast) }} DEA:{{ fmtN(macd.deaLast) }}</span></p>
           <svg :viewBox="`0 0 ${chartW} 110`" width="100%" height="110" preserveAspectRatio="none">
             <line x1="50" :x2="chartW - 46" y1="55" y2="55" stroke="#3d444d" stroke-width="1" />
             <line x1="50" :x2="chartW - 46" y1="55" y2="55" stroke="var(--c-gold)" stroke-width="0.6" stroke-dasharray="3 4" opacity="0.5" />
-            <rect v-for="(v, j) in macd.hist.slice(viewStart)" :key="j" :x="xOf(j) - candleW() / 2" :width="candleW()"
+            <rect v-for="(v, j) in macd.hist?.slice(viewStart)" :key="j" :x="xOf(j) - candleW() / 2" :width="candleW()"
                   :y="v >= 0 ? 55 - macd.hv(i) : 55" :height="macd.hv(i)"
                   :fill="v >= 0 ? '#f2545b' : '#2fbf71'" opacity="0.85" />
             <polyline :points="macdLine('dif')" fill="none" stroke="var(--c-gold)" stroke-width="1.3" />
@@ -234,7 +234,7 @@
                 <tr v-for="d in [...detail.depth.asks].reverse()" :key="'s' + d.level" class="down">
                   <td>卖{{ d.level }}</td><td>{{ d.price ?? '—' }}</td><td>{{ fmtVol(d.volume) }}</td>
                 </tr>
-                <tr v-for="d in detail.depth.bids" :key="'b' + d.level" class="up">
+                <tr v-for="d in detail?.depth?.bids || []" :key="'b' + d.level" class="up">
                   <td>买{{ d.level }}</td><td>{{ d.price ?? '—' }}</td><td>{{ fmtVol(d.volume) }}</td>
                 </tr>
               </table>
@@ -242,8 +242,8 @@
             <p v-else class="empty">{{ detail.depth?.message || '盘口加载中…' }}</p>
           </div>
           <div class="flow">
-            <p class="sub-t">资金流向 <span class="src">{{ detail.flow.date || '' }}</span></p>
-            <template v-if="detail.flow?.available">
+            <p class="sub-t">资金流向 <span class="src">{{ detail?.flow?.date || '' }}</span></p>
+            <template v-if="detail?.flow?.available">
               <div class="frow" v-for="row in flowRows" :key="row.k">
                 <span class="k">{{ row.k }}</span>
                 <div class="bar-wrap">
