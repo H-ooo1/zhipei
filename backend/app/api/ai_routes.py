@@ -325,8 +325,8 @@ def kline_reading(product_id: int, user: User = Depends(get_current_user), db: S
     with ThreadPoolExecutor(max_workers=2) as _pool:
         _f_fund = _pool.submit(quant.fundamental_snapshot, product.code)
         _f_news = _pool.submit(quant.news_snapshot, product.code)
-    fund = _f_fund.result()
-    news = _f_news.result()
+    fund = _f_fund.result(timeout=8)
+    news = _f_news.result(timeout=8)
     ctx = {"name": product.name, "code": product.code, "range_low": low, "range_high": high,
            "last": last, "pos_pct": pos, "cum_chg": cum, "vol_vs": f"{vol_vs}%",
            "volume_ratio": vol_m.get("volume_ratio"), "vol_trend": vol_m.get("trend"),

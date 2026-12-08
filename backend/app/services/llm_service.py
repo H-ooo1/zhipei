@@ -81,7 +81,7 @@ def generate_explanation(ctx: dict) -> tuple[str, str]:
         "max_tokens": 4096,
         # glm-5.x 系列始终思考且不可关闭：low 档控制思考开销，
         # 思考内容走 delta.reasoning_content，不会被计入正文
-        "thinking": {"type": "enabled", "effort": "low"},
+        "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
 
@@ -166,7 +166,7 @@ def ask_ai(question: str, user_level: int | None) -> tuple[str, str]:
         ],
         "temperature": 0.7,
         "max_tokens": 4096,
-        "thinking": {"type": "enabled", "effort": "low"},
+        "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
 
@@ -221,7 +221,7 @@ def generate_monthly_report(ctx: dict) -> tuple[str, str]:
         ],
         "temperature": 0.5,
         "max_tokens": 2048,
-        "thinking": {"type": "enabled", "effort": "low"},
+        "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
     try:
@@ -272,7 +272,7 @@ def generate_daily_comment(ctx: dict) -> tuple[str, str]:
         ],
         "temperature": 0.6,
         "max_tokens": 4096,
-        "thinking": {"type": "enabled", "effort": "low"},
+        "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
     try:
@@ -324,7 +324,7 @@ def generate_text(user_prompt: str, offline_text: str) -> tuple[str, str]:
         ],
         "temperature": 0.6,
         "max_tokens": 2048,
-        "thinking": {"type": "enabled", "effort": "low"},
+        "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
     try:
@@ -344,10 +344,24 @@ def generate_text(user_prompt: str, offline_text: str) -> tuple[str, str]:
                     except Exception:
                         continue
         text = text.strip()
-        return (text, "ai") if text else (offline_text, "offline")
+        if text and len(text) >= 50:
+            return text, "ai"
+        # 过短视为异常输出（thinking吃配额/断流）→ 重试一次
+        logger.warning("AI输出过短(%d字)，重试一次", len(text))
     except Exception as exc:
-        logger.warning("AI辅助生成失败，降级: %s", exc)
-        return offline_text, "offline"
+        logger.warning("AI辅助生成失败: %s（将重试/降级）", exc)
+    # 重试一次（非流式，快速判定）
+    try:
+        payload["stream"] = False
+        with httpx.Client(timeout=TIMEOUT_SECONDS) as client:
+            resp = client.post(settings.llm_base_url + "/chat/completions",
+                               json=payload, headers=headers)
+            text = (resp.json()["choices"][0]["message"]["content"] or "").strip()
+            if text and len(text) >= 50:
+                return text, "ai"
+    except Exception as exc:
+        logger.warning("AI重试失败，降级离线: %s", exc)
+    return offline_text, "offline"
 
 
 def sell_review_text(ctx: dict) -> tuple[str, str]:
