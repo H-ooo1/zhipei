@@ -21,7 +21,9 @@ def list_products(search: str = "", type: str = "", limit: int = 60,
     q = db.query(Product)
     if search.strip():
         kw = search.strip()
-        q = q.filter(Product.code.contains(kw) | Product.name.contains(kw))
+        # 名称匹配用去空格比对（防御源数据名称带空格如"金 螳 螂"）
+        q = q.filter(Product.code.contains(kw)
+                     | (func.replace(func.replace(Product.name, " ", ""), "　", "").contains(kw)))
     else:
         q = q.filter(Product.curated == 1)
     if type:

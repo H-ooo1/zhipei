@@ -30,7 +30,7 @@ def fetch_all_stocks() -> list[dict] | None:
         rows = []
         for _, r in df.iterrows():
             code = str(r["代码"])
-            name = str(r["名称"])
+            name = str(r["名称"]).replace(" ", "").replace("　", "")  # 源头清洗：名称去空格（防御"金 螳 螂"类脏数据）
             price = float(r["最新价"]) if r["最新价"] == r["最新价"] else None  # NaN 过滤
             if price is None or price <= 0:
                 continue
