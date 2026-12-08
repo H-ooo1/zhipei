@@ -7,6 +7,7 @@
 """
 
 import json
+import time
 
 import logging
 
@@ -330,10 +331,14 @@ def generate_text(user_prompt: str, offline_text: str) -> tuple[str, str]:
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
     try:
         text = ""
+        _t0 = time.time()
         with httpx.Client(timeout=LLM_TIMEOUT) as client:
             with client.stream("POST", settings.llm_base_url + "/chat/completions",
                                json=payload, headers=headers) as resp:
                 for line in resp.iter_lines():
+                    if time.time() - _t0 > 18:  # 流式总时长硬限（read超时只管chunk间隔，流持续吐时永不触发！）
+                        logger.warning("AI流式总时长超18s，中断取已收集文本")
+                        break
                     if not line or not line.startswith("data:"):
                         continue
                     chunk = line[5:].strip()
