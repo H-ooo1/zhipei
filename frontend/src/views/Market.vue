@@ -13,19 +13,19 @@
     <div v-else-if="tab === '大盘'" class="card">
       <div class="status-row">
         <div>
-          <p class="status" :class="data.status.label">{{ data.status.label }}</p>
-          <p class="date">{{ data.status.date }}</p>
+          <p class="status" :class="data?.status.label">{{ data?.status.label }}</p>
+          <p class="date">{{ data?.status.date }}</p>
         </div>
-        <div v-if="data.fund_flow" class="fund">
-          <p class="v" :class="data.fund_flow.today >= 0 ? 'up' : 'down'">
-            {{ data.fund_flow.today >= 0 ? '+' : '' }}{{ fmtYi(data.fund_flow.today) }}
+        <div v-if="data?.fund_flow" class="fund">
+          <p class="v" :class="data?.fund_flow.today >= 0 ? 'up' : 'down'">
+            {{ data?.fund_flow.today >= 0 ? '+' : '' }}{{ fmtYi(data?.fund_flow.today) }}
           </p>
           <p class="k">大盘主力资金净流入</p>
         </div>
       </div>
 
       <div class="idx-cards">
-        <div v-for="idx in data.indices.indices" :key="idx.name" class="idx-card"
+        <div v-for="idx in data?.indices.indices" :key="idx.name" class="idx-card"
              :class="idx.change_pct >= 0 ? 'red-bg' : 'green-bg'">
           <p class="name">{{ idx.name }}</p>
           <p class="price" :class="idx.change_pct >= 0 ? 'up' : 'down'">{{ idx.price }}</p>
@@ -35,11 +35,11 @@
         </div>
       </div>
 
-      <template v-if="data.advance_decline">
+      <template v-if="data?.advance_decline">
         <div class="ad-row">
-          <span class="down">跌{{ data.advance_decline.down }}</span>
-          <span class="flat">{{ data.advance_decline.flat }} 平</span>
-          <span class="up">涨{{ data.advance_decline.up }}</span>
+          <span class="down">跌{{ data?.advance_decline.down }}</span>
+          <span class="flat">{{ data?.advance_decline.flat }} 平</span>
+          <span class="up">涨{{ data?.advance_decline.up }}</span>
         </div>
         <div class="ad-bar">
           <div class="seg green" :style="{ width: adWidth.down + '%' }"></div>
@@ -47,9 +47,9 @@
           <div class="seg red" :style="{ width: adWidth.up + '%' }"></div>
         </div>
         <p class="amount">
-          今日成交额总计 <b>{{ fmtYi(data.advance_decline.total_amount) }}</b>
-          <span v-if="data.fund_flow?.today != null && data.fund_flow?.yesterday != null" class="k">
-            （上一交易日主力净流入 {{ fmtYi(data.fund_flow.yesterday) }}）
+          今日成交额总计 <b>{{ fmtYi(data?.advance_decline.total_amount) }}</b>
+          <span v-if="data?.fund_flow?.today != null && data?.fund_flow?.yesterday != null" class="k">
+            （上一交易日主力净流入 {{ fmtYi(data?.fund_flow.yesterday) }}）
           </span>
         </p>
       </template>
