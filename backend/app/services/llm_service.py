@@ -148,7 +148,7 @@ def _llm_sem():
 
     global _LLM_SEMAPHORE
     if _LLM_SEMAPHORE is None:
-        _LLM_SEMAPHORE = threading.Semaphore(2)
+        _LLM_SEMAPHORE = threading.Semaphore(4)  # 2预热+2用户并发；单请求硬限18s，最坏等待不超过18s
     return _LLM_SEMAPHORE
 
 
