@@ -26,7 +26,7 @@
         <div class="mock">
           <div class="mock-title">模拟 · 适配性检查</div>
           <div class="mock-row">
-            <span>您的等级</span><b class="c-tag">C3 平衡型</b>
+            <span>您的等级</span><b class="c-tag">{{ mockLevel }}</b>
           </div>
           <div class="mock-row">
             <span>目标产品</span><b>贵州茅台 <em class="r5">R5</em></b>
@@ -111,6 +111,11 @@ onMounted(async () => {
       if (data.available && data.comment) aiComment.value = data
     } catch { /* 静默：AI 卡不出现即降级 */ }
   }, 1200)
+  // 示意卡的等级显示真实值（未测评保持默认示意）
+  try {
+    const { data } = await api.get('/assessment/latest')
+    if (data.assessed && data.risk_label) mockLevel.value = data.risk_label
+  } catch { /* 静默保持默认 */ }
   if (!token) return
   try {
     const { data } = await api.get('/adaptation/stats')
@@ -119,6 +124,7 @@ onMounted(async () => {
 })
 
 const aiComment = ref(null)
+const mockLevel = ref('C3 平衡型')  // 未测评时的示意默认；已测评则显示真实等级
 const curatedCount = ref(21)
 
 const entries = [
