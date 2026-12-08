@@ -18,7 +18,8 @@ logger = logging.getLogger(__name__)
 
 # glm-5.x 是思考型模型，实测 low 档全流程也要 15-25 秒；
 # 现场演示若嫌慢可调回 8 秒（会频繁走降级模板），或后续改成后台生成+前端轮询
-TIMEOUT_SECONDS = 14.0  # 用户在等待交互反馈，超时快速降级离线版
+# thinking 模型首token慢(10-20s思考)，read必须给足；连接/写入单独收紧
+LLM_TIMEOUT = httpx.Timeout(connect=5.0, read=45.0, write=10.0, pool=5.0)
 
 # 提示词务必简短：glm-5.x 对冗长指令会产生失控的长思考链，
 # 曾把 2048 输出预算全部耗在思考上导致正文为空
@@ -89,7 +90,7 @@ def generate_explanation(ctx: dict) -> tuple[str, str]:
         text = ""
         n_data = 0
         finish_reason = None
-        with httpx.Client(timeout=TIMEOUT_SECONDS) as client:
+        with httpx.Client(timeout=LLM_TIMEOUT) as client:
             with client.stream(
                 "POST",
                 f"{settings.llm_base_url.rstrip('/')}/chat/completions",
@@ -172,7 +173,7 @@ def ask_ai(question: str, user_level: int | None) -> tuple[str, str]:
 
     try:
         text = ""
-        with httpx.Client(timeout=TIMEOUT_SECONDS) as client:
+        with httpx.Client(timeout=LLM_TIMEOUT) as client:
             with client.stream(
                 "POST",
                 f"{settings.llm_base_url.rstrip('/')}/chat/completions",
@@ -220,13 +221,13 @@ def generate_monthly_report(ctx: dict) -> tuple[str, str]:
             {"role": "user", "content": user_prompt},
         ],
         "temperature": 0.5,
-        "max_tokens": 2048,
+        "max_tokens": 600,  # 解读输出150-200字足够，减少生成时间
         "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
     try:
         text = ""
-        with httpx.Client(timeout=TIMEOUT_SECONDS) as client:
+        with httpx.Client(timeout=LLM_TIMEOUT) as client:
             with client.stream(
                 "POST",
                 f"{settings.llm_base_url.rstrip('/')}/chat/completions",
@@ -277,7 +278,7 @@ def generate_daily_comment(ctx: dict) -> tuple[str, str]:
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
     try:
         text = ""
-        with httpx.Client(timeout=TIMEOUT_SECONDS) as client:
+        with httpx.Client(timeout=LLM_TIMEOUT) as client:
             with client.stream(
                 "POST",
                 f"{settings.llm_base_url.rstrip('/')}/chat/completions",
@@ -323,13 +324,13 @@ def generate_text(user_prompt: str, offline_text: str) -> tuple[str, str]:
             {"role": "user", "content": user_prompt},
         ],
         "temperature": 0.6,
-        "max_tokens": 2048,
+        "max_tokens": 600,  # 解读输出150-200字足够，减少生成时间
         "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
     try:
         text = ""
-        with httpx.Client(timeout=TIMEOUT_SECONDS) as client:
+        with httpx.Client(timeout=LLM_TIMEOUT) as client:
             with client.stream("POST", settings.llm_base_url + "/chat/completions",
                                json=payload, headers=headers) as resp:
                 for line in resp.iter_lines():
@@ -353,7 +354,7 @@ def generate_text(user_prompt: str, offline_text: str) -> tuple[str, str]:
     # 重试一次（非流式，快速判定）
     try:
         payload["stream"] = False
-        with httpx.Client(timeout=TIMEOUT_SECONDS) as client:
+        with httpx.Client(timeout=LLM_TIMEOUT) as client:
             resp = client.post(settings.llm_base_url + "/chat/completions",
                                json=payload, headers=headers)
             text = (resp.json()["choices"][0]["message"]["content"] or "").strip()
