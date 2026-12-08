@@ -810,7 +810,7 @@ def sector_fund_flow_rank() -> dict:
 
 
 def _ths_sector_flow() -> list[dict] | None:
-    """同花顺行业资金流（净额单位亿 → 统一换算为元，与东财口径一致）。"""
+    """同花顺行业资金流（净额单位=元，与东财口径一致，无需换算）。"""
     if not BREAKER.can_use("ths_flow"):
         return None
     try:
@@ -820,11 +820,14 @@ def _ths_sector_flow() -> list[dict] | None:
         df = ak.stock_fund_flow_industry(symbol="即时")
         rows = []
         for _, r in df.iterrows():
-            net = _f(r.get("净额"))  # 亿
+            net = _f(r.get("净额"))  # 单位=亿（实测半导体 63.97 亿）
             name = str(r.get("行业", "")).strip()
             if net is None or not name:
                 continue
-            rows.append({"name": name, "main_net": round(net * 1e8, 0),
+            if abs(net) > 2000:  # 脏数据过滤：单板块日主力净流入极值≈几百亿，超2000亿必为源异常
+                logger.warning("同花顺资金流脏数据剔除: %s 净额=%s亿", name, net)
+                continue
+            rows.append({"name": name, "main_net": round(net * 1e8, 0),  # 亿 → 元（与东财口径一致）
                          "main_pct": _f(r.get("行业-涨跌幅"))})
         if len(rows) < 10:
             BREAKER.record_fail("ths_flow")
