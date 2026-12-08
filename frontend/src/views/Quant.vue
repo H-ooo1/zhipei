@@ -48,15 +48,15 @@
               {{ inWatchlist(detail?.id) ? '★ 已自选' : '☆ 加自选' }}
             </button>
           </h2>
-          <p v-if="detail?.rt && detail?.rt.available" class="rt-strip">
-            <b :class="detail?.rt.change_pct >= 0 ? 'up' : 'down'">¥{{ detail?.rt.price }}
-              ({{ detail?.rt.change_pct >= 0 ? '+' : '' }}{{ detail?.rt.change_pct }}%)</b>
-            <span>今开 ¥{{ detail?.rt.open ?? '—' }}</span>
-            <span>最高 ¥{{ detail?.rt.high ?? '—' }}</span>
-            <span>最低 ¥{{ detail?.rt.low ?? '—' }}</span>
-            <span>量比 <b class="hl">{{ detail?.rt.volume_ratio ?? '—' }}</b></span>
-            <span>换手率 <b class="hl">{{ detail?.rt.turnover_rate ?? '—' }}%</b></span>
-            <span>成交额 ¥{{ fmtYi(detail?.rt.amount) }}</span>
+          <p v-if="detail?.rt && detail?.rt?.available" class="rt-strip">
+            <b :class="detail?.rt?.change_pct >= 0 ? 'up' : 'down'">¥{{ detail?.rt?.price }}
+              ({{ detail?.rt?.change_pct >= 0 ? '+' : '' }}{{ detail?.rt?.change_pct }}%)</b>
+            <span>今开 ¥{{ detail?.rt?.open ?? '—' }}</span>
+            <span>最高 ¥{{ detail?.rt?.high ?? '—' }}</span>
+            <span>最低 ¥{{ detail?.rt?.low ?? '—' }}</span>
+            <span>量比 <b class="hl">{{ detail?.rt?.volume_ratio ?? '—' }}</b></span>
+            <span>换手率 <b class="hl">{{ detail?.rt?.turnover_rate ?? '—' }}%</b></span>
+            <span>成交额 ¥{{ fmtYi(detail?.rt?.amount) }}</span>
             <span class="live">● 每30秒自动刷新</span>
           </p>
           <p v-else class="rt-strip off">实时快照暂不可用（非交易时段或行情源异常），以下K线仍可查看</p>
@@ -94,7 +94,7 @@
             <div><span>低</span><b class="down">{{ detail?.rt?.low ?? '—' }}</b></div>
             <div><span>开</span><b>{{ detail?.rt?.open ?? '—' }}</b></div>
             <div><span>量比</span><b class="gold">{{ detail?.rt?.volume_ratio ?? '—' }}</b></div>
-            <div><span>换手</span><b>{{ detail?.rt?.turnover_rate == null ? '—' : detail?.rt.turnover_rate + '%' }}</b></div>
+            <div><span>换手</span><b>{{ detail?.rt?.turnover_rate == null ? '—' : detail?.rt?.turnover_rate + '%' }}</b></div>
             <div><span>总额</span><b>{{ fmtYi(detail?.rt?.amount) }}</b></div>
           </div>
         </div>
