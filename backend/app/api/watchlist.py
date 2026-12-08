@@ -190,14 +190,15 @@ def market_overview(user: User = Depends(get_current_user)):
             "sectors": {**f_sec.result(), "as_of": as_of},
             "sector_flow": {**f_flow.result(), "as_of": as_of},
         }
-    # 收盘冻结：复用 market_tabs 的三级缓存（同一数据源，文件缓存重启零外呼）
+    # 收盘冻结：复用三级缓存（indices/boards 来自 market_tabs 文件缓存；板块资金流来自 monitor 文件缓存）
     as_of = _phase["last_trading_day"] + " 15:00（收盘）"
     tabs = quant.market_tabs()
+    mon = quant.monitor_data()
     return {
         "as_of": as_of,
         "indices": {**(tabs.get("indices") or {}), "as_of": as_of},
         "sectors": {**(tabs.get("boards") or {}), "as_of": as_of},
-        "sector_flow": {**(tabs.get("fund_flow") or {}), "as_of": as_of},
+        "sector_flow": {**(mon.get("sector_flow") or {}), "as_of": as_of},
     }
 
 

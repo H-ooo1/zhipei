@@ -52,7 +52,7 @@ import json
 import os
 import os
 
-_CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+_CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
 _CACHE_FILE = os.path.join(_CACHE_DIR, "ai_report_cache.json")
 
 
