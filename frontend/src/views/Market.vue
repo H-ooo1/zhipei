@@ -104,7 +104,7 @@
 
       <!-- 主力资金流 TOP20（图二风格） -->
       <p class="sec-title">全天主力资金流向
-        <span class="src" v-if="data.monitor?.sector_flow?.snapshot">⚠️ 最近快照（数据截至 {{ data.monitor.sector_flow.as_of }}，实时源临时限流）</span>
+        <span class="src" v-if="data?.monitor?.sector_flow?.snapshot">⚠️ 最近快照（数据截至 {{ data?.monitor?.sector_flow?.as_of }}，实时源临时限流）</span>
         <span class="src" v-else>数据来自东方财富，仅作数据分析，不构成理财推荐</span>
       </p>
       <div class="flow-duo">
@@ -131,14 +131,14 @@
 
     <!-- 个股 -->
     <div v-else-if="tab === '个股'" class="card">
-      <template v-if="data.stock_rank.gainers.length">
+      <template v-if="data?.stock_rank?.gainers?.length">
         <h2>个股涨跌幅榜（全 A 股实时）</h2>
         <p class="tip">来自全市场实时快照，与交易页可搜索的标的同源。点击任意行查看 K 线详情。</p>
         <div class="rank-duo">
         <div>
           <p class="rank-t up">涨幅榜 TOP15</p>
           <table>
-            <tr v-for="s in data.stock_rank.gainers" :key="s.code" class="stock-row" @click="viewStock(s.pid)">
+            <tr v-for="s in (data?.stock_rank?.gainers || [])" :key="s.code" class="stock-row" @click="viewStock(s.pid)">
               <td><b>{{ s.code }}</b> {{ s.name }}</td>
               <td>{{ s.price }}</td>
               <td class="up">+{{ s.change_pct }}%</td>
@@ -148,7 +148,7 @@
         <div>
           <p class="rank-t down">跌幅榜 TOP15</p>
           <table>
-            <tr v-for="s in data.stock_rank.losers" :key="s.code" class="stock-row" @click="viewStock(s.pid)">
+            <tr v-for="s in (data?.stock_rank?.losers || [])" :key="s.code" class="stock-row" @click="viewStock(s.pid)">
               <td><b>{{ s.code }}</b> {{ s.name }}</td>
               <td>{{ s.price }}</td>
               <td class="down">{{ s.change_pct }}%</td>
