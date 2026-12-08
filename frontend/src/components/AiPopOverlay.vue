@@ -8,7 +8,7 @@
       <div v-if="pop.loading" class="ai-loading">
         <div class="ai-progress"><div class="ai-progress-bar"></div></div>
         <p class="ai-loading-text">正在汇总技术面、量能、财报与消息面… <span class="ai-elapsed">{{ elapsed }}s</span></p>
-        <p class="ai-loading-sub">通常 5~15 秒；AI 繁忙时约 15 秒后自动切换离线速览</p>
+        <p class="ai-loading-sub">首次分析约 15~45 秒（AI 深度思考需要时间）；已分析过的标的秒回</p>
       </div>
       <template v-else>
         <p class="ai-pop-body">{{ pop.text }}</p>

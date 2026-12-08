@@ -16,6 +16,31 @@ from app.models import AuditLog, Position, Product, RiskAssessment, User
 from app.services import llm_service, quant
 
 _reading_cache = {}
+_READING_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "ai_reading_cache.json")
+
+
+def _reading_file_load():
+    """启动时从文件恢复 AI 分析缓存（重启不丢，收盘当天有效）。"""
+    try:
+        blob = json.load(open(_READING_FILE, encoding="utf-8"))
+        if blob.get("date") == time.strftime("%Y-%m-%d"):
+            for pid, item in (blob.get("items") or {}).items():
+                _reading_cache[int(pid)] = (time.time(), item, 16 * 3600)
+    except Exception:
+        pass  # 文件损坏→空缓存重新生成（预期降级）
+
+
+def _reading_file_save():
+    """内存缓存落盘（当天分析结果，收盘冻结语义）。"""
+    try:
+        items = {str(pid): v[1] for pid, v in _reading_cache.items()}
+        os.makedirs(os.path.dirname(_READING_FILE), exist_ok=True)
+        json.dump({"date": time.strftime("%Y-%m-%d"), "items": items},
+                  open(_READING_FILE, "w", encoding="utf-8"), ensure_ascii=False)
+    except Exception:
+        pass  # 写失败不影响主流程
+
+_reading_file_load()
 
 router = APIRouter(prefix="/api/ai", tags=["AI问答"])
 
@@ -339,4 +364,5 @@ def kline_reading(product_id: int, user: User = Depends(get_current_user), db: S
     _phase = quant._market_now()
     _reading_cache[product_id] = (time.time(), result,
                                   10 * 60 if _phase["phase"] == "trading" else 16 * 3600)
+    _reading_file_save()  # 持久化（重启后秒回）
     return result

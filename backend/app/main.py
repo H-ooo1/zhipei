@@ -108,6 +108,7 @@ def _ensure_stock_pool():
 def on_startup():
     _migrate_columns()
     _ensure_stock_pool()
+    _warmup_ai_readings()
     from app.services.quant import start_price_refresher
 
     start_price_refresher()
@@ -117,6 +118,56 @@ def on_startup():
 def health():
     return {"status": "ok", "app": settings.app_name}
 
+
+
+def _warmup_ai_readings():
+    """精选池 AI 分析后台预热：启动后逐只生成（每只间隔2秒），用户点谁都是秒回。"""
+
+    def worker():
+        import time as _t
+        _t.sleep(30)  # 等服务完全就绪
+        try:
+            from app.core.database import SessionLocal
+            from app.models import Product
+            from app.core.security import create_token
+            import httpx
+            db = SessionLocal()
+            try:
+                ids = [row[0] for row in db.query(Product.id)
+                       .filter(Product.curated == 1, Product.product_type == "stock")
+                       .order_by(Product.risk_level).limit(30).all()]
+            finally:
+                db.close()
+            if not ids:
+                return
+            # 用系统身份调用内部接口（复用缓存逻辑）
+            from app.core.config import get_settings
+            from app.models import User
+            db = SessionLocal()
+            try:
+                admin = db.query(User).filter(User.is_reviewer == 1).first() or db.query(User).first()
+            finally:
+                db.close()
+            token = create_token(admin.id)
+            cl = httpx.Client(base_url="http://127.0.0.1:8000", trust_env=False, timeout=90,
+                              headers={"Authorization": f"Bearer {token}"})
+            done = 0
+            for pid in ids:
+                try:
+                    if cl.get("/api/health").status_code != 200:
+                        break  # 服务死了停止预热
+                    r = cl.get(f"/api/ai/kline-reading/{pid}")
+                    if r.status_code == 200 and r.json().get("source") == "ai":
+                        done += 1
+                    _t.sleep(2)  # 节奏控制
+                except Exception:
+                    continue
+            print(f"[启动] AI预热完成 {done}/{len(ids)} 只（用户点开秒回）")
+        except Exception as exc:
+            print(f"[启动] AI预热跳过: {exc}")
+
+    import threading
+    threading.Thread(target=worker, daemon=True).start()
 
 def _migrate_columns() -> None:
     """轻量迁移：watchlist_items.group 列 + price_alerts 表（幂等，不阻塞启动）。"""
