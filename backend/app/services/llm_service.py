@@ -221,7 +221,7 @@ def generate_monthly_report(ctx: dict) -> tuple[str, str]:
             {"role": "user", "content": user_prompt},
         ],
         "temperature": 0.5,
-        "max_tokens": 600,  # 解读输出150-200字足够，减少生成时间
+        "max_tokens": 3000,  # thinking模型思考本身占2000+字符，必须给正文留足配额
         "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
@@ -324,7 +324,7 @@ def generate_text(user_prompt: str, offline_text: str) -> tuple[str, str]:
             {"role": "user", "content": user_prompt},
         ],
         "temperature": 0.6,
-        "max_tokens": 600,  # 解读输出150-200字足够，减少生成时间
+        "max_tokens": 3000,  # thinking模型思考本身占2000+字符，必须给正文留足配额
         "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
