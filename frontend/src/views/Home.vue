@@ -29,7 +29,7 @@
             <span>您的等级</span><b class="c-tag">{{ mockLevel }}</b>
           </div>
           <div class="mock-row">
-            <span>目标产品</span><b>贵州茅台 <em class="r5">R5</em></b>
+            <span>目标产品</span><b>{{ mockProduct?.name || '示例产品' }} <em class="r5">R{{ mockProduct?.risk_level || 5 }}</em></b>
           </div>
           <div class="mock-verdict block">
             <p class="v-line">⛔ 拦截 <span class="rule">R-OVER-02</span></p>
@@ -116,6 +116,11 @@ onMounted(async () => {
     const { data } = await api.get('/assessment/latest')
     if (data.assessed && data.risk_label) mockLevel.value = data.risk_label
   } catch { /* 静默保持默认 */ }
+  // 目标产品随机挑一只（不固定茅台）
+  try {
+    const { data } = await api.get('/products', { params: { limit: 60 } })
+    if (Array.isArray(data) && data.length) mockProduct.value = data[Math.floor(Math.random() * data.length)]
+  } catch { /* 静默保持默认 */ }
   if (!token) return
   try {
     const { data } = await api.get('/adaptation/stats')
@@ -125,6 +130,7 @@ onMounted(async () => {
 
 const aiComment = ref(null)
 const mockLevel = ref('C3 平衡型')  // 未测评时的示意默认；已测评则显示真实等级
+const mockProduct = ref(null)  // 示意卡目标产品：每次进入随机挑一只
 const curatedCount = ref(21)
 
 const entries = [

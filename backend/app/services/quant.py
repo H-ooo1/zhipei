@@ -1822,7 +1822,7 @@ def hot_stocks_realtime() -> dict:
                         rows.append({"code": code, "name": p.name, "price": close,
                                      "change_pct": chg, "high": float(rr[0][2]), "low": float(rr[0][3]),
                                      "open": float(rr[0][1]), "turnover_rate": None,
-                                     "amount": round(vol * close, 0) if vol else None})  # 成交额≈量×收盘价近似
+                                     "amount": round(vol * 100 * close, 0) if vol else None})  # volume单位=手, ×100股=成交额
                     elif p.latest_price:
                         rows.append({"code": code, "name": p.name, "price": p.latest_price,
                                      "change_pct": None, "high": None, "low": None,
