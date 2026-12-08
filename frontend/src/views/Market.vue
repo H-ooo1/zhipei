@@ -68,7 +68,6 @@
       </div>
 
       <!-- 涨幅大卡（图一风格） -->
-      <p class="sec-title up-t">▲ 领涨板块</p>
       <p v-if="conceptUnavailable" class="empty">
         概念板块数据源暂不可用（东财风控中）——请切换「行业」查看实时板块行情
       </p>

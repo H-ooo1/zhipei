@@ -225,38 +225,7 @@
         </div>
         <p class="kline-note">红=收涨，绿=收跌；右轴为价格；图表可左右滑动回看更早日期（{{ periodLabel }}）。鼠标悬停/点击可定位任一时刻。</p>
       <AiPopOverlay :pop="aiPop" @close="aiPop = null" />
-        <!-- 五档盘口 + 资金流向 -->
-        <div class="duo">
-          <div class="depth">
-            <p class="sub-t">五档盘口 <span class="live">● 实时</span></p>
-            <template v-if="detail.depth?.available">
-              <table class="depth-t">
-                <tr v-for="d in [...detail.depth.asks].reverse()" :key="'s' + d.level" class="down">
-                  <td>卖{{ d.level }}</td><td>{{ d.price ?? '—' }}</td><td>{{ fmtVol(d.volume) }}</td>
-                </tr>
-                <tr v-for="d in detail?.depth?.bids || []" :key="'b' + d.level" class="up">
-                  <td>买{{ d.level }}</td><td>{{ d.price ?? '—' }}</td><td>{{ fmtVol(d.volume) }}</td>
-                </tr>
-              </table>
-            </template>
-            <p v-else class="empty">{{ detail.depth?.message || '盘口加载中…' }}</p>
-          </div>
-          <div class="flow">
-            <p class="sub-t">资金流向 <span class="src">{{ detail?.flow?.date || '' }}</span></p>
-            <template v-if="detail?.flow?.available">
-              <div class="frow" v-for="row in flowRows" :key="row.k">
-                <span class="k">{{ row.k }}</span>
-                <div class="bar-wrap">
-                  <div class="bar" :class="row.v >= 0 ? 'in' : 'out'"
-                       :style="{ width: Math.min(100, Math.abs(row.v) / flowMax * 100) + '%' }"></div>
-                </div>
-                <span class="c" :class="row.v >= 0 ? 'up' : 'down'">{{ fmtYi(row.v) }}</span>
-              </div>
-              <p class="src">主力 = 超大单 + 大单（机构与游资）；中单/小单近似散户资金。红=净流入，绿=净流出。</p>
-            </template>
-            <p v-else class="empty">{{ detail.flow?.message || '资金流向加载中…' }}</p>
-          </div>
-        </div>
+
       </template>
     </div>
 
