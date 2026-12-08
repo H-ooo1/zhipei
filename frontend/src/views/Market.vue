@@ -2,7 +2,7 @@
   <div class="market-page">
     <!-- 页签 -->
     <div class="tabs">
-      <button v-for="t in ['大盘', '板块', '个股', '盯盘']" :key="t" :class="{ active: tab === t }" @click="tab = t">
+      <button v-for="t in ['大盘', '板块', '个股']" :key="t" :class="{ active: tab === t }" @click="tab = t">
         {{ t }}
       </button>
     </div>
@@ -185,90 +185,7 @@
       </template>
     </div>
 
-    <!-- 盯盘大屏 -->
-    <div v-else-if="tab === '盯盘'" class="monitor">
-      <div class="m-head">
-        <h2>实时盯盘 <span class="live">● 每60秒自动刷新</span></h2>
-        <span class="m-date">{{ data.status.label }} · {{ data.status.date }}</span>
-      </div>
-
-      <p class="m-title">指数分时</p>
-      <div class="grid3">
-        <div v-for="m in data.monitor?.index_minutes || []" :key="m.name" class="m-panel">
-          <div class="m-panel-head">
-            <b>{{ m.name }}</b>
-            <span :class="(m.points.at(-1)?.close || 0) >= m.points[0]?.close ? 'up' : 'down'">
-              {{ m.points.at(-1)?.close }}
-            </span>
-          </div>
-          <svg :viewBox="`0 0 300 90`" width="100%" height="90" preserveAspectRatio="none">
-            <polyline :points="miniLine(m.points)" fill="none"
-                      :stroke="(m.points.at(-1)?.close || 0) >= m.points[0]?.close ? '#e05a5a' : '#3cc48e'"
-                      stroke-width="1.5" />
-          </svg>
-        </div>
-      </div>
-
-      <p class="m-title">领涨板块分时</p>
-      <div class="grid2">
-        <div v-for="m in data.monitor?.board_minutes || []" :key="m.name" class="m-panel">
-          <div class="m-panel-head">
-            <b>{{ m.name }}</b>
-          </div>
-          <svg :viewBox="`0 0 300 90`" width="100%" height="90" preserveAspectRatio="none">
-            <polyline :points="miniLine(m.points)" fill="none" stroke="var(--c-gold)" stroke-width="1.5" />
-          </svg>
-        </div>
-      </div>
-
-      <p class="m-title">行业资金流排名</p>
-      <div class="m-table">
-        <table>
-          <thead>
-            <tr><th>板块</th><th>主力净流入</th><th>代表个股</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="s in data.monitor?.sector_flow?.top_inflow || []" :key="'i' + s.name">
-              <td>{{ s.name }}</td>
-              <td class="up">{{ fmtYi(s.main_net) }}</td>
-              <td>{{ s.main_pct }}</td>
-            </tr>
-            <tr v-for="s in data.monitor?.sector_flow?.top_outflow || []" :key="'o' + s.name">
-              <td>{{ s.name }}</td>
-              <td class="down">{{ fmtYi(s.main_net) }}</td>
-              <td>{{ s.main_pct }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <p class="m-title">我的自选 · 实时行情</p>
-      <div class="m-table">
-        <table v-if="wlQuotes.length">
-          <thead>
-            <tr><th>标的</th><th>现价</th><th>涨跌幅</th><th>今开</th><th>最高</th><th>最低</th><th>量比</th><th>换手率</th><th>成交额</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="q in wlQuotes" :key="q.product_id" class="stock-row"
-                :title="'点击查看详情'" @click="viewStock(q.product_id)">
-              <td><b>{{ q.code }}</b> {{ q.name }}</td>
-              <td :class="q.change_pct >= 0 ? 'up' : 'down'">{{ q.price }}</td>
-              <td :class="q.change_pct >= 0 ? 'up' : 'down'">
-                {{ q.change_pct == null ? '—' : (q.change_pct >= 0 ? '+' : '') + q.change_pct + '%' }}
-              </td>
-              <td>{{ q.open ?? '—' }}</td>
-              <td>{{ q.high ?? '—' }}</td>
-              <td>{{ q.low ?? '—' }}</td>
-              <td class="hl">{{ q.volume_ratio ?? '—' }}</td>
-              <td>{{ q.turnover_rate == null ? '—' : q.turnover_rate + '%' }}</td>
-              <td>{{ fmtYi(q.amount) }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-else class="empty">自选为空——在「自选」页添加标的后，这里实时滚动它们的行情。</p>
-      </div>
-      <p class="m-note">行情粒度约1分钟（东财免费源）；面板数据每60秒自动刷新。</p>
-    </div>
+    
   </div>
 </template>
 
@@ -284,7 +201,6 @@ function viewStock(pid) {
 }
 
 const tab = ref('大盘')
-const monitorLoaded = ref(false)
 const boardType = ref('industry')
 const data = ref(null)
 let timer = null
@@ -312,7 +228,6 @@ async function load() {
     const { data: d } = await api.get('/quant/market-tabs')
     data.value = d
   } catch { /* 静默，下轮刷新 */ }
-  if (!monitorLoaded.value) loadMonitor()
   if (!data.value?.stock_rank?.gainers?.length) loadHot()
 }
 
@@ -349,22 +264,9 @@ const upBoards = computed(() => curBoards.value.filter((b) => b.change_pct != nu
 const downBoards = computed(() => curBoards.value.filter((b) => b.change_pct != null && b.change_pct < 0).sort((a, b) => a.change_pct - b.change_pct).slice(0, 24))
 
 const monitor = ref(null)
-const wlQuotes = ref([])
 
-async function loadMonitor() {
-  try {
-    const [m, q] = await Promise.all([
-      api.get('/quant/monitor'),
-      api.get('/quant/watchlist-quotes'),
-    ])
-    if (data.value) data.value.monitor = m.data
-    wlQuotes.value = q.data
-    monitorLoaded.value = true
-  } catch { /* 静默，下轮刷新 */ }
-}
 
 watch(tab, (v) => {
-  if (v === '盯盘') loadMonitor()
 })
 
 function miniLine(points) {
