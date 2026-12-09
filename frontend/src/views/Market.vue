@@ -113,7 +113,7 @@
             <span class="rank" :class="{ hot: i < 3 }">{{ i + 1 }}</span>
             <span class="fname">{{ s.name }}</span>
             <div class="fbar"><div class="fbar-in" :style="{ width: barW(s.main_net, topInflow) + '%' }"></div></div>
-            <span class="fval up">+{{ fmtYi(s.main_net) }}</span>
+            <span class="fval up">{{ s.main_net >= 0 ? '+' : '' }}{{ fmtYi(s.main_net) }}</span>
           </div>
         </div>
         <div class="flow-col">

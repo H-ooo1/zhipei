@@ -56,7 +56,7 @@
             <div class="p-col">
               <p class="p-k up">净流入</p>
               <div v-for="s in (market.sector_flow.top_inflow || []).slice(0, 5)" :key="s.name" class="row">
-                <span>{{ s.name }}</span><span class="c up">+{{ fmtYi(s.main_net) }}</span>
+                <span>{{ s.name }}</span><span class="c up">{{ s.main_net >= 0 ? '+' : '' }}{{ fmtYi(s.main_net) }}</span>
               </div>
             </div>
             <div class="p-col">

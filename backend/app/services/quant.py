@@ -787,7 +787,8 @@ def sector_fund_flow_rank() -> dict:
         rows = [{"name": str(r["名称"]), "main_net": _f(r.get("今日主力净流入-净额")),
                  "main_pct": _f(r.get("今日主力净流入最大股"))}
                 for _, r in df.iterrows()]
-        rows = [r for r in rows if r["main_net"] is not None]
+        rows = [r for r in rows if r["main_net"] is not None
+                and abs(r["main_net"]) <= 2e11]  # 脏数据过滤：单板块|净流入|>2000亿必为源异常（与同花顺分支同标准）
         rows.sort(key=lambda x: x["main_net"], reverse=True)
         payload = {"top_inflow": rows[:20], "top_outflow": rows[-20:][::-1]}
         _sector_cache["flow"] = (now, payload)
