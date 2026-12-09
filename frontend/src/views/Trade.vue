@@ -478,6 +478,11 @@ onMounted(async () => {
     }
   }
   loadLevel()
+  // 带 pid 进入：列表滚动定位到选中标的行（右侧表单即该股下单界面）
+  if (_qpid) {
+    await new Promise((r) => setTimeout(r, 300))  // 等列表渲染
+    document.querySelector('.prow.selected')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
 })
 </script>
 
