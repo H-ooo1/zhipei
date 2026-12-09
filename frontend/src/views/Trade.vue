@@ -22,7 +22,7 @@
       <p v-if="searching && searchError" class="submit-error">{{ searchError }}</p>
       <div class="plist">
         <div v-for="p in displayList" :key="p.id" class="prow" :class="{ selected: p.id === selectedId }" @click="select(p)">
-          <div class="prow-main" :title="'点击查看 ' + p.name + ' K线详情'" @click.stop="viewKline(p)">
+          <div class="prow-main" :title="'点击选中该标的进行交易'">
             <b>{{ p.code }}</b> {{ p.name }}
             <span class="badge" :class="'r' + p.risk_level">{{ p.risk_label }}</span>
           </div>
