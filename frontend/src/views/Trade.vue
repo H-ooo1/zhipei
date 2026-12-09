@@ -465,7 +465,7 @@ onMounted(async () => {
     balance.value = st.balance ?? 1000000
   } catch { /* 静默 */ }
   // 精选池加载：后端短暂不可用时自动重试（最多3次）
-  const _qpid = Number(route.query.pid)  // 自选页"交易"按钮带入：自动选中该标的
+  const _qpid = Number(route.query.pid)  // 自选页"交易"按钮带入
   for (let i = 0; i < 3; i++) {
     try {
       const { data } = await api.get('/products')
@@ -477,10 +477,20 @@ onMounted(async () => {
       else await new Promise((r) => setTimeout(r, 800))
     }
   }
+  // 带 pid 进入且该标的不在精选池 → 按 id 拉全池记录插入列表（自选标的常在精选池外）
+  if (_qpid && !products.value.some((x) => x.id === _qpid)) {
+    try {
+      const { data: byId } = await api.get(`/products/by-id/${_qpid}`)
+      if (byId && byId.id) {
+        products.value = [byId, ...products.value]  // 列表首位可见
+        selectedId.value = _qpid
+      }
+    } catch { /* 产品不存在则保持默认 */ }
+  }
   loadLevel()
-  // 带 pid 进入：列表滚动定位到选中标的行（右侧表单即该股下单界面）
-  if (_qpid) {
-    await new Promise((r) => setTimeout(r, 300))  // 等列表渲染
+  // 滚动定位到选中标的行（右侧表单即该股下单界面）
+  if (selectedId.value === _qpid) {
+    await new Promise((r) => setTimeout(r, 300))
     document.querySelector('.prow.selected')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }
 })
