@@ -7,6 +7,7 @@
       </div>
       <div class="p-ops">
         <button v-if="showKline" class="mini kline" @click="$emit('kline')">K线</button>
+        <button class="mini trade" title="跳转交易页下单" @click="$emit('trade')">🛒 交易</button>
         <button class="mini star" :class="{ on: watching }" @click="$emit('toggle')">
           {{ watching ? '★ 移出自选' : '☆ 加自选' }}
         </button>

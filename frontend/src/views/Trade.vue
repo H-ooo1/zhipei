@@ -164,9 +164,10 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import AiPopOverlay from '../components/AiPopOverlay.vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 const router = useRouter()
+const route = useRoute()
 
 function viewKline(p) {
   router.push({ path: '/quant', query: { pid: p.id } })
@@ -464,11 +465,12 @@ onMounted(async () => {
     balance.value = st.balance ?? 1000000
   } catch { /* 静默 */ }
   // 精选池加载：后端短暂不可用时自动重试（最多3次）
+  const _qpid = Number(route.query.pid)  // 自选页"交易"按钮带入：自动选中该标的
   for (let i = 0; i < 3; i++) {
     try {
       const { data } = await api.get('/products')
       products.value = data
-      selectedId.value = data.length ? data[0].id : null
+      selectedId.value = (_qpid && data.some((x) => x.id === _qpid)) ? _qpid : (data.length ? data[0].id : null)
       break
     } catch {
       if (i === 2) loadError.value = '标的池加载失败，请刷新重试'

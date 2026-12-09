@@ -33,7 +33,7 @@
             </select>
           </div>
           <ProfileCard :q="q" :watching="true" :show-kline="true"
-                       @toggle="removeWatch(q.product_id)" @kline="viewKline(q)" />
+                       @toggle="removeWatch(q.product_id)" @kline="viewKline(q)" @trade="goTrade" />
         </div>
       </div>
     </div>
@@ -82,6 +82,10 @@ import ProfileCard from '../components/ProfileCard.vue'
 
 const router = useRouter()
 const watchlist = ref([])
+function goTrade(q) {
+  router.push({ path: '/trade', query: { pid: q.product_id } })
+}
+
 const aiLoading = ref(false)
 const aiText = ref('')
 const aiSource = ref('')
@@ -177,6 +181,7 @@ onMounted(() => { load(); loadAlerts() })
 </script>
 
 <style scoped>
+.mini.trade { background: var(--tint-blue, rgba(46,224,200,.12)); color: var(--c-teal, #2ee0c8); }
 .ai-result { margin: 10px 0 4px; padding: 12px 14px; background: var(--bg-subtle, #161b22); border: 1px solid var(--c-teal, #2ee0c8); border-radius: 10px; }
 .ai-result.error { border-color: var(--c-red, #e05a5a); }
 .ai-result-text { font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
