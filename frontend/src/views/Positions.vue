@@ -154,9 +154,9 @@
           <td :class="pnlClass(p.pnl_in_fee)">¥{{ p.pnl_in_fee.toFixed(2) }}</td>
           <td class="erosion">¥{{ p.total_fee.toFixed(2) }}</td>
             <td class="ops">
-              <button class="op buy" title="去交易页买入" @click="goTrade(p, 'buy')">买入</button>
-              <button class="op sell" title="去交易页卖出" @click="goTrade(p, 'sell')">卖出</button>
-              <button class="flatten" @click="flatten(p)">清仓</button>
+              <button class="op buy" title="去交易页买入" @click.stop="goTrade(p, 'buy')">买入</button>
+              <button class="op sell" title="去交易页卖出" @click.stop="goTrade(p, 'sell')">卖出</button>
+              <button class="flatten" title="全量卖出" @click.stop="flatten(p)">清仓</button>
             </td>
           </tr>
       </tbody>
