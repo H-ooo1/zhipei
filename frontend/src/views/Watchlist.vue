@@ -4,6 +4,13 @@
       <h2>我的自选（{{ watchlist.length }}）<button class="wl-ai-btn" :disabled="aiLoading" @click="runAnalysis">
       {{ aiLoading ? 'AI 分析中…' : '🤖 AI 分析我的自选' }}
     </button></h2>
+      <!-- AI 组合分析结果 -->
+      <div v-if="aiText" class="ai-result" :class="{ error: aiSource === 'error' }">
+        <p class="ai-result-text">{{ aiText }}</p>
+        <p class="ai-result-src">
+          {{ aiSource === 'ai' ? '🤖 AI 生成 · 仅供参考，不构成投资建议' : aiSource === 'error' ? '⚠️ 生成失败 · 可点击按钮重试' : '📄 离线速览 · 数据真实' }}
+        </p>
+      </div>
       <p class="tip">
         自选标的的风险画像自动加载（单次最多 30 只）；点「K线」查看蜡烛图、盘口与资金流向。
         在「<RouterLink to="/quant">风险画像</RouterLink>」页搜索标的并加自选。可按「稳健 / 激进 / 观察」分组管理。
@@ -170,6 +177,10 @@ onMounted(() => { load(); loadAlerts() })
 </script>
 
 <style scoped>
+.ai-result { margin: 10px 0 4px; padding: 12px 14px; background: var(--bg-subtle, #161b22); border: 1px solid var(--c-teal, #2ee0c8); border-radius: 10px; }
+.ai-result.error { border-color: var(--c-red, #e05a5a); }
+.ai-result-text { font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
+.ai-result-src { font-size: 11px; color: var(--text-3, #8b949e); margin-top: 8px; }
 .card { background: var(--bg-card); border-radius: 12px; padding: 22px; box-shadow: var(--shadow-card); }
 .tip { color: var(--text-2); font-size: 13px; line-height: 1.8; margin: 8px 0 14px; }
 .tip a { color: var(--c-blue); }
@@ -179,6 +190,10 @@ onMounted(() => { load(); loadAlerts() })
 </style>
 
 <style scoped>
+.ai-result { margin: 10px 0 4px; padding: 12px 14px; background: var(--bg-subtle, #161b22); border: 1px solid var(--c-teal, #2ee0c8); border-radius: 10px; }
+.ai-result.error { border-color: var(--c-red, #e05a5a); }
+.ai-result-text { font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
+.ai-result-src { font-size: 11px; color: var(--text-3, #8b949e); margin-top: 8px; }
 .gtabs { display: flex; gap: 8px; margin-bottom: 14px; }
 .gtabs button { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px;
   padding: 6px 16px; cursor: pointer; font-size: 13px; color: var(--text-2); }
@@ -203,6 +218,10 @@ onMounted(() => { load(); loadAlerts() })
 </style>
 
 <style scoped>
+.ai-result { margin: 10px 0 4px; padding: 12px 14px; background: var(--bg-subtle, #161b22); border: 1px solid var(--c-teal, #2ee0c8); border-radius: 10px; }
+.ai-result.error { border-color: var(--c-red, #e05a5a); }
+.ai-result-text { font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
+.ai-result-src { font-size: 11px; color: var(--text-3, #8b949e); margin-top: 8px; }
 .wl-ai-btn { background: var(--btn-blue); color: #fff; border: 0; border-radius: 8px;
   padding: 5px 12px; font-size: 12px; cursor: pointer; margin-left: 12px; vertical-align: middle; }
 .wl-ai-btn:hover { filter: brightness(1.12); transform: translateY(-1px); }
