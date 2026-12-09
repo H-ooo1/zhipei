@@ -68,7 +68,7 @@ function scrollMsgs() {
   })
 }
 
-function askQuick(q) {
+async function askQuick(q) {
   question.value = q
   ask()
 }

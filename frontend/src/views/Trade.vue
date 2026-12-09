@@ -493,6 +493,16 @@ onMounted(async () => {
     await new Promise((r) => setTimeout(r, 300))
     document.querySelector('.prow.selected')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }
+  // 持仓页带入方向：sell → 切卖出tab并自动选该股持仓；buy → 确保买入tab
+  const _qdir = String(route.query.dir || '')
+  if (_qdir === 'sell') {
+    side.value = 'sell'
+    await loadPositions()
+    const pos = myPositions.value.find((x) => x.product_id === _qpid)
+    if (pos) sellPosId.value = pos.position_id
+    await new Promise((r) => setTimeout(r, 200))
+    document.querySelector('.sell-card, .order-card')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
 })
 </script>
 

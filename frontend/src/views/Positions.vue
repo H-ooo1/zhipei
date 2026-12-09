@@ -122,9 +122,9 @@
         <p class="m-src">来源：{{ monthly.source === 'ai' ? '大模型生成' : '规则模板（AI 服务降级）' }}<span v-if="monthly.cached"> · 本月已缓存</span></p>
         <p class="m-body">{{ monthly.report }}</p>
         <p class="m-ctx" v-if="monthly.ctx">买入 {{ monthly.ctx['本月买入笔数'] }} 笔 / 卖出 {{ monthly.ctx['本月卖出笔数'] }} 笔 / 佣金 ¥{{ monthly.ctx['本月佣金合计'] }}</p>
-      <AiPopOverlay :pop="aiPop" @close="aiPop = null" />
-</template>
+      </template>
     </div>
+    <AiPopOverlay :pop="aiPop" @close="aiPop = null" />
 
     <div class="tbl-head">
       <p class="tbl-title">当前持仓</p>
@@ -153,7 +153,11 @@
           <td :class="pnlClass(p.pnl_ex_fee)">¥{{ p.pnl_ex_fee.toFixed(2) }}</td>
           <td :class="pnlClass(p.pnl_in_fee)">¥{{ p.pnl_in_fee.toFixed(2) }}</td>
           <td class="erosion">¥{{ p.total_fee.toFixed(2) }}</td>
-            <td><button class="flatten" @click="flatten(p)">清仓</button></td>
+            <td class="ops">
+              <button class="op buy" title="去交易页买入" @click="goTrade(p, 'buy')">买入</button>
+              <button class="op sell" title="去交易页卖出" @click="goTrade(p, 'sell')">卖出</button>
+              <button class="flatten" @click="flatten(p)">清仓</button>
+            </td>
           </tr>
       </tbody>
     </table>
@@ -284,6 +288,10 @@ async function genMonthly() {
   mLoading.value = false
 }
 
+async function goTrade(p, dir) {
+  router.push({ path: '/trade', query: { pid: p.product_id, dir } })
+}
+
 async function flatten(p) {
   if (!confirm(`清仓 ${p.code} ${p.name}（${p.quantity} 股）？卖出将按最新价成交并扣佣金。`)) return
   try {
@@ -342,6 +350,10 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+td.ops { white-space: nowrap; }
+.op { margin-right: 6px; padding: 3px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; border: 1px solid; background: transparent; }
+.op.buy { color: var(--c-red, #e0343c); border-color: var(--c-red, #e0343c); }
+.op.sell { color: var(--c-green, #00a854); border-color: var(--c-green, #00a854); }
 .card { background: var(--bg-card); border-radius: 12px; padding: 28px; box-shadow: var(--shadow-card); }
 .tip { color: var(--text-2); font-size: 13px; margin: 8px 0 16px; line-height: 1.7; }
 .empty { color: var(--text-3); font-size: 14px; padding: 12px 0; }
