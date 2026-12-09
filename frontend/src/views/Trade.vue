@@ -128,9 +128,10 @@
               {{ p.code }} <span v-html="hl(p.name)"></span> ｜ 持有 {{ Math.floor(p.quantity) }} 股 ｜ 市值 ¥{{ p.market_value }}
             </option>
           </select>
-          <label>卖出股数</label>
-          <input v-model.number="sellQty" type="number" min="1" step="100" :disabled="busy" />
-          <button class="mini" v-if="sellPos" @click="sellQty = Math.floor(sellPos.quantity)">全部清仓（{{ Math.floor(sellPos.quantity) }} 股）</button>
+          <label>卖出手数（1手 = 100股）</label>
+          <input v-model.number="sellLots" type="number" min="1" step="1" :disabled="busy" :max="sellMaxLots" />
+          <p class="lot-hint" v-if="sellPos">持有 {{ Math.floor(sellPos.quantity) }} 股 = {{ sellMaxLots }} 手 ｜ 卖出 {{ sellLots || 0 }} 手 = {{ (sellLots || 0) * 100 }} 股</p>
+          <button class="mini" v-if="sellPos" @click="sellLots = sellMaxLots">全部清仓（{{ sellMaxLots }} 手）</button>
           <button class="btn sell" :disabled="busy || !myPositions.length" @click="doSell">
             {{ busy ? '处理中…' : '卖出' }}
           </button>
@@ -296,7 +297,12 @@ const error = ref('')
 const userLevel = ref(null)          // {risk_level, risk_label, score} 或 null
 const myPositions = ref([])
 const sellPosId = ref(null)
-const sellQty = ref(null)
+const sellLots = ref(null)
+const sellMaxLots = computed(() => {
+  const q = Math.floor(sellPos.value?.quantity || 0)
+  return Math.floor(q / 100)
+})
+const sellShares = computed(() => Math.floor((sellLots.value || 0) * 100))
 
 const sellPos = computed(() => myPositions.value.find((p) => p.position_id === sellPosId.value) || null)
 const sellResult = ref(null)
@@ -434,7 +440,7 @@ async function placeOrder() {
 }
 
 async function doSell() {
-  if (busy.value || !sellPosId.value || !sellQty.value) return
+  if (busy.value || !sellPosId.value || !sellShares.value) return
   busy.value = true
   sellError.value = ''
   sellResult.value = null
@@ -442,10 +448,10 @@ async function doSell() {
     const pos = myPositions.value.find((p) => p.position_id === sellPosId.value)
     const { data } = await api.post('/orders/sell', {
       product_id: pos?.product_id,
-      shares: sellQty.value,
+      shares: sellShares.value,
     })
     sellResult.value = data
-    sellQty.value = null
+    sellLots.value = null
     await loadPositions()
   } catch (e) {
     sellError.value = e.response?.data?.detail || '网络异常，请重试'
