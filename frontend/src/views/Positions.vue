@@ -181,9 +181,11 @@ async function openAiPop(p) {
     const { data } = await api.get(`/ai/kline-reading/${p.product_id}`, { timeout: 50000 })
     aiPop.value.text = data.reading || '暂无分析内容'
     aiPop.value.source = data.source || 'ai'
+    aiPop.value.loading = false
   } catch {
     aiPop.value.text = '分析生成失败，稍后再试。'
     aiPop.value.source = 'error'
+    aiPop.value.loading = false
   }
 }
 

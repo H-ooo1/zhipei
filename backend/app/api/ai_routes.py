@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.core.database import get_db
 import json
+import logging
 import time
 import os
 
@@ -14,6 +15,8 @@ from app.core.config import get_settings, ACCOUNT_INITIAL_CASH
 
 from app.models import AuditLog, Position, Product, RiskAssessment, User
 from app.services import llm_service, quant
+
+logger = logging.getLogger("ai")
 
 _reading_cache = {}
 _READING_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "ai_reading_cache.json")
