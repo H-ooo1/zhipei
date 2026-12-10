@@ -6,7 +6,9 @@
   保证业务主流程永不因 AI 故障而中断（任务书要求的降级方案）。
 """
 
+from contextlib import contextmanager
 import json
+import threading
 import time
 
 import logging
@@ -61,97 +63,37 @@ def offline_template(ctx: dict) -> str:
     )
 
 
-def generate_explanation(ctx: dict) -> tuple[str, str]:
-    _llm_sem()
-    """返回 (说明文本, 来源)。来源: llm=大模型生成 / offline_template=降级模板。
-
-    任何异常都不抛出——AI 是增强项，不能阻塞交易主流程。
-    """
-    settings = get_settings()
-    if not settings.llm_api_key:
-        return offline_template(ctx), "offline_template"
-
-    payload = {
-        "model": settings.llm_model,
-        "stream": True,  # 该通道仅支持流式
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": build_user_prompt(ctx)},
-        ],
-        "temperature": 0.7,
-        # glm-5.x 思考链会消耗大量输出预算：2048 仍被吃光，4096 留足正文空间
-        "max_tokens": 4096,
-        # glm-5.x 系列始终思考且不可关闭：low 档控制思考开销，
-        # 思考内容走 delta.reasoning_content，不会被计入正文
-        "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
-    }
-    headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
-
-    try:
-        text = ""
-        n_data = 0
-        finish_reason = None
-        with httpx.Client(timeout=LLM_TIMEOUT) as client:
-            with client.stream(
-                "POST",
-                f"{settings.llm_base_url.rstrip('/')}/chat/completions",
-                json=payload,
-                headers=headers,
-            ) as resp:
-                resp.raise_for_status()
-                for line in resp.iter_lines():
-                    if not line.startswith("data:"):
-                        continue
-                    n_data += 1
-                    data = line[5:].strip()
-                    if data == "[DONE]":
-                        break
-                    import json
-
-                    chunk = json.loads(data)["choices"][0]
-                    finish_reason = chunk.get("finish_reason") or finish_reason
-                    text += chunk.get("delta", {}).get("content") or ""
-        if text.strip():
-            return text.strip(), "llm"
-        logger.warning(
-            "LLM 返回空正文(降级): data行数=%s finish_reason=%s 文本长度=%s",
-            n_data, finish_reason, len(text),
-        )
-        return offline_template(ctx), "offline_template"
-    except Exception as exc:  # 超时/断网/额度不足/格式变化 → 降级
-        logger.warning("LLM 调用异常(降级): %s: %s", type(exc).__name__, exc)
-        return offline_template(ctx), "offline_template"
-
-
-# ==================== 问AI（投资教育问答） ====================
-
-ASK_SYSTEM_PROMPT = (
-    "你是投资者教育助手。用不超过200字中文回答：解释投资概念、风险与费用知识，"
-    "结合用户风险等级给适当性提示；不推荐具体股票或基金，不承诺收益，"
-    "结尾提醒市场有风险。只输出正文。"
-)
-
-ASK_OFFLINE = (
-    "【AI 暂不可用，已自动降级】目前无法连接大模型服务。"
-    "可以先浏览系统的「风险画像」和「费用揭示」板块了解基础知识："
-    "风险与收益正相关，佣金与管理费会侵蚀收益，产品等级不应超出自身承受能力。"
-    "市场有风险，投资须谨慎。"
-)
-
+# ==================== LLM 并发限流 ====================
 
 _LLM_SEMAPHORE = None
 
 
-def _llm_sem():
-    """LLM 全局并发限制（最多 2 个同时生成，其余排队 30s 超时降级）。"""
-    import threading
+def _limit_llm(offline_fn):
+    """LLM 并发限流装饰器：信号量真正 acquire/release；排队超 30s 降级离线。
 
-    global _LLM_SEMAPHORE
-    if _LLM_SEMAPHORE is None:
-        _LLM_SEMAPHORE = threading.Semaphore(4)  # 2预热+2用户并发；单请求硬限18s，最坏等待不超过18s
-    return _LLM_SEMAPHORE
+    offline_fn(*args, **kwargs) 返回 (离线文案, 离线来源)。
+    """
+    from functools import wraps
+
+    def deco(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            global _LLM_SEMAPHORE
+            if _LLM_SEMAPHORE is None:
+                _LLM_SEMAPHORE = threading.Semaphore(4)  # 2预热+2用户并发
+            sem = _LLM_SEMAPHORE
+            if not sem.acquire(timeout=30):
+                logger.warning("LLM 并发排队超30s，降级离线")
+                return offline_fn(*args, **kwargs)
+            try:
+                return fn(*args, **kwargs)
+            finally:
+                sem.release()
+        return wrapper
+    return deco
 
 
+@_limit_llm(lambda q, ul: (ASK_OFFLINE, "offline"))
 def ask_ai(question: str, user_level: int | None) -> tuple[str, str]:
     """投资教育问答。返回 (回答, 来源)：ai / offline。任何异常不抛出。"""
     settings = get_settings()
@@ -188,8 +130,6 @@ def ask_ai(question: str, user_level: int | None) -> tuple[str, str]:
                     data = line[5:].strip()
                     if data == "[DONE]":
                         break
-                    import json
-
                     text += json.loads(data)["choices"][0].get("delta", {}).get("content") or ""
         if text.strip():
             return text.strip(), "ai"
@@ -242,8 +182,6 @@ def generate_monthly_report(ctx: dict) -> tuple[str, str]:
                     data = line[5:].strip()
                     if data == "[DONE]":
                         break
-                    import json
-
                     text += json.loads(data)["choices"][0].get("delta", {}).get("content") or ""
         return (text.strip() or offline_template(ctx), "ai") if text.strip() else (offline_template(ctx), "offline")
     except Exception:
@@ -293,14 +231,89 @@ def generate_daily_comment(ctx: dict) -> tuple[str, str]:
                     data = line[5:].strip()
                     if data == "[DONE]":
                         break
-                    import json
-
                     text += json.loads(data)["choices"][0].get("delta", {}).get("content") or ""
         if not text.strip():
             return "今日市场数据已汇总（AI 点评生成为空）。请理性看待单日波动，注意风险控制。", "offline"
         return text.strip(), "ai"
     except Exception:
         return "今日市场数据已汇总（AI 点评服务暂不可用）。请理性看待单日波动，注意风险控制。", "offline"
+
+
+
+@_limit_llm(lambda ctx: (offline_template(ctx), "offline_template"))
+def generate_explanation(ctx: dict) -> tuple[str, str]:
+    """返回 (说明文本, 来源)。来源: llm=大模型生成 / offline_template=降级模板。
+
+    任何异常都不抛出——AI 是增强项，不能阻塞交易主流程。
+    """
+    settings = get_settings()
+    if not settings.llm_api_key:
+        return offline_template(ctx), "offline_template"
+
+    payload = {
+        "model": settings.llm_model,
+        "stream": True,  # 该通道仅支持流式
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": build_user_prompt(ctx)},
+        ],
+        "temperature": 0.7,
+        # glm-5.x 思考链会消耗大量输出预算：2048 仍被吃光，4096 留足正文空间
+        "max_tokens": 4096,
+        # glm-5.x 系列始终思考且不可关闭：low 档控制思考开销，
+        # 思考内容走 delta.reasoning_content，不会被计入正文
+        "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
+    }
+    headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
+
+    try:
+        text = ""
+        n_data = 0
+        finish_reason = None
+        with httpx.Client(timeout=LLM_TIMEOUT) as client:
+            with client.stream(
+                "POST",
+                f"{settings.llm_base_url.rstrip('/')}/chat/completions",
+                json=payload,
+                headers=headers,
+            ) as resp:
+                resp.raise_for_status()
+                for line in resp.iter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    n_data += 1
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    chunk = json.loads(data)["choices"][0]
+                    finish_reason = chunk.get("finish_reason") or finish_reason
+                    text += chunk.get("delta", {}).get("content") or ""
+        if text.strip():
+            return text.strip(), "llm"
+        logger.warning(
+            "LLM 返回空正文(降级): data行数=%s finish_reason=%s 文本长度=%s",
+            n_data, finish_reason, len(text),
+        )
+        return offline_template(ctx), "offline_template"
+    except Exception as exc:  # 超时/断网/额度不足/格式变化 → 降级
+        logger.warning("LLM 调用异常(降级): %s: %s", type(exc).__name__, exc)
+        return offline_template(ctx), "offline_template"
+
+
+# ==================== 问AI（投资教育问答） ====================
+
+ASK_SYSTEM_PROMPT = (
+    "你是投资者教育助手。用不超过200字中文回答：解释投资概念、风险与费用知识，"
+    "结合用户风险等级给适当性提示；不推荐具体股票或基金，不承诺收益，"
+    "结尾提醒市场有风险。只输出正文。"
+)
+
+ASK_OFFLINE = (
+    "【AI 暂不可用，已自动降级】目前无法连接大模型服务。"
+    "可以先浏览系统的「风险画像」和「费用揭示」板块了解基础知识："
+    "风险与收益正相关，佣金与管理费会侵蚀收益，产品等级不应超出自身承受能力。"
+    "市场有风险，投资须谨慎。"
+)
 
 
 # ==================== AI 辅助网络（卖出复盘/持仓诊断/自选分析/K线解读） ====================
@@ -311,12 +324,12 @@ ASSIST_SYSTEM_PROMPT = (
 )
 
 
+@_limit_llm(lambda up, ot: (ot, "offline"))
 def generate_text(user_prompt: str, offline_text: str) -> tuple[str, str]:
     """AI 辅助通用调用（信号量限并发；无Key/超时/失败 → 离线文案）。返回 (文案, 来源)。"""
     settings = get_settings()
     if not settings.llm_api_key:
         return offline_text, "offline"
-    _llm_sem()
     payload = {
         "model": settings.llm_model,
         "stream": True,

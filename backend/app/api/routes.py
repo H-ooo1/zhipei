@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
@@ -62,8 +62,17 @@ def score_to_level(score: int) -> int:
 
 
 class AssessmentIn(BaseModel):
-    answers: dict = Field(description="问卷原始作答，如 {'q1': 3, 'q2': 5}")
+    answers: dict[str, int] = Field(description="问卷原始作答，如 {'q1': 3, 'q2': 5}（每题选项 1-5）")
     score: int = Field(ge=0, le=100, description="前端计分或后端复算的总分")
+
+    @model_validator(mode="after")
+    def _check_answers(self):
+        if not self.answers:
+            raise ValueError("answers 不能为空：至少包含一道题的作答")
+        for q, v in self.answers.items():
+            if not (1 <= int(v) <= 5):
+                raise ValueError(f"选项越界：{q}={v}（合法范围 1-5）")
+        return self
 
 
 @router.get("/api/assessment/history", summary="测评历史轨迹（等级随时间变化）")
