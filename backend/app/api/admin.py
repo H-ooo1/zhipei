@@ -170,24 +170,41 @@ def class_overview(reviewer: User = Depends(require_reviewer), db: Session = Dep
     from sqlalchemy import func
 
     users = db.query(User).filter(User.is_reviewer == 0).all()
+    _uids = [u.id for u in users]
+    # 批量预取（消除每学生 5 次查询的 N+1：40 人班从 200 查 → 4 查）
+    _all_positions = (db.query(Position, Product)
+                      .join(Product, Position.product_id == Product.id)
+                      .filter(Position.user_id.in_(_uids), Position.quantity > 1e-9).all())
+    _pos_by_user: dict[int, list] = {}
+    for p, prod in _all_positions:
+        _pos_by_user.setdefault(p.user_id, []).append((p, prod))
+    _assess_by_user = {}
+    for ra in (db.query(RiskAssessment).filter(RiskAssessment.user_id.in_(_uids))
+               .order_by(RiskAssessment.assessed_at.desc()).all()):
+        _assess_by_user.setdefault(ra.user_id, ra)  # 首条即最新（倒序）
+    from sqlalchemy import func
+    _check_count = dict(db.query(AdaptationCheck.user_id, func.count(AdaptationCheck.id))
+                        .filter(AdaptationCheck.user_id.in_(_uids))
+                        .group_by(AdaptationCheck.user_id).all())
+    _block_count = dict(db.query(AdaptationCheck.user_id, func.count(AdaptationCheck.id))
+                        .filter(AdaptationCheck.user_id.in_(_uids), AdaptationCheck.decision == "block")
+                        .group_by(AdaptationCheck.user_id).all())
+    _trade_count = dict(db.query(Trade.user_id, func.count(Trade.id))
+                        .filter(Trade.user_id.in_(_uids))
+                        .group_by(Trade.user_id).all())
     students = []
     for u in users:
-        positions = (db.query(Position, Product)
-                     .join(Product, Position.product_id == Product.id)
-                     .filter(Position.user_id == u.id, Position.quantity > 1e-9).all())
+        positions = _pos_by_user.get(u.id, [])
         market_value = sum(p.quantity * (prod.latest_price or 0) for p, prod in positions)
         total = (getattr(u, "balance", 1000000.0) or 0) + market_value
         pnl = round(total - ACCOUNT_INITIAL_CASH, 2)
         pnl_pct = round(pnl / ACCOUNT_INITIAL_CASH * 100, 2)
-        checks = db.query(AdaptationCheck).filter(AdaptationCheck.user_id == u.id).count()
-        blocks = db.query(AdaptationCheck).filter(AdaptationCheck.user_id == u.id,
-                                                  AdaptationCheck.decision == "block").count()
-        trades_n = db.query(Trade).filter(Trade.user_id == u.id).count()
+        checks = _check_count.get(u.id, 0)
+        blocks = _block_count.get(u.id, 0)
+        trades_n = _trade_count.get(u.id, 0)
         students.append({
             "user": f"学员{u.id:03d}",  # 匿名化
-            "level": (lambda ra: ra.risk_level if ra else None)(
-                db.query(RiskAssessment).filter(RiskAssessment.user_id == u.id)
-                .order_by(RiskAssessment.assessed_at.desc()).first()),
+            "level": _assess_by_user[u.id].risk_level if u.id in _assess_by_user else None,
             "total_assets": round(total, 2), "pnl": pnl, "pnl_pct": pnl_pct,
             "holdings": len(positions), "trades": trades_n,
             "checks": checks, "blocks": blocks,

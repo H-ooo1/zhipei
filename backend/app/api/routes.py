@@ -18,8 +18,9 @@ router = APIRouter()
 
 
 @router.get("/api/products", summary="标的列表（默认精选池；传 search 可搜全 A 股 5000+）")
-def list_products(search: str = "", type: str = "", limit: int = 60,
+def list_products(search: str = "", type: str = "", limit: int = 60,  # limit 上限 200 钳制
                   db: Session = Depends(get_db)):
+    limit = min(max(limit, 1), 200)  # 上限钳制（防一次拉全池 5000+）
     q = db.query(Product)
     if search.strip():
         kw = search.strip()

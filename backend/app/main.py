@@ -1,5 +1,6 @@
 # 行情/大模型均为国内源：启动前清掉系统代理，避免本机代理故障拖垮 AKShare（东财）请求
 import logging
+import logging.handlers
 import os
 
 for _k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
@@ -30,6 +31,7 @@ _requests.Session.request = _patched_session_request
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 
 from app.api.auth import router as auth_router
 from app.api.admin import router as admin_router
@@ -45,7 +47,9 @@ os.makedirs("logs", exist_ok=True)
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    handlers=[logging.StreamHandler(), logging.FileHandler("logs/app.log", encoding="utf-8", delay=True)],
+    handlers=[logging.StreamHandler(),
+              logging.handlers.RotatingFileHandler("logs/app.log", maxBytes=5 * 1024 * 1024,
+                                                   backupCount=3, encoding="utf-8", delay=True)],
 )
 logger = logging.getLogger("zhipei.startup")
 
