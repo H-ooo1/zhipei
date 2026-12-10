@@ -25,6 +25,7 @@ import { useRouter } from 'vue-router'
 import api, { saveSession } from '../api'
 
 const router = useRouter()
+const route = useRoute()
 const mode = ref('login')
 const username = ref('')
 const password = ref('')
@@ -49,7 +50,15 @@ async function submit() {
       password: password.value,
     })
     saveSession(data)
-    router.push('/')
+    // 支持守卫带回的原页（被拦截后登录回来）；无 redirect 时管理员直达管理端，普通用户回首页
+    const redirect = route.query.redirect
+    if (redirect && String(redirect).startsWith('/')) {
+      router.push(String(redirect))
+    } else if (data.user?.is_reviewer) {
+      router.push('/admin')
+    } else {
+      router.push('/')
+    }
   } catch (e) {
     error.value = e.response?.data?.detail || '网络异常，请重试'
   } finally {
