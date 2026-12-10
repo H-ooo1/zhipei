@@ -436,8 +436,8 @@ const macd = computed(() => {
 const macdLine = computed(() => (key) => {
   const arr = macd.value[key]
   const vals = arr.filter((v) => v != null)
-  const min = Math.min(...vals)
-  const max = Math.max(...vals)
+  const min = (vals.length ? Math.min(...vals) : 0)
+  const max = (vals.length ? Math.max(...vals) : 0)
   const range = max - min || 1
   return arr.map((v, i) => ({ v, i })).filter((d) => d.v != null)
     .map((d) => `${xOf(d.i)},${(10 + (1 - (d.v - min) / range) * 90).toFixed(1)}`).join(' ')
@@ -522,8 +522,8 @@ const chartMeta = computed(() => {
   const values = detail.value.period === 'minute'
     ? vb.map((b) => b.close)
     : vb.flatMap((b) => [b.high, b.low])
-  const max = Math.max(...values)
-  const min = Math.min(...values)
+  const max = (values.length ? Math.max(...values) : 0)
+  const min = (values.length ? Math.min(...values) : 0)
   const range = max - min || 1
   return {
     spacing: sp,

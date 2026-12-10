@@ -191,7 +191,6 @@ CREATE TABLE IF NOT EXISTS price_alerts (
 
 -- 日K历史缓存（ORM: models.py KlineDaily）
 CREATE TABLE IF NOT EXISTS kline_daily (
-  id         BIGINT AUTO_INCREMENT PRIMARY KEY,
   code       VARCHAR(20) NOT NULL,
   date       DATE NOT NULL,
   open       DECIMAL(18,4),
@@ -199,6 +198,5 @@ CREATE TABLE IF NOT EXISTS kline_daily (
   low        DECIMAL(18,4),
   close      DECIMAL(18,4),
   volume     DECIMAL(20,2),
-  INDEX idx_k_code (code, date),
-  UNIQUE KEY uk_code_date (code, date)
+  PRIMARY KEY (code, date)
 ) ENGINE=InnoDB;

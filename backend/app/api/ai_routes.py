@@ -258,6 +258,7 @@ def sell_review(trade_id: int, user: User = Depends(get_current_user), db: Sessi
         raise HTTPException(404, "标的不存在（可能已被移除），无法生成复盘")
     hold_days = ((t.traded_at - buy.traded_at).days if buy and buy.traded_at and t.traded_at else 0) or 1
     buy_price = buy.price if buy else t.price
+    _has_buy = buy is not None
     ret_pct = round((t.price - buy_price) / buy_price * 100, 2) if buy_price else 0
 
     # 持有期价格区间 + 同期沪深300（本地落库）
@@ -269,15 +270,16 @@ def sell_review(trade_id: int, user: User = Depends(get_current_user), db: Sessi
     low = min((b["low"] for b in period), default=t.price)
     pct = round((t.price - low) / (high - low) * 100, 1) if high > low else 50.0
     pct = max(0.0, min(100.0, pct))  # 夹到0-100（防止数据口径偏差时越界）
-    # 基准 = 同期沪深300指数（个股自身高低点不是大盘基准）；取不到则标注缺失
-    _bench_bars = quant._kline_db_read("000300") or []
+    # 基准 = 同期沪深300指数（个股自身高低点不是大盘基准）；取不到/无历史买入则标注缺失
+    _bench_bars = quant._kline_db_read("000300") or [] if _has_buy else []
     bench_start = next((b["close"] for b in _bench_bars if b["date"] >= (buy.traded_at.date().isoformat() if buy else "")), None)
     bench_end = next((b["close"] for b in reversed(_bench_bars) if b["date"] <= t.traded_at.date().isoformat()), None)
     bench_pct = round((bench_end - bench_start) / bench_start * 100, 2) if bench_start and bench_end else None
 
     ctx = {"name": product.name, "code": product.code, "buy_price": buy_price, "sell_price": t.price,
            "hold_days": hold_days, "return_pct": ret_pct, "bench_pct": bench_pct,
-           "price_percentile": pct, "period_high": high, "period_low": low, "note": t.note}
+           "price_percentile": pct, "period_high": high, "period_low": low, "note": t.note,
+           "no_buy_history": not _has_buy}
     text, source = sell_review_text(ctx)
     cache[key] = {"text": text, "source": source}
     _save_review_cache(cache)
@@ -301,9 +303,9 @@ def portfolio_diagnosis(user: User = Depends(get_current_user), db: Session = De
     sells = db.query(Trade).filter(Trade.user_id == user.id, Trade.direction == "sell").all()
     closed = len(sells)
     wins = sum(1 for t in sells if (t.realized_pnl or 0) > 0)
-    _latest_level = max((ra.risk_level for ra in
-                         db.query(RiskAssessment).filter(RiskAssessment.user_id == user.id).all()),
-                        default=0)  # 循环外取一次（原实现 N 次重复查询）
+    _ra = (db.query(RiskAssessment).filter(RiskAssessment.user_id == user.id)
+           .order_by(RiskAssessment.assessed_at.desc()).first())
+    _latest_level = _ra.risk_level if _ra else 0  # 最近一次测评等级（等级随时间变化，max会失真）
     unfit = sum(1 for p, prod in positions
                 if _latest_level and prod.risk_level and
                 prod.risk_level * 2 - 1 - _latest_level >= 2)
@@ -332,8 +334,9 @@ def watchlist_analysis(user: User = Depends(get_current_user), db: Session = Dep
             .join(Product, WatchlistItem.product_id == Product.id)
             .filter(WatchlistItem.user_id == user.id).all())
     briefs = [f"{prod.name}(R{prod.risk_level}，今日{prod.latest_price})" for _, prod in rows]
-    avg = sum(prod.latest_price for _, prod in rows) / len(rows) if rows else 0
-    ctx = {"count": len(rows), "items_brief": briefs, "avg_chg": round(avg, 2)}
+    # 口径修正：latest_price 平均是"平均现价"，不是涨跌幅——字段名对齐含义
+    avg_price = sum(prod.latest_price for _, prod in rows) / len(rows) if rows else 0
+    ctx = {"count": len(rows), "items_brief": briefs, "avg_price": round(avg_price, 2)}
     text, source = watchlist_analysis_text(ctx)
     return {"available": True, "analysis": text, "source": source, "ctx": {"count": len(rows)}}
 

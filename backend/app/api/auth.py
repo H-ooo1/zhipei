@@ -34,6 +34,11 @@ def register(body: AuthIn, db: Session = Depends(get_db)):
     return {"user_id": user.id, "username": user.username, "token": create_token(user.id)}
 
 
+# 登录失败限流（内存计数，教学级）：同用户名 5 次失败 → 锁 10 分钟
+_login_failures: dict[str, list] = {}
+_LOGIN_MAX_FAILS, _LOGIN_LOCK_SECONDS = 5, 600
+
+
 @router.post("/login", summary="登录，返回 Token")
 def login(body: LoginIn, db: Session = Depends(get_db)):
     # 支持昵称登录：用户名未命中时回退查昵称（如输入 "H." 直接登 demo_fang）
@@ -42,6 +47,22 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
         user = db.query(User).filter(User.nickname == body.username).first()
     if not user or not verify_password(body.password, user.password_hash):
         raise HTTPException(401, "用户名或密码错误")
+    # 失败限流计数（教学级内存实现）
+    import time as _t
+    _now = _t.time()
+    _fails = [t for t in _login_failures.get(body.username, []) if _now - t < _LOGIN_LOCK_SECONDS]
+    _fails.append(_now)
+    _login_failures[body.username] = _fails
+    if len(_fails) >= _LOGIN_MAX_FAILS:
+        raise HTTPException(429, f"登录失败次数过多，请 {_LOGIN_LOCK_SECONDS // 60} 分钟后再试")
+    # 失败限流计数
+    import time as _t
+    _now = _t.time()
+    _fails = [t for t in _login_failures.get(body.username, []) if _now - t < _LOGIN_LOCK_SECONDS]
+    _fails.append(_now)
+    _login_failures[body.username] = _fails
+    if len(_fails) >= _LOGIN_MAX_FAILS:
+        raise HTTPException(429, f"登录失败次数过多，请 {_LOGIN_LOCK_SECONDS // 60} 分钟后再试")
     db.add(AuditLog(user_id=user.id, action="login", detail={"username": user.username}))
     db.commit()
     return {

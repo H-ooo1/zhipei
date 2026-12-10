@@ -22,7 +22,7 @@ services:
       SECRET_KEY: ${SECRET_KEY:?请在 .env.deploy 配置 SECRET_KEY}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
-      LLM_MODEL: ${LLM_MODEL:-glm-4-flash}
+      LLM_MODEL: ${LLM_MODEL:-glm-5.3-flash}
     depends_on:
       mysql:
         condition: service_healthy

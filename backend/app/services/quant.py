@@ -63,6 +63,8 @@ def _synthetic_walk(code: str, days: int = 244, product_type: str | None = None)
         drift, vol = 0.00002, 0.0003   # 货基：极低波
     elif "bond" in _type:
         drift, vol = 0.00008, 0.003    # 债基：低波
+    elif "commodity" in _type or "gold" in _type:
+        drift, vol = 0.0001, 0.008     # 商品/黄金：中低波
     else:
         drift, vol = 0.0002, 0.015     # 股票/ETF/混合：标准波
     rng = random.Random(f"zhipei-{code}")
@@ -1477,7 +1479,7 @@ def tx_quotes(codes: list[str]) -> dict[str, dict]:
         q = ",".join(_tx_prefix(c) + c for c in batch)
         RATE.wait()
         try:
-            resp = requests.get(f"http://qt.gtimg.cn/q={q}", timeout=10)
+            resp = requests.get(f"https://qt.gtimg.cn/q={q}", timeout=10)
             text = resp.content.decode("gbk", errors="replace")
             for line in text.strip().split(";"):
                 line = line.strip()
@@ -1712,7 +1714,7 @@ def tx_indices_realtime() -> list[dict]:
     try:
         q = ",".join(s for _, s in pairs)
         RATE.wait()  # 全局限速
-        resp = requests.get(f"http://qt.gtimg.cn/q={q}", timeout=10)
+        resp = requests.get(f"https://qt.gtimg.cn/q={q}", timeout=10)
         text = resp.content.decode("gbk", errors="replace")
         by_sym = {}
         for line in text.strip().split(";"):
@@ -1733,42 +1735,6 @@ def tx_indices_realtime() -> list[dict]:
 
 SINA_SECTOR_INDICATOR = {"industry": "新浪行业", "concept": "概念"}
 
-
-def sina_sectors(kind: str = "industry") -> dict:
-    """新浪板块实时（东财板块风控时的备用源）：kind = industry / concept。"""
-    now = datetime.now()
-    cache_key = f"sina_{kind}"
-    hit = _sector_cache.get(cache_key)
-    if hit and (now - hit[0]).total_seconds() < _cache_ttl(SECTOR_TTL):
-        return {"available": True, "all": hit[1], "source": "sina"}
-    breaker_key = f"sina_sector_{kind}"
-    if not BREAKER.can_use(breaker_key):
-        return {"available": False, "all": [], "message": "板块数据源熔断中"}
-    try:
-        import akshare as ak
-
-        RATE.wait()  # 全局限速
-        df = ak.stock_sector_spot(indicator=SINA_SECTOR_INDICATOR[kind])
-        rows = []
-        for _, r in df.iterrows():
-            raw = str(r.get("涨跌幅", "")).replace("%", "").strip()
-            pct = _f(raw)
-            name = str(r.get("板块", "")).strip()
-            if name and pct is not None:
-                rows.append({"name": name, "change_pct": pct})
-        rows.sort(key=lambda x: x["change_pct"], reverse=True)
-        if len(rows) < 5:
-            raise ValueError("新浪板块数据过少")
-        BREAKER.record_ok(breaker_key)
-        _sector_cache[cache_key] = (now, rows)
-        return {"available": True, "all": rows, "source": "sina"}
-    except Exception as exc:
-        BREAKER.record_fail(breaker_key)
-        logger.warning("新浪板块(%s)拉取失败: %s", kind, exc)
-        return {"available": False, "all": [], "message": "板块数据源暂不可用"}
-
-
-SINA_SECTOR_INDICATOR = {"industry": "新浪行业", "concept": "概念"}
 
 
 def sina_sectors(kind: str = "industry") -> dict:

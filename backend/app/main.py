@@ -6,6 +6,9 @@ for _k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY"
     os.environ.pop(_k, None)
 
 # AKShare 走 requests：全局伪装浏览器 UA + 东财 Referer，降低被风控概率
+# 局限声明：此 patch 是全局的（AKShare 内部自建 Session 无法精准定位）。
+# setdefault 语义保证不覆盖调用方已设置的 headers，对其他 requests 依赖影响仅为"补默认 UA"，可接受。
+# 教学原型取舍；生产化建议改为行情客户端内统一 UA（见技术文档架构路线）。
 import requests as _requests
 
 _orig_session_request = _requests.Session.request

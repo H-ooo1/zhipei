@@ -221,8 +221,8 @@ const valLine = computed(() => {
   const pts = curve.value
   if (pts.length < 2) return ''
   const vals = pts.flatMap((p) => [p.value, p.net_invest])
-  const min = Math.min(...vals)
-  const max = Math.max(...vals)
+  const min = (vals.length ? Math.min(...vals) : 0)
+  const max = (vals.length ? Math.max(...vals) : 0)
   const range = max - min || 1
   return pts.map((p, i) => `${(i / (pts.length - 1)) * 990 + 5},${(10 + (1 - (p.value - min) / range) * 190).toFixed(1)}`).join(' ')
 })
@@ -230,8 +230,8 @@ const invLine = computed(() => {
   const pts = curve.value
   if (pts.length < 2) return ''
   const vals = pts.flatMap((p) => [p.value, p.net_invest])
-  const min = Math.min(...vals)
-  const max = Math.max(...vals)
+  const min = (vals.length ? Math.min(...vals) : 0)
+  const max = (vals.length ? Math.max(...vals) : 0)
   const range = max - min || 1
   return pts.map((p, i) => `${(i / (pts.length - 1)) * 990 + 5},${(10 + (1 - (p.net_invest - min) / range) * 190).toFixed(1)}`).join(' ')
 })
@@ -240,8 +240,8 @@ const benchLine = computed(() => {
   const pts = curve.value
   if (pts.length < 2 || !benchmark.value.length) return ''
   const vals = pts.flatMap((p) => [p.value, p.net_invest])
-  const min = Math.min(...vals)
-  const max = Math.max(...vals)
+  const min = (vals.length ? Math.min(...vals) : 0)
+  const max = (vals.length ? Math.max(...vals) : 0)
   const range = max - min || 1
   const byDate = {}
   benchmark.value.forEach((b) => { byDate[b.date] = b.index })

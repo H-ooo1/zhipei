@@ -32,6 +32,11 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # db/ → �
 AI_CACHE_FILES = [
     os.path.join(_ROOT, "backend", "data", "ai_reading_cache.json"),
     os.path.join(_ROOT, "backend", "data", "ai_report_cache.json"),
+    os.path.join(_ROOT, "backend", "data", "sell_review_cache.json"),
+    os.path.join(_ROOT, "backend", "data", "ai_kline_cache.json"),
+    os.path.join(_ROOT, "backend", "data", "market_tabs_cache.json"),
+    os.path.join(_ROOT, "backend", "data", "sector_flow_snapshot.json"),
+    os.path.join(_ROOT, "backend", "data", "monitor_cache.json"),
 ]
 
 
@@ -43,12 +48,20 @@ def reset(keep_users: bool = True) -> None:
         if not keep_users:
             db.execute(text("TRUNCATE TABLE users"))
         db.commit()
-        # AI 缓存文件一并清理（干净演示状态：不留旧结论）
+        # AI/行情缓存文件一并清理（干净演示状态：不留旧结论）——按清单+通配兜底
+        import glob as _glob
         import os as _os
+        _cleared = set()
         for f in AI_CACHE_FILES:
             if _os.path.exists(f):
                 _os.remove(f)
-                print(f"已清理缓存: {f}")
+                _cleared.add(f)
+        for f in _glob.glob(os.path.join(_ROOT, "backend", "data", "*.json")):
+            if f not in _cleared and _os.path.basename(f) != "products_meta.json":
+                _os.remove(f)
+                _cleared.add(f)
+        if _cleared:
+            print(f"已清理缓存文件 {len(_cleared)} 个")
         print("已重置:", ", ".join(TABLES_IN_ORDER), "(users 保留)" if keep_users else "(users 已清空)")
         print("标的池与费率数据未动。")
     finally:
