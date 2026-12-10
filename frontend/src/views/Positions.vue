@@ -127,7 +127,7 @@
     <AiPopOverlay :pop="aiPop" @close="aiPop = null" />
 
     <div class="tbl-head">
-      <p class="tbl-title">当前持仓</p>
+      <p class="tbl-title">当前持仓 <span style="font-size:11px;color:var(--text-3,#8b949e)">适配状态按最新测评等级重算</span></p>
       <button class="mini" @click="exportCsv">⬇ 导出 CSV</button>
     </div>
     <table v-if="positions.length">

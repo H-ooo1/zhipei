@@ -148,6 +148,10 @@ def adaptation_check(
     result = check_adaptation(latest.risk_level, product.risk_level,
                               product_label=risk_label(product.risk_level))
 
+    # 警示单未勾选确认 → 先拒绝再落库（避免无效订单/快照/审计进入会话）
+    if result.decision == "warn" and not body.risk_acked:
+        raise HTTPException(400, "本产品超出您的风险承受等级一级，请先勾选「已理解超风险后果」再提交")
+
     order = Order(user_id=user.id, product_id=product.id, direction="buy",
                   amount=body_amount,
                   status="accepted" if result.decision == "allow" else
@@ -194,9 +198,6 @@ def adaptation_check(
                     detail={"product": product.code, "amount": body_amount, "lots": body.lots, "risk_acked": body.risk_acked,
                             "decision": result.decision, "rule_id": result.rule_id}))
     db.flush()
-
-    if result.decision == "warn" and not body.risk_acked:
-        raise HTTPException(400, "本产品超出您的风险承受等级一级，请先勾选「已理解超风险后果」再提交")
 
     # 放行/警示的订单立即成交（模拟盘），计算佣金并更新持仓（费用揭示）
     commission = 0.0
@@ -272,10 +273,14 @@ def _management_fee(position, product) -> float:
 
 
 def _fit_status(user_level, product_risk):
-    """持仓适配状态：用户等级 vs 产品R级（差值规则与 rule_engine 一致）。"""
+    """持仓适配状态：与 rule_engine 同一口径——产品档位折算到 10 级标尺 E=档×2−1。
+
+    直减口径（R4−C5=−1→allow）会与引擎的折算口径（E7−C5=2→block）矛盾。
+    """
+    from app.services.rule_engine import product_effective_level
     if user_level is None or product_risk is None:
         return "unknown"
-    diff = product_risk - user_level
+    diff = product_effective_level(product_risk) - user_level
     if diff >= 2:
         return "block"
     if diff == 1:
@@ -590,7 +595,13 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
     transfer_fee = round(sell_amount * settings.TRANSFER_FEE_RATE, 2)
     commission = round(broker_fee + stamp_tax + transfer_fee, 2)  # 交易总成本
     avg_cost = position.principal / position.quantity if position.quantity > 1e-9 else 0.0
-    realized = round((sell_price - avg_cost) * qty - commission, 2)
+    # 卖出份额对应的当期管理费清算（按卖出占比计提，剩余份额继续正常计提——不重复）
+    mgmt_fee_portion = 0.0
+    if position.first_bought_at and product.management_fee_rate > 0:
+        hold_days = max(0, (datetime.now() - position.first_bought_at).days)
+        sold_principal = avg_cost * qty
+        mgmt_fee_portion = round(sold_principal * product.management_fee_rate * hold_days / 244, 2)
+    realized = round((sell_price - avg_cost) * qty - commission - mgmt_fee_portion, 2)
 
     order = Order(user_id=user.id, product_id=product.id, direction="sell",
                   amount=sell_amount, status="filled")
