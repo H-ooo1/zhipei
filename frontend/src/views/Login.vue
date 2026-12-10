@@ -21,7 +21,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import api, { saveSession } from '../api'
 
 const router = useRouter()
@@ -54,7 +54,7 @@ async function submit() {
     const redirect = route.query.redirect
     if (redirect && String(redirect).startsWith('/')) {
       router.push(String(redirect))
-    } else if (data.user?.is_reviewer) {
+    } else if (data.is_reviewer) {
       router.push('/admin')
     } else {
       router.push('/')
