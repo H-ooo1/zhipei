@@ -83,7 +83,7 @@ CREATE TABLE IF NOT EXISTS trades (
   product_id BIGINT NOT NULL,
   quantity   DOUBLE NOT NULL COMMENT '成交份额',
   price      DOUBLE NOT NULL COMMENT '成交单价',
-  amount     DOUBLE NOT NULL COMMENT '本金(不含费,
+  amount     DOUBLE NOT NULL COMMENT '本金(不含费用)',
   note         VARCHAR(200) NULL COMMENT '交易备注',
   commission DOUBLE NOT NULL COMMENT '本次佣金',
   traded_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
