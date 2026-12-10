@@ -295,7 +295,7 @@ async function goTrade(p, dir) {
 async function flatten(p) {
   if (!confirm(`清仓 ${p.code} ${p.name}（${p.quantity} 股）？卖出将按最新价成交并扣佣金。`)) return
   try {
-    const { data } = await api.post('/sell', { product_id: p.product_id, shares: p.quantity })
+    const { data } = await api.post('/orders/sell', { product_id: p.product_id, shares: p.quantity })
     alert(data.message + `｜回款后可用资金 ¥${data.balance}`)
     await load()
   } catch { /* 静默 */ }
