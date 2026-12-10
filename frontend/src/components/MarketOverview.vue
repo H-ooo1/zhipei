@@ -45,7 +45,7 @@
             <div class="p-col">
               <p class="p-k down">▼ 领跌</p>
               <div v-for="s in (market.sectors.top_losers || []).slice(0, 5)" :key="'l' + s.name" class="row">
-                <span>{{ s.name }}</span><span class="c down">{{ fmtPct(s.change_pct) }}%</span>
+                <span>{{ s.name }}</span><span class="c down">-{{ fmtPct(s.change_pct) }}%</span>
               </div>
             </div>
           </div>
@@ -90,7 +90,7 @@ const marketOpen = computed(() => {
 let timer = null
 
 function fmtPct(v) {
-  return v == null ? '—' : v.toFixed(2) + '%'
+  return v == null ? '—' : Math.abs(v).toFixed(2)  // 纯数字不带%（%由模板拼）；符号由符号列/前缀表达
 }
 
 function fmtYi(v) {
