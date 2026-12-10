@@ -551,8 +551,14 @@ def my_positions(user: User = Depends(get_current_user), db: Session = Depends(g
 
 class SellIn(BaseModel):
     product_id: int
-    shares: int = Field(ge=1, description="卖出股数")
+    shares: int = Field(ge=100, description="卖出股数（A股整手规则，1手=100股）")
     note: str | None = Field(default=None, max_length=200, description="卖出备注")
+
+    @model_validator(mode="after")
+    def _check_round_lot(self):
+        if self.shares % 100 != 0:
+            raise ValueError("卖出股数必须为 100 的整倍数（整手规则）")
+        return self
 
 
 @router.post("/api/orders/sell", summary="卖出平仓（降低风险敞口，无需适配检查）")
@@ -591,7 +597,8 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
 
     position.quantity = round(position.quantity - qty, 4)
     position.principal = round(avg_cost * position.quantity, 2)
-    position.commission_paid = round(position.commission_paid + commission, 2)
+    # 卖出佣金只记 Trade 成交记录（orders/history 可查），不回填持仓——
+    # 回填会把已实现费用算进剩余持仓的 total_fee，导致含费盈亏被高估（审计意见④）
     position.realized_pnl = round(position.realized_pnl + realized, 2)
     # 全部卖出 → 删除持仓记录（避免 0 股残留行）
     if position.quantity <= 1e-9:

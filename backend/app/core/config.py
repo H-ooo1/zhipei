@@ -9,8 +9,8 @@ class Settings(BaseSettings):
     database_url: str = "mysql+pymysql://root:@localhost:3306/zhipei?charset=utf8mb4"
     llm_api_key: str = ""
     llm_base_url: str = "https://open.bigmodel.cn/api/paas/v4"
-    llm_model: str = "glm-4.7-flash"  # 官方免费档升级版: 200K上下文, 编程SOTA, 同为零费率
-    secret_key: str = ""  # JWT 签名密钥，生产环境必须配置
+    llm_model: str = "glm-5.3-flash"  # 与 .env 保持一致（真实可用档）  # 官方免费档升级版: 200K上下文, 编程SOTA, 同为零费率
+    secret_key: str = ""  # JWT 签名密钥；空值时 security.py 自动用进程内随机密钥兜底（重启需重新登录）
 
     class Config:
         env_file = ".env"
