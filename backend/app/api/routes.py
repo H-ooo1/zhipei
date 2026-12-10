@@ -11,6 +11,7 @@ from app.core.database import get_db
 from app.models import (AdaptationCheck, AuditLog, Order, Position, PriceAlert, Product, WatchlistItem,
                         ReviewTask, RiskAssessment, Trade, User, risk_label, user_level_label)
 from app.services import llm_service, quant
+from app.services import risk_model
 from app.services.rule_engine import check_adaptation
 
 router = APIRouter()
@@ -105,18 +106,24 @@ def submit_assessment(
                    .order_by(RiskAssessment.assessed_at.desc()).first())
     if _today_last:
         raise HTTPException(429, "今日已完成风险测评，等级以最近一次为准。测评等级提升需时间沉淀，请明日再来")
-    level = score_to_level(body.score)
+    # 服务端复算总分（对齐前端公式 Σ(选项×2)）——前端传值不再可信，防止改包改等级
+    _recomputed = sum(body.answers.values()) * 2
+    level = score_to_level(_recomputed)
     rec = RiskAssessment(
         user_id=user.id,
         answers=body.answers,
-        score=body.score,
+        score=_recomputed,
         risk_level=level,
         source="questionnaire",
     )
     db.add(rec)
     db.flush()
+    # 模型印证（可选增强）：记录模型预测等级，最终采用口径 = 问卷等级（模型仅作参考）
+    _model_level = risk_model.predict_level(body.answers)
     db.add(AuditLog(user_id=user.id, action="submit_assessment",
-                    detail={"score": body.score, "risk_level": level}))
+                    detail={"score": _recomputed, "risk_level": level,
+                            "model_level": _model_level,
+                            "adopted": "questionnaire"}))
     db.commit()
     return {"assessment_id": rec.id, "risk_level": level,
             "risk_label": user_level_label(level)}
@@ -623,6 +630,7 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
 
     position = (db.query(Position)
                 .filter(Position.user_id == user.id, Position.product_id == product.id)
+                .with_for_update()  # 行级锁：并发卖出防同持仓双扣
                 .first())
     if not position or position.quantity < body.shares - 1e-9:
         raise HTTPException(400, "持仓股数不足")
@@ -661,6 +669,8 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
     # 全部卖出 → 删除持仓记录（避免 0 股残留行）
     if position.quantity <= 0.01:  # 浮点残值（<1股）直接清零删除，避免零股残留参与汇总
         db.delete(position)
+    # 余额行级锁重查（并发双卖防超扣）
+    user_locked = (db.query(User).filter(User.id == user.id).with_for_update().first())
     # 卖出回款入账：卖出市值 - 卖出佣金（盈亏已含在市值里）
     if hasattr(user, "balance"):
         user.balance = round(user.balance + sell_amount - commission, 2)

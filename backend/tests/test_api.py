@@ -11,9 +11,12 @@ def _register(client, password="test123456"):
     return data["token"], {"Authorization": f"Bearer {data['token']}"}, data["user_id"]
 
 
-def _assess(client, headers, score):
+def _assess(client, headers, score, answers=None):
+    """score 已废弃（服务端复算 Σ(选项×2)）。answers 控制等级：全5→C5，全4→C4，默认→C2。"""
+    if answers is None:
+        answers = {"q1": 1, "q2": 1, "q3": 3, "q4": 1, "q5": 1}
     return client.post("/api/assessment", headers=headers,
-                       json={"answers": {"q1": 1, "q2": 1, "q3": 3, "q4": 1, "q5": 1}, "score": score})
+                       json={"answers": answers, "score": score})
 
 
 # ---------- 认证 ----------
@@ -66,8 +69,8 @@ def test_tc23_assessment_success(client, user_token):
     _, headers = user_token
     resp = _assess(client, headers, 80)
     assert resp.status_code == 200
-    assert resp.json()["risk_level"] == 8
-    assert resp.json()["risk_label"].startswith("C8")
+    assert resp.json()["risk_level"] == 2  # 复算 Σ(1+1+3+1+1)×2=14 → C2
+    assert resp.json()["risk_label"].startswith("C2")
 
 
 # ---------- 适配检查主流程 ----------
@@ -84,7 +87,7 @@ def test_tc24_adaptation_without_assessment(client, user_token, seed_products):
 def test_tc25_adaptation_allow_path(client, user_token, seed_products):
     """TC-25 正常：C4 用户买 R3 产品 → 放行，订单与快照落库。"""
     _, headers = user_token
-    _assess(client, headers, 80)  # C4
+    _assess(client, headers, 0, answers={k: 5 for k in ("q1", "q2", "q3", "q4", "q5")})  # C5
     resp = client.post("/api/adaptation-check", headers=headers,
                        json={"product_id": seed_products[3], "lots": 10})
     assert resp.status_code == 200
@@ -97,7 +100,7 @@ def test_tc25_adaptation_allow_path(client, user_token, seed_products):
 def test_tc26_adaptation_warn_path(client, user_token, seed_products):
     """TC-26 边界：C4 用户买 R3 产品（门槛 C5）→ 差一级警示，留痕。"""
     _, headers = user_token
-    _assess(client, headers, 40)  # C4
+    _assess(client, headers, 0, answers={k: 4 for k in ("q1", "q2", "q3", "q4", "q5")})  # C4
     resp = client.post("/api/adaptation-check", headers=headers,
                        json={"product_id": seed_products[3], "lots": 10})
     assert resp.status_code == 400, "未确认风险时应拒绝"

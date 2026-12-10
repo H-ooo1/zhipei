@@ -10,7 +10,7 @@ def test_tc38_sell_reduces_position_and_records_realized_pnl(client, user_token,
     from app.models import Product, Trade
 
     _, headers = user_token
-    _assess(client, headers, 80)  # C4
+    _assess(client, headers, 0, answers={k: 5 for k in ("q1", "q2", "q3", "q4", "q5")})  # C5
     product = db_session.get(Product, seed_products[3])
     client.post("/api/adaptation-check", headers=headers,
                 json={"product_id": product.id, "lots": 10})
@@ -43,7 +43,7 @@ def test_tc38_sell_reduces_position_and_records_realized_pnl(client, user_token,
 def test_tc39_portfolio_summary_fields(client, user_token, seed_products):
     """TC-39 正常：总览接口字段齐全，总盈亏 = 浮动 + 已实现 − 全部费用。"""
     _, headers = user_token
-    _assess(client, headers, 80)
+    _assess(client, headers, 0, answers={k: 5 for k in ("q1", "q2", "q3", "q4", "q5")})  # C5
     client.post("/api/adaptation-check", headers=headers,
                 json={"product_id": seed_products[3], "lots": 10})
 
@@ -62,7 +62,7 @@ def test_tc40_audit_logs_written_and_protected(client, user_token, seed_products
 
     token, headers = user_token
     user_id = decode_token(token)
-    _assess(client, headers, 80)
+    _assess(client, headers, 0, answers={k: 5 for k in ("q1", "q2", "q3", "q4", "q5")})  # C5
     client.post("/api/adaptation-check", headers=headers,
                 json={"product_id": seed_products[3], "lots": 5})
     client.post("/api/orders/sell", headers=headers,

@@ -8,7 +8,7 @@ def test_tc32_buy_creates_trade_and_position_with_commission(client, user_token,
     from app.models import Position, Product, Trade
 
     _, headers = user_token
-    _assess(client, headers, 80)  # C4
+    _assess(client, headers, 0, answers={k: 5 for k in ("q1", "q2", "q3", "q4", "q5")})  # C5
     product = db_session.get(Product, seed_products[3])
     lots = 10  # 10手 = 1000股
     resp = client.post("/api/adaptation-check", headers=headers,
@@ -40,7 +40,7 @@ def test_tc32_buy_creates_trade_and_position_with_commission(client, user_token,
 def test_tc33_positions_fee_disclosure(client, user_token, seed_products):
     """TC-33 费用揭示：持仓接口返回不含费/含费盈亏两列，含费 = 不含费 - 佣金。"""
     _, headers = user_token
-    _assess(client, headers, 80)
+    _assess(client, headers, 0, answers={k: 5 for k in ("q1", "q2", "q3", "q4", "q5")})  # C5
     product_id = seed_products[3]
     resp = client.post("/api/adaptation-check", headers=headers,
                        json={"product_id": product_id, "lots": 10})
@@ -66,7 +66,7 @@ def test_management_fee_accrues_by_holding_days(client, user_token, seed_product
 
     token, headers = user_token
     user_id = decode_token(token)
-    _assess(client, headers, 80)
+    _assess(client, headers, 0, answers={k: 5 for k in ("q1", "q2", "q3", "q4", "q5")})  # C5
     product = db_session.get(Product, seed_products[3])  # T3 管理费率 0.005
     client.post("/api/adaptation-check", headers=headers,
                 json={"product_id": product.id, "lots": 10})
