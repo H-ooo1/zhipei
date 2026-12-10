@@ -10,6 +10,7 @@
 - 后端：Python 3.12 + FastAPI + SQLAlchemy + MySQL 8
 - 前端：Vue 3 + Vite（用户端小程序后续基于同一套 API）
 - AI：大模型 API（DeepSeek 兼容接口）生成个性化适配说明；规则引擎负责决策，AI 不参与拦截判定
+- 分类模型：仓库不含模型二进制（model.pkl 被 gitignore）——clone 后先运行 `python ml/train.py` 重新生成（500 模拟样本，约 10 秒）
 
 ## 目录结构
 

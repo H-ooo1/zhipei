@@ -1054,7 +1054,8 @@ def _tabs_file_load(today: str) -> dict | None:
     try:
         import json
         if os.path.exists(_TABS_FILE):
-            blob = json.load(open(_TABS_FILE, encoding="utf-8"))
+            with open(_TABS_FILE, encoding="utf-8") as _f:
+                blob = json.load(_f)
             if blob.get("date") == today:
                 return blob.get("payload")
     except Exception:
@@ -1066,8 +1067,9 @@ def _tabs_file_save(today: str, payload: dict) -> None:
     try:
         import json
         os.makedirs(os.path.dirname(_TABS_FILE), exist_ok=True)
-        json.dump({"date": today, "payload": payload}, open(_TABS_FILE, "w", encoding="utf-8"),
-                  ensure_ascii=False, default=str)  # default=str: datetime等对象序列化兜底
+        with open(_TABS_FILE, "w", encoding="utf-8") as _f:
+            json.dump({"date": today, "payload": payload}, _f,
+                      ensure_ascii=False, default=str)  # default=str: datetime等对象序列化兜底
     except Exception:
         pass  # 写失败不影响主流程（下次重写）
 
@@ -1123,7 +1125,8 @@ def market_tabs() -> dict:
         try:
             if os.path.exists(_TABS_FILE):
                 import json as _json
-                blob = _json.load(open(_TABS_FILE, encoding="utf-8"))
+                with open(_TABS_FILE, encoding="utf-8") as _f:
+                    blob = _json.load(_f)
                 if blob.get("payload"):
                     _tabs_cache["tabs"] = (now, blob["payload"], 60)
                     return blob["payload"]

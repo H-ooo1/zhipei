@@ -25,7 +25,8 @@ _READING_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.
 def _reading_file_load():
     """启动时从文件恢复 AI 分析缓存（重启不丢，收盘当天有效）。"""
     try:
-        blob = json.load(open(_READING_FILE, encoding="utf-8"))
+        with open(_READING_FILE, encoding="utf-8") as _f:
+            blob = json.load(_f)
         if blob.get("date") == time.strftime("%Y-%m-%d"):
             for pid, item in (blob.get("items") or {}).items():
                 _ttl = 16 * 3600 if item.get("source") == "ai" else 10 * 60
@@ -36,12 +37,14 @@ def _reading_file_load():
 
 def _reading_file_save():
     """内存缓存落盘（当天分析结果，收盘冻结语义）。"""
-    try:
+    with _persist_lock:
+      try:
         items = {str(pid): v[1] for pid, v in _reading_cache.items()}
         os.makedirs(os.path.dirname(_READING_FILE), exist_ok=True)
-        json.dump({"date": time.strftime("%Y-%m-%d"), "items": items},
-                  open(_READING_FILE, "w", encoding="utf-8"), ensure_ascii=False)
-    except Exception:
+        with open(_READING_FILE, "w", encoding="utf-8") as _f:
+            json.dump({"date": time.strftime("%Y-%m-%d"), "items": items},
+                      _f, ensure_ascii=False)
+      except Exception:
         pass  # 写失败不影响主流程
 
 _reading_file_load()
@@ -90,9 +93,10 @@ def _load_cache():
     global _monthly_cache, _daily_cache
     try:
         if os.path.exists(_CACHE_FILE):
-            blob = json.load(open(_CACHE_FILE, encoding="utf-8"))
-            _monthly_cache = blob.get("monthly", {})
-            _daily_cache = blob.get("daily", {})
+            with open(_CACHE_FILE, encoding="utf-8") as _f:
+                blob = json.load(_f)
+                _monthly_cache = blob.get("monthly", {})
+                _daily_cache = blob.get("daily", {})
     except Exception:
         pass  # 缓存读写失败属预期降级（损坏→下次重新生成），不打日志避免刷屏
 
@@ -100,8 +104,9 @@ def _load_cache():
 def _save_cache():
     try:
         os.makedirs(_CACHE_DIR, exist_ok=True)
-        json.dump({"monthly": _monthly_cache, "daily": _daily_cache},
-                  open(_CACHE_FILE, "w", encoding="utf-8"), ensure_ascii=False)
+        with open(_CACHE_FILE, "w", encoding="utf-8") as _f:
+            json.dump({"monthly": _monthly_cache, "daily": _daily_cache},
+                      _f, ensure_ascii=False)
     except Exception:
         pass  # 缓存读写失败属预期降级（损坏→下次重新生成），不打日志避免刷屏
 
@@ -117,9 +122,10 @@ def monthly_report(user: User = Depends(get_current_user), db: Session = Depends
 
     now = _dt.datetime.now()
     month_key = now.strftime("%Y-%m")
-    if month_key in _monthly_cache:
-        return {"available": True, "month": month_key, "report": _monthly_cache[month_key][0],
-                "source": _monthly_cache[month_key][1], "cached": True}
+    cache_key = f"{user.id}:{month_key}"  # 月报是个人数据，缓存必须按用户隔离（防多账号串数据）
+    if cache_key in _monthly_cache:
+        return {"available": True, "month": month_key, "report": _monthly_cache[cache_key][0],
+                "source": _monthly_cache[cache_key][1], "cached": True}
 
     from app.models import Trade, Position, Product
 
@@ -156,7 +162,7 @@ def monthly_report(user: User = Depends(get_current_user), db: Session = Depends
         return {"available": False, "message": "本月暂无交易与持仓数据，无法生成月报"}
 
     report, source = llm_service.generate_monthly_report(ctx)
-    _monthly_cache[month_key] = (report, source)
+    _monthly_cache[cache_key] = (report, source)
     _save_cache()
     return {"available": True, "month": month_key, "report": report, "source": source,
             "cached": False, "ctx": ctx}
@@ -206,7 +212,8 @@ _REVIEW_CACHE_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspat
 def _load_review_cache() -> dict:
     try:
         if os.path.exists(_REVIEW_CACHE_FILE):
-            return json.load(open(_REVIEW_CACHE_FILE, encoding="utf-8"))
+            with open(_REVIEW_CACHE_FILE, encoding="utf-8") as _f:
+                return json.load(_f)
     except Exception:
         pass  # 缓存读写失败属预期降级（损坏→下次重新生成），不打日志避免刷屏
     return {}
@@ -215,7 +222,8 @@ def _load_review_cache() -> dict:
 def _save_review_cache(cache: dict) -> None:
     try:
         os.makedirs(os.path.dirname(_REVIEW_CACHE_FILE), exist_ok=True)
-        json.dump(cache, open(_REVIEW_CACHE_FILE, "w", encoding="utf-8"), ensure_ascii=False)
+        with open(_REVIEW_CACHE_FILE, "w", encoding="utf-8") as _f:
+            json.dump(cache, _f, ensure_ascii=False)
     except Exception:
         pass  # 缓存读写失败属预期降级（损坏→下次重新生成），不打日志避免刷屏
 
@@ -255,9 +263,11 @@ def sell_review(trade_id: int, user: User = Depends(get_current_user), db: Sessi
     low = min((b["low"] for b in period), default=t.price)
     pct = round((t.price - low) / (high - low) * 100, 1) if high > low else 50.0
     pct = max(0.0, min(100.0, pct))  # 夹到0-100（防止数据口径偏差时越界）
-    bench_start = next((b["close"] for b in bars if b["date"] >= (buy.traded_at.date().isoformat() if buy else "")), None)
-    bench_end = next((b["close"] for b in reversed(bars) if b["date"] <= t.traded_at.date().isoformat()), None)
-    bench_pct = round((bench_end - bench_start) / bench_start * 100, 2) if bench_start and bench_end else 0.0
+    # 基准 = 同期沪深300指数（个股自身高低点不是大盘基准）；取不到则标注缺失
+    _bench_bars = quant._kline_db_read("000300") or []
+    bench_start = next((b["close"] for b in _bench_bars if b["date"] >= (buy.traded_at.date().isoformat() if buy else "")), None)
+    bench_end = next((b["close"] for b in reversed(_bench_bars) if b["date"] <= t.traded_at.date().isoformat()), None)
+    bench_pct = round((bench_end - bench_start) / bench_start * 100, 2) if bench_start and bench_end else None
 
     ctx = {"name": product.name, "code": product.code, "buy_price": buy_price, "sell_price": t.price,
            "hold_days": hold_days, "return_pct": ret_pct, "bench_pct": bench_pct,
@@ -285,13 +295,12 @@ def portfolio_diagnosis(user: User = Depends(get_current_user), db: Session = De
     sells = db.query(Trade).filter(Trade.user_id == user.id, Trade.direction == "sell").all()
     closed = len(sells)
     wins = sum(1 for t in sells if (t.realized_pnl or 0) > 0)
+    _latest_level = max((ra.risk_level for ra in
+                         db.query(RiskAssessment).filter(RiskAssessment.user_id == user.id).all()),
+                        default=0)  # 循环外取一次（原实现 N 次重复查询）
     unfit = sum(1 for p, prod in positions
-                if (db.query(RiskAssessment).filter(RiskAssessment.user_id == user.id)
-                    .order_by(RiskAssessment.assessed_at.desc()).first())
-                and prod.risk_level and
-                prod.risk_level * 2 - 1 - (db.query(RiskAssessment)
-                                            .filter(RiskAssessment.user_id == user.id)
-                                            .order_by(RiskAssessment.assessed_at.desc()).first().risk_level) >= 2)
+                if _latest_level and prod.risk_level and
+                prod.risk_level * 2 - 1 - _latest_level >= 2)
     total_pnl = round(sum((t.realized_pnl or 0) for t in sells) +
                       sum(p.quantity * (prod.latest_price or 0) - p.principal for p, prod in positions), 2)
     ctx = {"count": len(positions),
