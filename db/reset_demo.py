@@ -12,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "backend"))
 
 from sqlalchemy import text
 
+import os
+
 from app.core.database import SessionLocal
 
 TABLES_IN_ORDER = [
@@ -21,7 +23,15 @@ TABLES_IN_ORDER = [
     "trades",
     "positions",
     "orders",
+    "price_alerts",
+    "watchlist_items",
     "risk_assessments",
+]
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # db/ → 项目根
+AI_CACHE_FILES = [
+    os.path.join(_ROOT, "backend", "data", "ai_reading_cache.json"),
+    os.path.join(_ROOT, "backend", "data", "ai_report_cache.json"),
 ]
 
 
@@ -33,6 +43,12 @@ def reset(keep_users: bool = True) -> None:
         if not keep_users:
             db.execute(text("TRUNCATE TABLE users"))
         db.commit()
+        # AI 缓存文件一并清理（干净演示状态：不留旧结论）
+        import os as _os
+        for f in AI_CACHE_FILES:
+            if _os.path.exists(f):
+                _os.remove(f)
+                print(f"已清理缓存: {f}")
         print("已重置:", ", ".join(TABLES_IN_ORDER), "(users 保留)" if keep_users else "(users 已清空)")
         print("标的池与费率数据未动。")
     finally:
