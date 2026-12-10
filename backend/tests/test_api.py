@@ -13,7 +13,7 @@ def _register(client, password="test123456"):
 
 def _assess(client, headers, score):
     return client.post("/api/assessment", headers=headers,
-                       json={"answers": {"0": 1, "1": 1, "2": 3, "3": 1, "4": 1}, "score": score})
+                       json={"answers": {"q1": 1, "q2": 1, "q3": 3, "q4": 1, "q5": 1}, "score": score})
 
 
 # ---------- 认证 ----------

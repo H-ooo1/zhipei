@@ -67,8 +67,10 @@ class AssessmentIn(BaseModel):
 
     @model_validator(mode="after")
     def _check_answers(self):
-        if not self.answers:
-            raise ValueError("answers 不能为空：至少包含一道题的作答")
+        if len(self.answers) != 5:
+            raise ValueError(f"问卷固定 5 题，实际提交 {len(self.answers)} 题")
+        if not all(k.startswith("q") and k[1:].isdigit() and 1 <= int(k[1:]) <= 5 for k in self.answers):
+            raise ValueError("题目键名必须为 q1-q5")
         for q, v in self.answers.items():
             if not (1 <= int(v) <= 5):
                 raise ValueError(f"选项越界：{q}={v}（合法范围 1-5）")
