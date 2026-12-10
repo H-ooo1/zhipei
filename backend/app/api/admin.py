@@ -132,7 +132,16 @@ def decide(
             realized = 0.0
             buyer = (db.query(User).filter(User.id == order.user_id)
                      .with_for_update().first())  # User行锁（与买入侧同款，并发余额保护）
-            if buyer and buyer.balance >= amount + commission - 1e-6:
+            # 余额校验（对齐买入侧：不足 → rejected + 审计，不建成交/持仓——防止白拿持仓）
+            if buyer and buyer.balance < amount + commission - 1e-6:
+                order.status = "rejected"
+                db.add(AuditLog(user_id=reviewer.id, action="review_rejected_no_funds",
+                                detail={"order_id": order.id, "amount": amount,
+                                        "commission": commission, "balance": buyer.balance}))
+                db.commit()
+                return {"task_id": task.id, "status": task.status, "order_status": "rejected",
+                        "message": f"放行失败：账户余额不足（需 {amount + commission:.2f} 元，可用 {buyer.balance:.2f} 元）"}
+            if buyer:
                 buyer.balance = round(buyer.balance - amount - commission, 2)
             db.add(Trade(order_id=order.id, user_id=order.user_id, product_id=product.id,
                          direction="buy", quantity=quantity, price=trade_price,

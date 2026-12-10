@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import UniqueConstraint, Boolean, BigInteger, DateTime, Enum, Float, Integer, JSON, String, Text, func
+from sqlalchemy import UniqueConstraint, Boolean, Date, BigInteger, DateTime, Enum, Float, Integer, JSON, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -59,7 +59,7 @@ class Product(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     code: Mapped[str] = mapped_column(String(20), unique=True)  # 如 000001 / 510300
     name: Mapped[str] = mapped_column(String(100))
-    product_type: Mapped[str] = mapped_column(String(20))  # stock / fund / bond_fund / money_fund
+    product_type: Mapped[str] = mapped_column(String(20))  # stock / fund / bond_fund / money_fund / commodity
     risk_level: Mapped[int] = mapped_column(Integer)  # 1-5
     commission_rate: Mapped[float] = mapped_column(Float, default=0.0003)  # 佣金费率
     management_fee_rate: Mapped[float] = mapped_column(Float, default=0.0)  # 年化管理费
@@ -197,3 +197,15 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(50))  # login / submit_assessment / place_order / review ...
     detail: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class KlineDaily(Base):
+    """日K历史缓存（复合主键 code+date，与 init.sql/迁移一致）"""
+    __tablename__ = "kline_daily"
+    code: Mapped[str] = mapped_column(String(20), primary_key=True)
+    date: Mapped[str] = mapped_column(Date, primary_key=True)
+    open: Mapped[float | None] = mapped_column(Float)
+    high: Mapped[float | None] = mapped_column(Float)
+    low: Mapped[float | None] = mapped_column(Float)
+    close: Mapped[float | None] = mapped_column(Float)
+    volume: Mapped[float | None] = mapped_column(Float)

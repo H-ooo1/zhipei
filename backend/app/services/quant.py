@@ -1308,6 +1308,14 @@ def watchlist_realtime_quotes(db, user_id: int) -> list[dict]:
 # 缓存：财报 24h / 新闻 30min（进程内）
 _fund_cache = {}
 _news_cache = {}
+_CACHE_MAX = 200  # 缓存条目上限（防长期运行膨胀）
+
+def _cache_put(cache: dict, key, value):
+    """带上限淘汰的缓存写入（超限删最旧一半）。"""
+    cache[key] = value
+    if len(cache) > _CACHE_MAX:
+        for k in list(cache)[: _CACHE_MAX // 2]:
+            cache.pop(k, None)
 
 
 def fundamental_snapshot(code: str) -> dict:
@@ -1319,7 +1327,7 @@ def fundamental_snapshot(code: str) -> dict:
     out = {"available": False}
     try:
         import baostock as _bs
-        lg = _bs.login()
+        lg = _bs_login()  # 复用全局登录（原每标的登录/登出，500只=1000次握手）
         if lg and getattr(lg, "error_code", "1") == "0":
             bs = _bs
             import datetime as _dt
@@ -1341,10 +1349,7 @@ def fundamental_snapshot(code: str) -> dict:
                     break
     except Exception as exc:
         out = {"available": False, "err": str(exc)[:60]}
-    try:
-        _bs.logout()
-    except Exception:
-        pass
+    # 登录复用：不再每标的 logout（进程级复用，结束统一释放）
     _fund_cache[code] = (now, out)
     return out
 

@@ -140,12 +140,7 @@ const entries = [
   { icon: '⭐', bg: 'var(--tint-purple)', title: '自选', desc: '关注的标的实时盯', to: '/watchlist' },
 ]
 
-onMounted(async () => {
-  try {
-    const { data } = await api.get('/products')
-    curatedCount.value = data.length
-  } catch { /* 未登录保持默认 */ }
-})
+// curatedCount 由上方 products(limit 60) 请求顺带统计（避免重复请求）
 </script>
 
 <style scoped>

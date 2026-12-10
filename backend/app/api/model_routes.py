@@ -1,10 +1,12 @@
 """风险分类模型接口：预测与评估指标（需登录）。"""
 
+from sqlalchemy.orm import Session
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from app.api.deps import get_current_user
-from app.models import User, risk_label
+from app.core.database import get_db
+from app.models import User, risk_label, Trade, AdaptationCheck
 from app.services import risk_model
 
 router = APIRouter(prefix="/api/model", tags=["风险模型"])
@@ -17,8 +19,13 @@ class PredictIn(BaseModel):
 
 
 @router.post("/predict", summary="模型预测风险等级（问卷+行为特征）")
-def predict(body: PredictIn, user: User = Depends(get_current_user)):
-    level = risk_model.predict_level(body.answers, body.trade_count, body.over_risk_count)
+def predict(body: PredictIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    # 行为特征后端自行统计（与 submit_assessment 同款口径）——不信任前端入参
+    _tc = db.query(Trade).filter(Trade.user_id == user.id).count()
+    _oc = (db.query(AdaptationCheck)
+           .filter(AdaptationCheck.user_id == user.id, AdaptationCheck.decision != "allow")
+           .count())
+    level = risk_model.predict_level(body.answers, _tc, _oc)
     if level is None:
         return {"available": False, "message": "模型产物未就绪，请先运行 ml/train.py"}
     return {"available": True, "model_level": level, "risk_label": risk_label(level)}

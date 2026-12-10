@@ -151,7 +151,10 @@ def health():
             _conn.execute(text("SELECT 1"))
     except Exception:
         _db_ok = False
-    return {"status": "ok" if _db_ok else "degraded", "database": _db_ok, "app": settings.app_name}
+    if not _db_ok:
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=503, content={"status": "degraded", "database": False})
+    return {"status": "ok", "database": True, "app": settings.app_name}
 
 
 
@@ -252,10 +255,10 @@ def _migrate_columns() -> None:
             with engine.begin() as conn:
                 conn.execute(text("""
                     CREATE TABLE kline_daily (
-                        code VARCHAR(12) NOT NULL,
+                        code VARCHAR(20) NOT NULL,
                         date DATE NOT NULL,
-                        open FLOAT, high FLOAT, low FLOAT, close FLOAT,
-                        volume FLOAT,
+                        open DECIMAL(18,4), high DECIMAL(18,4), low DECIMAL(18,4), close DECIMAL(18,4),
+                        volume DECIMAL(20,2),
                         PRIMARY KEY (code, date)
                     )
                 """))
