@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 # glm-5.x 是思考型模型，实测 low 档全流程也要 15-25 秒；
 # 现场演示若嫌慢可调回 8 秒（会频繁走降级模板），或后续改成后台生成+前端轮询
 # thinking 模型首token慢(10-20s思考)，read必须给足；连接/写入单独收紧
-LLM_TIMEOUT = httpx.Timeout(connect=5.0, read=20.0, write=10.0, pool=5.0)  # 总预算: 采集5s+生成20s≈25s上限
+LLM_TIMEOUT = httpx.Timeout(connect=5.0, read=60.0, write=10.0, pool=5.0)  # 免费模型(4.7-flash)高峰响应慢，read放宽到60s
 
 # 提示词务必简短：glm-5.x 对冗长指令会产生失控的长思考链，
 # 曾把 2048 输出预算全部耗在思考上导致正文为空
