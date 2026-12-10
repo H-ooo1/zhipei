@@ -8,6 +8,7 @@ from app.api.deps import get_current_user
 from app.core.database import get_db
 import json
 import logging
+import threading
 import time
 import os
 
@@ -19,6 +20,7 @@ from app.services import llm_service, quant
 logger = logging.getLogger("ai")
 
 _reading_cache = {}
+_persist_lock = threading.Lock()  # 文件持久化互斥（防并发写交错）
 _READING_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "ai_reading_cache.json")
 
 
