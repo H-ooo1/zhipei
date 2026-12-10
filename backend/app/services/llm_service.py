@@ -47,17 +47,19 @@ def build_user_prompt(ctx: dict) -> str:
 
 def offline_template(ctx: dict) -> str:
     """AI 不可用时的降级文案（离线模板，同样引用测评依据，可解释）。"""
+    # 月报/日报 ctx 无 decision/user_risk_level 键（那是适配判定快照的）——用 get 兜底
     decision_text = {"allow": "符合适当性匹配要求", "warn": "超出您的承受能力一级，请谨慎确认",
-                     "block": "超出您的承受能力两级及以上，已被拦截"}[ctx["decision"]]
+                     "block": "超出您的承受能力两级及以上，已被拦截"}.get(ctx.get("decision"), "")
+    _lvl = ctx.get("user_risk_level")
     hint = {
         1: "建议从货币、国债类低波动产品开始了解",
         2: "建议以债券、稳健理财类产品为主",
         3: "可在股债均衡类产品中做配置",
         4: "可适度参与权益类产品，注意仓位控制",
         5: "请仍需关注单一产品集中度风险",
-    }.get(ctx["user_risk_level"], "")
+    }.get(_lvl, "")
     return (
-        f"【离线模板】您的风险承受能力为 C{ctx['user_risk_level']}"
+        f"【离线模板】{('您的风险承受能力为 C%d' % ctx['user_risk_level']) if ctx.get('user_risk_level') else '本次报告基于您的账户数据生成'}"
         f"（测评得分 {ctx.get('score', '未知')}），目标产品 {ctx['product_name']} 为 R{ctx['product_risk_level']}，"
         f"{decision_text}。{hint}。市场有风险，投资须谨慎。"
     )
