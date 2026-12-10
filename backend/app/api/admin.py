@@ -116,36 +116,40 @@ def decide(
     if body.decision == "approved":
         from app.models import Position, Trade
         if order:
-            # 放行即成交：与买入完全一致的成交/扣款/建持仓流程（复核放行是风控豁免，不改变判定规则本身）
-            order.status = "accepted"
-            if product:
-                trade_price = product.latest_price
-                amount = round(order.amount, 2)
-                from app.core.config import settings as _settings
-                broker_fee = max(round(amount * product.commission_rate, 2), _settings.BROKER_FEE_MIN)
-                transfer_fee = round(amount * _settings.TRANSFER_FEE_RATE, 2)
-                commission = round(broker_fee + transfer_fee, 2)
-                quantity = round(amount / trade_price, 4)
-                realized = 0.0
-                from app.core.config import ACCOUNT_INITIAL_CASH as _CASH
-                buyer = db.get(User, order.user_id)
-                if buyer:
-                    buyer.balance = round(buyer.balance - amount - commission, 2)
-                db.add(Trade(order_id=order.id, user_id=order.user_id, product_id=product.id,
-                             direction="buy", quantity=quantity, price=trade_price,
-                             amount=amount, commission=commission, realized_pnl=realized))
-                pos = (db.query(Position)
-                       .filter(Position.user_id == order.user_id, Position.product_id == product.id)
-                       .with_for_update().first())
-                if not pos:
-                    from datetime import datetime as _dt
-                    db.add(Position(user_id=order.user_id, product_id=product.id,
-                                    quantity=quantity, principal=amount,
-                                    commission_paid=commission, first_bought_at=_dt.now()))
-                else:
-                    pos.quantity = round(pos.quantity + quantity, 4)
-                    pos.principal = round(pos.principal + amount, 2)
-                    pos.commission_paid = round(pos.commission_paid + commission, 2)
+            # 放行即成交：与买入侧完全一致的四件套口径
+            # （①状态filled ②实时价live_price ③User行锁后扣款 ④整手lots×100）
+            from app.services import quant as _quant
+            from app.core.config import settings as _settings
+            trade_price = _quant.live_price(product.code, product.product_type, product.latest_price)
+            # 整手换算：按金额可买手数（与买入 lots×100 同口径）
+            amount = round(order.amount, 2)
+            _lots = max(1, int(amount // (100 * trade_price)))
+            amount = round(_lots * 100 * trade_price, 2)
+            broker_fee = max(round(amount * product.commission_rate, 2), _settings.BROKER_FEE_MIN)
+            transfer_fee = round(amount * _settings.TRANSFER_FEE_RATE, 2)
+            commission = round(broker_fee + transfer_fee, 2)
+            quantity = float(_lots * 100)
+            realized = 0.0
+            buyer = (db.query(User).filter(User.id == order.user_id)
+                     .with_for_update().first())  # User行锁（与买入侧同款，并发余额保护）
+            if buyer and buyer.balance >= amount + commission - 1e-6:
+                buyer.balance = round(buyer.balance - amount - commission, 2)
+            db.add(Trade(order_id=order.id, user_id=order.user_id, product_id=product.id,
+                         direction="buy", quantity=quantity, price=trade_price,
+                         amount=amount, commission=commission, realized_pnl=realized))
+            order.status = "filled"  # 成交后状态（与买入侧一致，订单历史口径统一）
+            pos = (db.query(Position)
+                   .filter(Position.user_id == order.user_id, Position.product_id == product.id)
+                   .with_for_update().first())
+            if not pos:
+                from datetime import datetime as _dt
+                db.add(Position(user_id=order.user_id, product_id=product.id,
+                                quantity=quantity, principal=amount,
+                                commission_paid=commission, first_bought_at=_dt.now()))
+            else:
+                pos.quantity = round(pos.quantity + quantity, 4)
+                pos.principal = round(pos.principal + amount, 2)
+                pos.commission_paid = round(pos.commission_paid + commission, 2)
     elif order:
         order.status = "rejected"  # 维持拦截留痕，不成交
 

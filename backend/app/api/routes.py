@@ -56,6 +56,15 @@ def list_products(search: str = "", type: str = "", limit: int = 60,  # limit �
     ]
 
 
+def _audit_detail(detail: dict, cap: int = 800) -> dict:
+    """审计 detail JSON 限大小：超长字段截断（防大对象入库膨胀）。"""
+    import json as _json
+    raw = _json.dumps(detail, ensure_ascii=False, default=str)
+    if len(raw) <= cap:
+        return detail
+    return {"truncated": True, "preview": raw[:cap]}
+
+
 def score_to_level(score: int) -> int:
     """10 级细分：得分 10-100 → C1-C10（每 10 分一档）。"""
     import math

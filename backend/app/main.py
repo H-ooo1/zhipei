@@ -141,9 +141,17 @@ def on_startup():
     start_price_refresher()
 
 
-@app.get("/api/health", summary="健康检查")
+@app.get("/api/health", summary="健康检查（含数据库探活）")
 def health():
-    return {"status": "ok", "app": settings.app_name}
+    _db_ok = True
+    try:
+        from sqlalchemy import text
+        from app.core.database import engine
+        with engine.connect() as _conn:
+            _conn.execute(text("SELECT 1"))
+    except Exception:
+        _db_ok = False
+    return {"status": "ok" if _db_ok else "degraded", "database": _db_ok, "app": settings.app_name}
 
 
 

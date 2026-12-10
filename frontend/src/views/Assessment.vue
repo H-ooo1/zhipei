@@ -80,7 +80,7 @@
           结合您的历史交易行为，模型预测等级
           <b>{{ modelResult.risk_label }}</b>
           <span v-if="modelResult.model_level !== result.risk_level" class="model-diff">
-            （与问卷存在偏差，交易时以模型修正后等级为准）
+            （与问卷存在偏差，模型结果仅作参考，交易判定以问卷等级为准）
           </span>
           <span v-else>（与问卷一致）</span>
         </p>

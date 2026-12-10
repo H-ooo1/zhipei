@@ -42,14 +42,18 @@ api.interceptors.request.use((config) => {
 })
 
 // 401 统一处理：清会话并跳登录
+// 响应拦截器（合并版）：401 跳登录 + 非 401 错误广播（App.vue 统一 toast）
 api.interceptors.response.use(
   (resp) => resp,
   (error) => {
-    if (error.response?.status === 401) {
+    const status = error.response?.status
+    if (status === 401) {
       clearSession()
-      if (!location.pathname.startsWith('/login')) {
-        location.href = '/login'
-      }
+      if (!location.pathname.startsWith('/login')) location.href = '/login'
+    } else if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('api-error', {
+        detail: { status, message: error.response?.data?.detail || `请求失败${status ? '（' + status + '）' : '，网络异常'}` },
+      }))
     }
     return Promise.reject(error)
   },
@@ -58,15 +62,4 @@ api.interceptors.response.use(
 export default api
 
 // 响应错误广播（401 已由上方处理为跳登录；其余错误统一提示）
-api.interceptors.response.use(
-  (r) => r,
-  (e) => {
-    const status = e.response?.status
-    if (status !== 401 && typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('api-error', {
-        detail: { status, message: e.response?.data?.detail || `请求失败${status ? '（' + status + '）' : '，网络异常'}` },
-      }))
-    }
-    return Promise.reject(e)
-  },
-)
+
