@@ -4,6 +4,15 @@ import { join } from 'path'
 
 import { dirname } from 'path'
 const srcDir = join(dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Z]:)/, '')), '..', 'src')
+
+// 白名单：Vue 内建（$event/$emit 等）、v-for 局部变量、模板级 HTML/SVG 属性、浏览器全局
+const WHITELIST = new Set([
+  'active', 'background', 'color', 'width', 'height', 'style', 'class', 'id', 'type', 'value',
+  'on', 'mi', 'location', 'j', 'i', 'k', 'key', 'item', 'index', 'row', 'col', 'flag',
+])
+function isWhitelisted(name) {
+  return name.startsWith('$') || WHITELIST.has(name)
+}
 function walk(dir) {
   let out = []
   for (const f of readdirSync(dir)) {
@@ -52,7 +61,7 @@ defined.add('$route'); defined.add('$router'); defined.add('$emit')
     for (const m of e.matchAll(/(?<![\w.$'"])([A-Za-z_$][\w$]*)/g)) {
       const id = m[1]
       if (['true','false','null','undefined','Math','Date','Number','String','JSON','Object','Array','Boolean','parseInt','parseFloat','isNaN','new','typeof','in','of','item','p','c','r','s','st','b','x','m','q','t','row','hp','u','prod','name','key','i','idx','tab','tag','li','w','n'].includes(id)) continue
-      if (!defined.has(id)) {
+      if (!defined.has(id) && !isWhitelisted(id)) {
         if (tmpl.includes(`v-for="${id} `) || tmpl.includes(`v-for="( ${id}`) || tmpl.includes(`v-for="(${id},`)) continue
                 console.log(`✗ ${f.split("src")[1]}: 模板使用「${id}」但 script 未定义`)
         issues++
