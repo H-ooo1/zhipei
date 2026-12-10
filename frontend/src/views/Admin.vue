@@ -2,7 +2,7 @@
   <div class="grid">
     <div class="card">
       <h2>待人工复核队列 <span class="count">（{{ queue.length }} 条）</span></h2>
-      <p class="tip">超风险两级被拦截的订单在此人工处置：放行或维持拦截，全程留痕。</p>
+      <p class="tip">超风险两级被拦截的订单在此人工处置：放行或维持拦截，全程留痕。<b>放行 ≠ 自动成交</b>——放行仅恢复该用户的下单资格，用户需重新提交订单（走完整适配流程）才会成交。</p>
       <p v-if="!queue.length" class="empty">队列为空，暂无待复核订单。</p>
       <div class="queue-scroll">
       <div v-for="item in queue" :key="item.task_id" class="queue-item">
