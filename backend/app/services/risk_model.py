@@ -41,10 +41,10 @@ def _features(answers: dict, trade_count: int, over_risk_count: int) -> list[flo
                     continue
         return 3.0  # 缺答取中间值
 
-    # 兼容 "q1".."q5" 与 "0".."4" 两种键名
+    # 统一键名 q1-q5（全系统唯一口径）
     vals = [
-        num("q1", "0"), num("q2", "1"), num("q3", "2"),
-        num("q4", "3"), num("q5", "4"),
+        num("q1"), num("q2"), num("q3"),
+        num("q4"), num("q5"),
     ]
     return vals + [float(max(trade_count, 0)), float(max(over_risk_count, 0))]
 

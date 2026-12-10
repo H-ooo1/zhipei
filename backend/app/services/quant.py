@@ -194,8 +194,13 @@ class SourceBreaker:
 
     def __init__(self):
         self._state: dict[str, dict] = {}
+        self._lock = threading.Lock()  # 熔断状态并发保护（与 RateLimiter._lock 同思路）
 
     def can_use(self, source: str) -> bool:
+        with self._lock:
+            return self._can_use_locked(source)
+
+    def _can_use_locked(self, source: str) -> bool:
         st = self._state.get(source)
         if not st:
             return True
@@ -204,10 +209,18 @@ class SourceBreaker:
         return True
 
     def record_ok(self, source: str) -> None:
+        with self._lock:
+            self._record_ok_locked(source)
+
+    def _record_ok_locked(self, source: str) -> None:
         self._state.pop(source, None)
         RATE.reward()  # 成功 → 连续成功计数（基准间隔缓慢回落）
 
     def record_fail(self, source: str) -> None:
+        with self._lock:
+            self._record_fail_locked(source)
+
+    def _record_fail_locked(self, source: str) -> None:
         RATE.penalize()  # 被拒 → 全局基准间隔拉长（示弱存活）
         st = self._state.setdefault(source, {"fails": 0, "open_until": None, "step": 0, "last_err": None})
         st["fails"] += 1
@@ -327,7 +340,8 @@ def _synthetic_kline(code: str, n: int = 120, kind: str = "day") -> list[dict]:
 
 
 def _resample_kline(bars: list[dict], kind: str) -> list[dict]:
-    """日K聚合为周K/月K（开=首日开，收=末日收，高/低取极值，量累加）。"""
+    """日K聚合为周K/月K（开=首日开，收=末日收，高/低取极值，量累加）。先按日期升序排序再分组（防上游乱序）。"""
+    bars = sorted(bars, key=lambda b: b["date"])
     groups: dict[str, dict] = {}
     order: list[str] = []
     for b in bars:
@@ -382,12 +396,13 @@ def _kline_db_upsert(code: str, bars: list[dict]) -> None:
 
         params = [{"c": code, "d": b["date"], "o": b["open"], "h": b["high"],
                    "l": b["low"], "cl": b["close"], "v": b["volume"]} for b in bars]
-        with engine.begin() as conn:
-            conn.execute(text(
-                "INSERT INTO kline_daily (code, date, open, high, low, close, volume) "
+        _sql = ("INSERT INTO kline_daily (code, date, open, high, low, close, volume) "
                 "VALUES (:c, :d, :o, :h, :l, :cl, :v) "
                 "ON DUPLICATE KEY UPDATE open=VALUES(open), high=VALUES(high), "
-                "low=VALUES(low), close=VALUES(close), volume=VALUES(volume)"), params)
+                "low=VALUES(low), close=VALUES(close), volume=VALUES(volume)")
+        with engine.begin() as conn:
+            for i in range(0, len(params), 200):  # 分批写入（防参数包过大）
+                conn.execute(text(_sql), params[i:i + 200])
     except Exception as exc:
         logger.warning("K线落库失败 %s: %s", code, exc)
 
