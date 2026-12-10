@@ -179,6 +179,8 @@ CREATE TABLE IF NOT EXISTS price_alerts (
   product_id   BIGINT NOT NULL,
   direction    VARCHAR(10) NOT NULL COMMENT 'above=涨破 / below=跌破',
   target_price DECIMAL(18,4) NOT NULL,
+  active       TINYINT NOT NULL DEFAULT 1 COMMENT '1=监控中 / 0=已触发',
+  triggered_at DATETIME NULL COMMENT '首次触发时间（留痕）',
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_alert_user (user_id)
 ) ENGINE=InnoDB;

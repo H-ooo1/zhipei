@@ -50,14 +50,25 @@ def _fetch_akshare(code: str, product_type: str) -> list[float] | None:
         return None
 
 
-def _synthetic_walk(code: str, days: int = 244) -> list[float]:
-    """降级用：以产品代码为种子的确定性随机游走（同一代码每次结果一致）。"""
+def _synthetic_walk(code: str, days: int = 244, product_type: str | None = None) -> list[float]:
+    """降级用：以产品代码为种子的确定性随机游走（同一代码每次结果一致）。
+
+    波动/漂移按品类区分：货基极低波、债基低波、股票/ETF 标准波——降级态风险画像不至于严重失真。
+    模拟数据，不代表真实走势。
+    """
     import random
 
+    _type = (product_type or "").lower()
+    if "money" in _type:
+        drift, vol = 0.00002, 0.0003   # 货基：极低波
+    elif "bond" in _type:
+        drift, vol = 0.00008, 0.003    # 债基：低波
+    else:
+        drift, vol = 0.0002, 0.015     # 股票/ETF/混合：标准波
     rng = random.Random(f"zhipei-{code}")
     price, closes = 100.0, []
     for _ in range(days):
-        price *= math.exp(rng.gauss(0.0002, 0.015))
+        price *= math.exp(rng.gauss(drift, vol))
         closes.append(round(price, 4))
     return closes
 
@@ -71,7 +82,7 @@ def _get_closes(code: str, product_type: str) -> tuple[list[float], str]:
     closes = _fetch_akshare(code, product_type)
     source = "akshare（东方财富真实行情）"
     if closes is None:
-        closes = _synthetic_walk(code)
+        closes = _synthetic_walk(code, product_type=product_type)
         source = "offline_sim（行情源不可用，降级为模拟行情）"
     _cache[code] = (now, closes)
     return closes, source
@@ -103,6 +114,7 @@ def compute_indicators(closes: list[float]) -> dict:
         "max_drawdown": round(max_drawdown, 4),
         "sharpe": round(sharpe, 2),
         "usable": True,
+        "low_sample": len(closes) < 60,  # 样本不足60根：年化口径被放大，指标仅供参考
     }
 
 
@@ -671,7 +683,9 @@ def _stale_sector_fallback() -> dict:
     stale = _sector_cache.get("industry") or _sector_cache.get("sina_industry")
     if stale:
         rows = stale[1]
-        return {"available": True, "top_gainers": rows[:20], "top_losers": rows[-20:][::-1],
+        _gainers = sorted(rows, key=lambda r: r["change_pct"], reverse=True)[:20]
+        _losers = sorted(rows, key=lambda r: r["change_pct"])[:20]
+        return {"available": True, "top_gainers": _gainers, "top_losers": _losers,
                 "all": rows, "source": "sina", "stale_since": stale[0].isoformat(),
                 "message": f"实时源暂不可用，展示最近一次数据（{stale[0].strftime('%m-%d %H:%M')}）"}
     return {"available": False, "top_gainers": [], "top_losers": [], "all": [],
@@ -685,7 +699,9 @@ def board_sectors() -> dict:
         sina = sina_sectors()
         if sina["available"]:
             rows = sina["all"]
-            return {"available": True, "top_gainers": rows[:20], "top_losers": rows[-20:][::-1],
+            _gainers = sorted(rows, key=lambda r: r["change_pct"], reverse=True)[:20]
+            _losers = sorted(rows, key=lambda r: r["change_pct"])[:20]
+            return {"available": True, "top_gainers": _gainers, "top_losers": _losers,
                     "all": rows, "source": "sina"}
         return _stale_sector_fallback()
     hit = _sector_cache.get("industry")
@@ -708,7 +724,9 @@ def board_sectors() -> dict:
         sina = sina_sectors()
         if sina["available"]:
             rows = sina["all"]
-            return {"available": True, "top_gainers": rows[:20], "top_losers": rows[-20:][::-1],
+            _gainers = sorted(rows, key=lambda r: r["change_pct"], reverse=True)[:20]
+            _losers = sorted(rows, key=lambda r: r["change_pct"])[:20]
+            return {"available": True, "top_gainers": _gainers, "top_losers": _losers,
                     "all": rows, "source": "sina"}
         return _stale_sector_fallback()
 

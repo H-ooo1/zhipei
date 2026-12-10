@@ -95,6 +95,14 @@ def submit_assessment(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    # 当日冷却：同一天重复提交 → 拒绝（防反复答题把等级刷高再买高风险产品的套利）
+    import datetime as _dt
+    _day_start = _dt.datetime.combine(_dt.date.today(), _dt.time.min)
+    _today_last = (db.query(RiskAssessment)
+                   .filter(RiskAssessment.user_id == user.id, RiskAssessment.assessed_at >= _day_start)
+                   .order_by(RiskAssessment.assessed_at.desc()).first())
+    if _today_last:
+        raise HTTPException(429, "今日已完成风险测评，等级以最近一次为准。测评等级提升需时间沉淀，请明日再来")
     level = score_to_level(body.score)
     rec = RiskAssessment(
         user_id=user.id,
@@ -211,7 +219,7 @@ def adaptation_check(
         commission = round(broker_fee + transfer_fee, 2)  # Trade.commission = 交易总成本
         # 资金校验：现金余额须覆盖 本金+全部费用（不足 → 拒单，教育点：仓位管理）
         total_cost = round(body_amount + commission, 2)
-        if getattr(user, "balance", ACCOUNT_INITIAL_CASH) < total_cost:
+        if getattr(user, "balance", ACCOUNT_INITIAL_CASH) < total_cost - 1e-6 - 1e-6:  # 浮点容差（避免账面刚好够判不足）
             order.status = "rejected"
             db.add(AuditLog(user_id=user.id, action="place_order",
                             detail={"rejected_by": "insufficient_balance",
@@ -327,10 +335,30 @@ def list_alerts(user: User = Depends(get_current_user), db: Session = Depends(ge
     out = []
     alert_prices = quant.live_prices([p.code for _, p in alerts],
                                      {p.code: p.latest_price for _, p in alerts})
+    _changed = False
     for a, p in alerts:
-        price = alert_prices.get(p.code, p.latest_price)
+        price = alert_prices.get(p.code)
+        if not price or price <= 0:
+            # 停牌/无有效报价（含降级价缺失）→ 不参与触发判断，标注行情暂缺
+            out.append({
+                "id": a.id, "code": p.code, "name": p.name,
+                "direction": a.direction, "target_price": a.target_price,
+                "current_price": None, "hit": False, "active": a.active,
+                "triggered_at": a.triggered_at.strftime("%m-%d %H:%M") if a.triggered_at else None,
+                "quote_status": "unavailable",
+            })
+            continue
         hit = (a.direction == "above" and price >= a.target_price) or \
               (a.direction == "below" and price <= a.target_price)
+        # 首次触发 → 回写留痕（触发时间+置inactive+审计），价格回落不会"假装没触发过"
+        if hit and a.active:
+            from app.models import AuditLog
+            a.triggered_at = datetime.now()
+            a.active = False
+            db.add(AuditLog(user_id=a.user_id, action="alert_triggered",
+                            detail={"product_id": a.product_id, "direction": a.direction,
+                                    "target_price": a.target_price, "price": price}))
+            _changed = True
         out.append({
             "id": a.id, "code": p.code, "name": p.name,
             "direction": a.direction, "target_price": a.target_price,
@@ -338,6 +366,8 @@ def list_alerts(user: User = Depends(get_current_user), db: Session = Depends(ge
             "active": a.active,
             "triggered_at": a.triggered_at.strftime("%m-%d %H:%M") if a.triggered_at else None,
         })
+    if _changed:
+        db.commit()
     return out
 
 
@@ -346,6 +376,10 @@ def add_alert(body: AlertIn, user: User = Depends(get_current_user), db: Session
     a = PriceAlert(user_id=user.id, product_id=body.product_id,
                    direction=body.direction, target_price=body.target_price)
     db.add(a)
+    db.flush()
+    db.add(AuditLog(user_id=user.id, action="alert_created",
+                    detail={"product_id": body.product_id, "direction": body.direction,
+                            "target_price": body.target_price}))
     db.commit()
     return {"ok": True, "id": a.id}
 
@@ -356,6 +390,8 @@ def del_alert(alert_id: int, user: User = Depends(get_current_user), db: Session
     if not a or a.user_id != user.id:
         raise HTTPException(404, "预警不存在")
     db.delete(a)
+    db.add(AuditLog(user_id=user.id, action="alert_deleted",
+                    detail={"alert_id": alert_id, "product_id": a.product_id}))
     db.commit()
     return {"ok": True}
 
@@ -370,6 +406,9 @@ def set_group(item_id: int, body: GroupIn, user: User = Depends(get_current_user
     if not item or item.user_id != user.id:
         raise HTTPException(404, "自选不存在")
     item.group = body.group
+    db.commit()
+    db.add(AuditLog(user_id=user.id, action="watchlist_group_change",
+                    detail={"item_id": item_id, "group": body.group}))
     db.commit()
     return {"ok": True}
 
@@ -618,7 +657,7 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
     # 回填会把已实现费用算进剩余持仓的 total_fee，导致含费盈亏被高估（审计意见④）
     position.realized_pnl = round(position.realized_pnl + realized, 2)
     # 全部卖出 → 删除持仓记录（避免 0 股残留行）
-    if position.quantity <= 1e-9:
+    if position.quantity <= 0.01:  # 浮点残值（<1股）直接清零删除，避免零股残留参与汇总
         db.delete(position)
     # 卖出回款入账：卖出市值 - 卖出佣金（盈亏已含在市值里）
     if hasattr(user, "balance"):
