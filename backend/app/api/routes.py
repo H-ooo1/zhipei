@@ -68,10 +68,11 @@ class AssessmentIn(BaseModel):
 
     @model_validator(mode="after")
     def _check_answers(self):
-        if len(self.answers) != 5:
-            raise ValueError(f"问卷固定 5 题，实际提交 {len(self.answers)} 题")
-        if not all(k.startswith("q") and k[1:].isdigit() and 1 <= int(k[1:]) <= 5 for k in self.answers):
-            raise ValueError("题目键名必须为 q1-q5")
+        # 问卷固定 10 题，键为数字索引 "0".."9"（与前端 Assessment.vue 完全一致）
+        if len(self.answers) != 10:
+            raise ValueError(f"问卷固定 10 题，实际提交 {len(self.answers)} 题")
+        if not all(k.isdigit() and 0 <= int(k) <= 9 for k in self.answers):
+            raise ValueError("题目键名必须为 0-9")
         for q, v in self.answers.items():
             if not (1 <= int(v) <= 5):
                 raise ValueError(f"选项越界：{q}={v}（合法范围 1-5）")
@@ -106,7 +107,7 @@ def submit_assessment(
                    .order_by(RiskAssessment.assessed_at.desc()).first())
     if _today_last:
         raise HTTPException(429, "今日已完成风险测评，等级以最近一次为准。测评等级提升需时间沉淀，请明日再来")
-    # 服务端复算总分（对齐前端公式 Σ(选项×2)）——前端传值不再可信，防止改包改等级
+    # 服务端复算总分（对齐前端公式 Σ(选项×2)，10题满分100 → C1-C10 全可达）——前端传值不再可信
     _recomputed = sum(body.answers.values()) * 2
     level = score_to_level(_recomputed)
     rec = RiskAssessment(
@@ -118,11 +119,16 @@ def submit_assessment(
     )
     db.add(rec)
     db.flush()
-    # 模型印证（可选增强）：记录模型预测等级，最终采用口径 = 问卷等级（模型仅作参考）
-    _model_level = risk_model.predict_level(body.answers)
+    # 模型印证（可选增强）：行为特征用真实统计（交易次数/超风险尝试次数），最终采用口径 = 问卷等级
+    _trade_count = (db.query(Trade).filter(Trade.user_id == user.id).count())
+    _over_risk = (db.query(AdaptationCheck)
+                  .filter(AdaptationCheck.user_id == user.id, AdaptationCheck.decision != "allow")
+                  .count())
+    _model_level = risk_model.predict_level(body.answers, _trade_count, _over_risk)
     db.add(AuditLog(user_id=user.id, action="submit_assessment",
                     detail={"score": _recomputed, "risk_level": level,
                             "model_level": _model_level,
+                            "trade_count": _trade_count, "over_risk_count": _over_risk,
                             "adopted": "questionnaire"}))
     db.commit()
     return {"assessment_id": rec.id, "risk_level": level,
@@ -226,9 +232,12 @@ def adaptation_check(
         broker_fee = max(round(body_amount * product.commission_rate, 2), settings.BROKER_FEE_MIN)
         transfer_fee = round(body_amount * settings.TRANSFER_FEE_RATE, 2)
         commission = round(broker_fee + transfer_fee, 2)  # Trade.commission = 交易总成本
+        # 行级锁重查用户（并发下单防余额重复扣减——与卖出侧同款保护）
+        user_locked = (db.query(User).filter(User.id == user.id).with_for_update().first())
         # 资金校验：现金余额须覆盖 本金+全部费用（不足 → 拒单，教育点：仓位管理）
         total_cost = round(body_amount + commission, 2)
-        if getattr(user, "balance", ACCOUNT_INITIAL_CASH) < total_cost - 1e-6 - 1e-6:  # 浮点容差（避免账面刚好够判不足）
+        _bal = (user_locked.balance if user_locked else getattr(user, "balance", ACCOUNT_INITIAL_CASH))
+        if _bal < total_cost - 1e-6:  # 浮点容差（避免账面刚好够判不足）
             order.status = "rejected"
             db.add(AuditLog(user_id=user.id, action="place_order",
                             detail={"rejected_by": "insufficient_balance",
@@ -236,7 +245,7 @@ def adaptation_check(
                                     "product_id": product.id, "amount": body_amount, "lots": body.lots}))
             db.commit()
             raise HTTPException(400, f"现金余额不足：需 {total_cost:.2f} 元（含佣金），可用 {user.balance:.2f} 元")
-        user.balance = round(user.balance - total_cost, 2)
+        (user_locked or user).balance = round((user_locked or user).balance - total_cost, 2)
         order.status = "filled"
         quantity = body_shares
         db.add(Trade(order_id=order.id, user_id=user.id, product_id=product.id,
@@ -673,7 +682,7 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
     user_locked = (db.query(User).filter(User.id == user.id).with_for_update().first())
     # 卖出回款入账：卖出市值 - 卖出佣金（盈亏已含在市值里）
     if hasattr(user, "balance"):
-        user.balance = round(user.balance + sell_amount - commission, 2)
+        (user_locked or user).balance = round((user_locked or user).balance + sell_amount - commission, 2)
 
     db.add(AuditLog(user_id=user.id, action="sell",
                     detail={"product": product.code, "quantity": qty,

@@ -59,8 +59,7 @@ def test_admin_route_requires_reviewer(user_a):
     assert r.status_code in (403, 401)
 
 
-def test_health_open():
-    """健康检查开放访问。"""
-    import httpx
-    r = httpx.get("http://127.0.0.1:8000/api/health", trust_env=False, timeout=8)
+def test_health_open(client):
+    """健康检查开放访问（进程内 TestClient，不依赖运行中服务）。"""
+    r = client.get("/api/health")
     assert r.status_code == 200

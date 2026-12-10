@@ -41,10 +41,10 @@ def _features(answers: dict, trade_count: int, over_risk_count: int) -> list[flo
                     continue
         return 3.0  # 缺答取中间值
 
-    # 统一键名 q1-q5（全系统唯一口径）
+    # 问卷 10 题（键 "0".."9"），模型特征取前 5 题（训练口径 a1-a5）
     vals = [
-        num("q1"), num("q2"), num("q3"),
-        num("q4"), num("q5"),
+        num("0"), num("1"), num("2"),
+        num("3"), num("4"),
     ]
     return vals + [float(max(trade_count, 0)), float(max(over_risk_count, 0))]
 

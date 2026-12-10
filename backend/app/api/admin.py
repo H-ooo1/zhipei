@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.core.config import ACCOUNT_INITIAL_CASH
 from app.core.database import get_db
-from app.models import AdaptationCheck, AuditLog, Order, Product, ReviewTask, User, risk_label
+from app.models import AdaptationCheck, AuditLog, Order, Product, ReviewTask, RiskAssessment, User, risk_label
 
 router = APIRouter(prefix="/api/admin", tags=["管理端"])
 
@@ -149,7 +149,9 @@ def class_overview(reviewer: User = Depends(require_reviewer), db: Session = Dep
         trades_n = db.query(Trade).filter(Trade.user_id == u.id).count()
         students.append({
             "user": f"学员{u.id:03d}",  # 匿名化
-            "level": u.risk_level if hasattr(u, "risk_level") else None,
+            "level": (lambda ra: ra.risk_level if ra else None)(
+                db.query(RiskAssessment).filter(RiskAssessment.user_id == u.id)
+                .order_by(RiskAssessment.assessed_at.desc()).first()),
             "total_assets": round(total, 2), "pnl": pnl, "pnl_pct": pnl_pct,
             "holdings": len(positions), "trades": trades_n,
             "checks": checks, "blocks": blocks,
