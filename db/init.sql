@@ -91,6 +91,9 @@ CREATE TABLE IF NOT EXISTS trades (
   INDEX idx_t_order (order_id)
 ) ENGINE=InnoDB;
 
+-- positions 防重（同用户同标的一行）：init.sql 阶段用独立索引名
+
+
 -- 持仓（费用揭示核心表）
 CREATE TABLE IF NOT EXISTS positions (
   id             BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -182,7 +185,8 @@ CREATE TABLE IF NOT EXISTS price_alerts (
   active       TINYINT NOT NULL DEFAULT 1 COMMENT '1=监控中 / 0=已触发',
   triggered_at DATETIME NULL COMMENT '首次触发时间（留痕）',
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_alert_user (user_id)
+  INDEX idx_alert_user (user_id),
+  UNIQUE KEY uk_alert_user_product (user_id, product_id)
 ) ENGINE=InnoDB;
 
 -- 日K历史缓存（ORM: models.py KlineDaily）

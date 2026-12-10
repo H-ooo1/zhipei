@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, BigInteger, DateTime, Enum, Float, Integer, JSON, String, Text, func
+from sqlalchemy import UniqueConstraint, Boolean, BigInteger, DateTime, Enum, Float, Integer, JSON, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -139,6 +139,8 @@ class Position(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
 
+    __table_args__ = (UniqueConstraint("user_id", "product_id", name="uk_pos_user_product"),)
+
 class ReviewTask(Base):
     """人工复核任务（管理端处理队列）"""
 
@@ -166,6 +168,8 @@ class WatchlistItem(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+    __table_args__ = (UniqueConstraint("user_id", "product_id", name="uk_wl_user_product"),)
+
 class PriceAlert(Base):
     """价格预警（自选标的目标价提醒）"""
 
@@ -180,6 +184,8 @@ class PriceAlert(Base):
     triggered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
+
+    __table_args__ = (UniqueConstraint("user_id", "product_id", name="uk_alert_user_product"),)
 
 class AuditLog(Base):
     """审计日志"""

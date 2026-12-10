@@ -39,19 +39,21 @@ AMOUNTS = [500, 1000, 2000, 3000, 5000]
 
 
 def make_answers(pref: int) -> dict:
-    """按偏好生成十题作答（0-4 索引），带轻微抖动。"""
-    base = pref - 1
-    return {str(i): max(0, min(4, base + random.choice([-1, 0, 0, 1]))) for i in range(10)}
+    """按偏好生成 5 题作答（键名 q1-q5，选项 1-5）——与线上接口完全同口径。"""
+    import random
+    base = pref
+    return {f"q{i}": max(1, min(5, base + random.choice([-1, 0, 0, 1]))) for i in range(1, 6)}
 
 
 def score_of(answers: dict) -> int:
-    return sum(v * 10 for v in answers.values())  # 与线上公式一致：总分 10-100
+    # 复用线上评分公式：Σ(选项×2)（routes.submit_assessment 同款）
+    return sum(v * 2 for v in answers.values())
 
 
 def level_of(score: int) -> int:
+    # 复用线上等级映射：score/10 → C1-C5（10-50 分）
     import math
-
-    return min(10, max(1, math.ceil(score / 10)))
+    return min(5, max(1, math.ceil(score / 10)))
 
 
 def seed_user(db, username, nickname, is_reviewer, pref, style):
@@ -72,12 +74,11 @@ def seed_user(db, username, nickname, is_reviewer, pref, style):
     products = db.execute(select(Product)).scalars().all()
     rng = random.Random(username)
 
-        for _ in range(rng.randint(3, 6)):
-            product = rng.choice(products)
-            # 演示数据的买卖配对偏好：保守用户多买低风险，激进用户敢碰高波动
-            candidates = [p for p in products
-                          if abs(p.risk_level * 2 - 1 - level) <= 6]
-            product = rng.choice(candidates or products)
+    for _ in range(rng.randint(3, 6)):
+        # 演示数据的买卖配对偏好：保守用户多买低风险，激进用户敢碰高波动（先按等级过滤，空则降级低风险池）
+        candidates = [p for p in products
+                      if abs(p.risk_level * 2 - 1 - level) <= 6]
+        product = rng.choice(candidates or [p for p in products if p.risk_level <= 2] or products)
         amount = rng.choice(AMOUNTS)
         result = check_adaptation(level, product.risk_level)
 
@@ -91,12 +92,17 @@ def seed_user(db, username, nickname, is_reviewer, pref, style):
         db.add(order)
         db.flush()
 
-        commission = round(amount * product.commission_rate, 2)
+        # 线上费用模型：佣金（费率，下限5元）+ 过户费 0.001%（双边）
+        broker_fee = max(round(amount * product.commission_rate, 2), 5.0)
+        transfer_fee = round(amount * 0.00001, 2)
+        commission = round(broker_fee + transfer_fee, 2)
         quantity = round(amount / product.latest_price, 4)
         if result.decision in ("allow", "warn"):
             db.add(Trade(order_id=order.id, user_id=user.id, product_id=product.id,
                          quantity=quantity, price=product.latest_price,
                          amount=amount, commission=commission))
+            # 扣减账户余额（本金+费用）——与线上成交口径一致
+            user.balance = round(user.balance - amount - commission, 2)
             position = db.execute(
                 select(Position).where(Position.user_id == user.id,
                                        Position.product_id == product.id)
