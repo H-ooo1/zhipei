@@ -35,10 +35,13 @@
       <RouterView />
     </template>
   </main>
+  <transition name="fade">
+    <div v-if="apiErr" class="api-err-toast">{{ apiErr }}</div>
+  </transition>
 </template>
 
 <script setup>
-import { ref, onErrorCaptured } from 'vue'
+import { ref, onMounted } from 'vue'
 
 const crashed = ref(false)
 const errMsg = ref('')
@@ -59,6 +62,14 @@ import { theme, toggleTheme } from './theme'
 
 const router = useRouter()
 const user = ref(getStoredUser())
+// 全局 API 错误提示（统一 toast，覆盖所有页面）
+const apiErr = ref('')
+let _errTimer = null
+window.addEventListener('api-error', (e) => {
+  apiErr.value = e.detail?.message || '请求失败'
+  clearTimeout(_errTimer)
+  _errTimer = setTimeout(() => (apiErr.value = ''), 3000)
+})
 // 监听登录成功后的跳转，刷新导航栏状态
 router.afterEach(() => { user.value = getStoredUser() })
 
@@ -85,6 +96,11 @@ body { font-family: 'Microsoft YaHei', system-ui, sans-serif; background: var(--
 .login-link { font-size: 14px; color: var(--nav-fg); text-decoration: none; }
 .theme-btn { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 14px; }
 .page { max-width: 1360px; margin: 24px auto; padding: 0 20px; }
+.api-err-toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 999;
+  background: #fff3f3; color: #c0392b; border: 1px solid #e5b1b1; padding: 9px 18px; border-radius: 9px;
+  font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.fade-enter-active, .fade-leave-active { transition: opacity .25s; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
 </style>
 
 <style scoped>
@@ -93,4 +109,9 @@ body { font-family: 'Microsoft YaHei', system-ui, sans-serif; background: var(--
 .crash-title { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
 .crash-msg { font-size: 13px; color: var(--text-3); margin-bottom: 18px; }
 .crash-btn { background: var(--btn-blue); color: #fff; border: 0; border-radius: 8px; padding: 10px 24px; cursor: pointer; }
+.api-err-toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 999;
+  background: #fff3f3; color: #c0392b; border: 1px solid #e5b1b1; padding: 9px 18px; border-radius: 9px;
+  font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.fade-enter-active, .fade-leave-active { transition: opacity .25s; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
 </style>

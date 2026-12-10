@@ -30,6 +30,8 @@ export function clearSession() {
   localStorage.removeItem(USER_KEY)
 }
 
+// 全局错误广播：网络异常/5xx 时派发事件，App.vue 统一显示提示（覆盖所有页面）
+const _origCreate = axios.create
 const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE || "/api", timeout: 30000 })  // 全局30s硬超时，防悬挂
 
 // 请求自动携带 Token
@@ -54,3 +56,17 @@ api.interceptors.response.use(
 )
 
 export default api
+
+// 响应错误广播（401 已由上方处理为跳登录；其余错误统一提示）
+api.interceptors.response.use(
+  (r) => r,
+  (e) => {
+    const status = e.response?.status
+    if (status !== 401 && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('api-error', {
+        detail: { status, message: e.response?.data?.detail || `请求失败${status ? '（' + status + '）' : '，网络异常'}` },
+      }))
+    }
+    return Promise.reject(e)
+  },
+)

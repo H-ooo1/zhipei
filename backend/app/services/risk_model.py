@@ -19,7 +19,16 @@ def _load_model():
     path = ARTIFACT_DIR / "model.pkl"
     if not path.exists():
         return None
-    return joblib.load(path)
+    try:
+        return joblib.load(path)
+    except Exception as exc:
+        # 反序列化失败（sklearn 版本不匹配 / 产物损坏）：降级为纯问卷等级，不阻塞主流程
+        import logging
+        logging.getLogger("risk_model").warning(
+            "模型产物加载失败(%s: %s)——降级纯问卷等级。"
+            "模型产物仅由本地 ml/train.py 生成，勿加载外部 pickle；"
+            "如 sklearn 版本变更请重训：python ml/train.py", type(exc).__name__, exc)
+        return None
 
 
 def _features(answers: dict, trade_count: int, over_risk_count: int) -> list[float]:
