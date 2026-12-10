@@ -46,10 +46,12 @@ def _reading_file_save():
         with open(_READING_FILE, "w", encoding="utf-8") as _f:
             json.dump({"date": time.strftime("%Y-%m-%d"), "items": items},
                       _f, ensure_ascii=False)
-      except Exception:
-        pass  # 写失败不影响主流程
+      except Exception as exc:
+        logger.warning("AI 缓存落盘失败(降级): %s: %s", type(exc).__name__, exc)
 
 _reading_file_load()
+
+logger = logging.getLogger("ai_routes")
 
 router = APIRouter(prefix="/api/ai", tags=["AI问答"])
 
@@ -99,8 +101,8 @@ def _load_cache():
                 blob = json.load(_f)
                 _monthly_cache = blob.get("monthly", {})
                 _daily_cache = blob.get("daily", {})
-    except Exception:
-        pass  # 缓存读写失败属预期降级（损坏→下次重新生成），不打日志避免刷屏
+    except Exception as exc:
+        logger.warning("AI 缓存读取失败(降级): %s: %s", type(exc).__name__, exc)
 
 
 def _save_cache():
@@ -109,8 +111,8 @@ def _save_cache():
         with open(_CACHE_FILE, "w", encoding="utf-8") as _f:
             json.dump({"monthly": _monthly_cache, "daily": _daily_cache},
                       _f, ensure_ascii=False)
-    except Exception:
-        pass  # 缓存读写失败属预期降级（损坏→下次重新生成），不打日志避免刷屏
+    except Exception as exc:
+        logger.warning("AI 缓存读取失败(降级): %s: %s", type(exc).__name__, exc)
 
 
 _monthly_cache: dict[str, tuple] = {}
@@ -216,8 +218,8 @@ def _load_review_cache() -> dict:
         if os.path.exists(_REVIEW_CACHE_FILE):
             with open(_REVIEW_CACHE_FILE, encoding="utf-8") as _f:
                 return json.load(_f)
-    except Exception:
-        pass  # 缓存读写失败属预期降级（损坏→下次重新生成），不打日志避免刷屏
+    except Exception as exc:
+        logger.warning("AI 缓存读取失败(降级): %s: %s", type(exc).__name__, exc)
     return {}
 
 
@@ -226,8 +228,8 @@ def _save_review_cache(cache: dict) -> None:
         os.makedirs(os.path.dirname(_REVIEW_CACHE_FILE), exist_ok=True)
         with open(_REVIEW_CACHE_FILE, "w", encoding="utf-8") as _f:
             json.dump(cache, _f, ensure_ascii=False)
-    except Exception:
-        pass  # 缓存读写失败属预期降级（损坏→下次重新生成），不打日志避免刷屏
+    except Exception as exc:
+        logger.warning("AI 缓存读取失败(降级): %s: %s", type(exc).__name__, exc)
 
 
 @router.get("/sell-review/{trade_id}", summary="卖出决策 AI 复盘（按成交记录懒生成+缓存）")

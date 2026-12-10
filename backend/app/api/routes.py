@@ -64,7 +64,7 @@ def score_to_level(score: int) -> int:
 
 class AssessmentIn(BaseModel):
     answers: dict[str, int] = Field(description="问卷原始作答，如 {'q1': 3, 'q2': 5}（每题选项 1-5）")
-    score: int = Field(ge=0, le=100, description="前端计分或后端复算的总分")
+    score: int | None = Field(default=None, ge=0, le=100, description="(已废弃)前端计分——服务端复算为准")
 
     @model_validator(mode="after")
     def _check_answers(self):

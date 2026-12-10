@@ -46,7 +46,18 @@ logging.basicConfig(
 )
 logger = logging.getLogger("zhipei.startup")
 
+
+
 app = FastAPI(title=settings.app_name)
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request, exc):
+    """未预期异常统一兜底：记完整日志（含路径），返回统一错误结构，不泄露堆栈给客户端。"""
+    logger.exception("未处理异常 %s %s: %s", request.method, request.url.path, exc)
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=500, content={
+        "code": "internal_error", "message": "服务内部错误，请稍后重试",
+        "detail": str(exc)[:120], "path": request.url.path})
 
 # 前端开发端口跨域
 app.add_middleware(
