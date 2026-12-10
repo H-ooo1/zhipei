@@ -110,7 +110,7 @@ def ask_ai(question: str, user_level: int | None) -> tuple[str, str]:
         ],
         "temperature": 0.7,
         "max_tokens": 4096,
-        "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
+        "thinking": {"type": "disabled"},  # 教学解释无需深度思考——提速+防免费模型超时（模型不支持时API自动忽略）
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
 
@@ -163,7 +163,7 @@ def generate_monthly_report(ctx: dict) -> tuple[str, str]:
         ],
         "temperature": 0.5,
         "max_tokens": 3000,  # thinking模型思考本身占2000+字符，必须给正文留足配额
-        "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
+        "thinking": {"type": "disabled"},  # 教学解释无需深度思考——提速+防免费模型超时（模型不支持时API自动忽略）
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
     try:
@@ -212,7 +212,7 @@ def generate_daily_comment(ctx: dict) -> tuple[str, str]:
         ],
         "temperature": 0.6,
         "max_tokens": 4096,
-        "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
+        "thinking": {"type": "disabled"},  # 教学解释无需深度思考——提速+防免费模型超时（模型不支持时API自动忽略）
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
     try:
@@ -262,7 +262,7 @@ def generate_explanation(ctx: dict) -> tuple[str, str]:
         "max_tokens": 4096,
         # glm-5.x 系列始终思考且不可关闭：low 档控制思考开销，
         # 思考内容走 delta.reasoning_content，不会被计入正文
-        "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
+        "thinking": {"type": "disabled"},  # 教学解释无需深度思考——提速+防免费模型超时（模型不支持时API自动忽略）
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
 
@@ -339,7 +339,7 @@ def generate_text(user_prompt: str, offline_text: str) -> tuple[str, str]:
         ],
         "temperature": 0.6,
         "max_tokens": 3000,  # thinking模型思考本身占2000+字符，必须给正文留足配额
-        "thinking": {"type": "enabled", "effort": "low"},  # 该模型始终思考，仅支持low/high/max
+        "thinking": {"type": "disabled"},  # 教学解释无需深度思考——提速+防免费模型超时（模型不支持时API自动忽略）
     }
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
     try:
@@ -349,8 +349,8 @@ def generate_text(user_prompt: str, offline_text: str) -> tuple[str, str]:
             with client.stream("POST", settings.llm_base_url + "/chat/completions",
                                json=payload, headers=headers) as resp:
                 for line in resp.iter_lines():
-                    if time.time() - _t0 > 18:  # 流式总时长硬限（read超时只管chunk间隔，流持续吐时永不触发！）
-                        logger.warning("AI流式总时长超18s，中断取已收集文本")
+                    if time.time() - _t0 > 90:  # 流式总时长硬限（免费模型高峰慢，放宽；并发保护靠信号量）
+                        logger.warning("AI流式总时长超90s，中断取已收集文本")
                         break
                     if not line or not line.startswith("data:"):
                         continue
