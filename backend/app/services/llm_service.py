@@ -414,11 +414,11 @@ def watchlist_analysis_text(ctx: dict) -> tuple[str, str]:
     items_brief = "；".join(ctx["items_brief"][:8]) or "无"
     offline = (
         f"【离线模板】自选 {ctx['count']} 只：{items_brief}。"
-        f"组合今日平均涨跌 {ctx['avg_chg']}%。"
+        f"自选 {ctx['count']} 只，平均现价 {ctx['avg_price']} 元（行情快照口径，非涨跌幅）。"
         f"建议关注自选池的风险等级分布，避免全部集中在高波动品种。市场有风险，投资须谨慎。"
     )
     prompt = (
-        f"分析自选组合（{ctx['count']} 只）：{items_brief}。组合今日平均涨跌 {ctx['avg_chg']}%。"
+        f"分析自选组合（{ctx['count']} 只）：{items_brief}。平均现价 {ctx['avg_price']} 元（行情快照口径，非涨跌幅）。"
         f"请点评该自选池的结构特点与一条管理建议。"
     )
     return generate_text(prompt, offline)

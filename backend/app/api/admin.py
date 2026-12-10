@@ -110,15 +110,51 @@ def decide(
     task.reviewed_at = datetime.now()
 
     check = db.get(AdaptationCheck, task.adaptation_check_id)
-    if check:
-        order = db.get(Order, check.order_id)
+    order = db.get(Order, check.order_id) if check else None
+    product = db.get(Product, order.product_id) if order else None
+
+    if body.decision == "approved":
+        from app.models import Position, Trade
         if order:
-            order.status = "accepted" if body.decision == "approved" else "rejected"
+            # 放行即成交：与买入完全一致的成交/扣款/建持仓流程（复核放行是风控豁免，不改变判定规则本身）
+            order.status = "accepted"
+            if product:
+                trade_price = product.latest_price
+                amount = round(order.amount, 2)
+                from app.core.config import settings as _settings
+                broker_fee = max(round(amount * product.commission_rate, 2), _settings.BROKER_FEE_MIN)
+                transfer_fee = round(amount * _settings.TRANSFER_FEE_RATE, 2)
+                commission = round(broker_fee + transfer_fee, 2)
+                quantity = round(amount / trade_price, 4)
+                realized = 0.0
+                from app.core.config import ACCOUNT_INITIAL_CASH as _CASH
+                buyer = db.get(User, order.user_id)
+                if buyer:
+                    buyer.balance = round(buyer.balance - amount - commission, 2)
+                db.add(Trade(order_id=order.id, user_id=order.user_id, product_id=product.id,
+                             direction="buy", quantity=quantity, price=trade_price,
+                             amount=amount, commission=commission, realized_pnl=realized))
+                pos = (db.query(Position)
+                       .filter(Position.user_id == order.user_id, Position.product_id == product.id)
+                       .with_for_update().first())
+                if not pos:
+                    from datetime import datetime as _dt
+                    db.add(Position(user_id=order.user_id, product_id=product.id,
+                                    quantity=quantity, principal=amount,
+                                    commission_paid=commission, first_bought_at=_dt.now()))
+                else:
+                    pos.quantity = round(pos.quantity + quantity, 4)
+                    pos.principal = round(pos.principal + amount, 2)
+                    pos.commission_paid = round(pos.commission_paid + commission, 2)
+    elif order:
+        order.status = "rejected"  # 维持拦截留痕，不成交
 
     db.add(AuditLog(user_id=reviewer.id, action="review",
-                    detail={"task_id": task.id, "decision": body.decision, "note": body.note}))
+                    detail={"task_id": task.id, "decision": body.decision, "note": body.note,
+                            "order_filled": body.decision == "approved" and order is not None}))
     db.commit()
-    return {"task_id": task.id, "status": task.status, "reviewed_at": task.reviewed_at.isoformat()}
+    return {"task_id": task.id, "status": task.status, "reviewed_at": task.reviewed_at.isoformat(),
+            "order_status": order.status if order else None}
 
 
 @router.post("/sync-stocks", summary="同步全 A 股股票池（5000+，幂等，行情源不可用时失败）")

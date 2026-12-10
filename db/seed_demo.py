@@ -39,21 +39,20 @@ AMOUNTS = [500, 1000, 2000, 3000, 5000]
 
 
 def make_answers(pref: int) -> dict:
-    """按偏好生成 5 题作答（键名 q1-q5，选项 1-5）——与线上接口完全同口径。"""
+    """按偏好生成 10 题作答（键 "0".."9"，选项 1-5）——与线上接口完全同口径。"""
     import random
-    base = pref
-    return {f"q{i}": max(1, min(5, base + random.choice([-1, 0, 0, 1]))) for i in range(1, 6)}
+    base = max(1, min(5, pref))
+    return {str(i): max(1, min(5, base + random.choice([-1, 0, 0, 1]))) for i in range(10)}
 
 
 def score_of(answers: dict) -> int:
-    # 复用线上评分公式：Σ(选项×2)（routes.submit_assessment 同款）
+    # 复用线上评分公式：Σ(选项×2)——10 题满分 100（routes.submit_assessment 同款）
     return sum(v * 2 for v in answers.values())
 
 
 def level_of(score: int) -> int:
-    # 复用线上等级映射：score/10 → C1-C5（10-50 分）
-    import math
-    return min(5, max(1, math.ceil(score / 10)))
+    # 复用线上等级映射：score_to_level（每 10 分一档 C1-C10）
+    return min(10, max(1, __import__("math").ceil(score / 10)))
 
 
 def seed_user(db, username, nickname, is_reviewer, pref, style):
@@ -96,7 +95,10 @@ def seed_user(db, username, nickname, is_reviewer, pref, style):
         broker_fee = max(round(amount * product.commission_rate, 2), 5.0)
         transfer_fee = round(amount * 0.00001, 2)
         commission = round(broker_fee + transfer_fee, 2)
-        quantity = round(amount / product.latest_price, 4)
+        # 整手口径（与线上一致）：lots×100
+        _lots = max(1, int(amount // (100 * product.latest_price)))
+        quantity = float(_lots * 100)
+        amount = round(_lots * 100 * product.latest_price, 2)
         if result.decision in ("allow", "warn"):
             db.add(Trade(order_id=order.id, user_id=user.id, product_id=product.id,
                          quantity=quantity, price=product.latest_price,

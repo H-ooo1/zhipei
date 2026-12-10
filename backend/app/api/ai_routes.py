@@ -116,6 +116,7 @@ def _save_cache():
 
 
 _monthly_cache: dict[str, tuple] = {}
+_CACHE_MAX_ITEMS = 500  # 内存缓存条数上限（防长期运行膨胀）
 _daily_cache: dict[str, tuple] = {}
 _load_cache()
 
@@ -166,6 +167,10 @@ def monthly_report(user: User = Depends(get_current_user), db: Session = Depends
         return {"available": False, "message": "本月暂无交易与持仓数据，无法生成月报"}
 
     report, source = llm_service.generate_monthly_report(ctx)
+    # 容量淘汰：超上限删最旧的一半（月报键含 user_id，天然按用户隔离）
+    if len(_monthly_cache) >= _CACHE_MAX_ITEMS:
+        for k in sorted(_monthly_cache)[: _CACHE_MAX_ITEMS // 2]:
+            _monthly_cache.pop(k, None)
     _monthly_cache[cache_key] = (report, source)
     _save_cache()
     return {"available": True, "month": month_key, "report": report, "source": source,
