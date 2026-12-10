@@ -250,6 +250,8 @@ def sell_review(trade_id: int, user: User = Depends(get_current_user), db: Sessi
            .order_by(Trade.traded_at.desc())
            .first())
     product = db.get(Product, t.product_id)
+    if not product:
+        raise HTTPException(404, "标的不存在（可能已被移除），无法生成复盘")
     hold_days = ((t.traded_at - buy.traded_at).days if buy and buy.traded_at and t.traded_at else 0) or 1
     buy_price = buy.price if buy else t.price
     ret_pct = round((t.price - buy_price) / buy_price * 100, 2) if buy_price else 0

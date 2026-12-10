@@ -78,7 +78,10 @@ def _get_closes(code: str, product_type: str) -> tuple[list[float], str]:
 
 
 def compute_indicators(closes: list[float]) -> dict:
-    """由日收盘价序列计算核心量化指标。"""
+    """由日收盘价序列计算核心量化指标。序列不足 2 根时返回全零（防除零）。"""
+    if len(closes) < 2 or closes[0] == 0:
+        return {"total_return": 0.0, "annual_return": 0.0, "annual_vol": 0.0,
+                "max_drawdown": 0.0, "sharpe": 0.0, "win_rate": 0.0, "usable": False}
     returns = [closes[i] / closes[i - 1] - 1 for i in range(1, len(closes))]
     total_return = closes[-1] / closes[0] - 1
     years = len(closes) / TRADING_DAYS

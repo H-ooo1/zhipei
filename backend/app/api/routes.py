@@ -642,7 +642,6 @@ def portfolio_summary(user: User = Depends(get_current_user), db: Session = Depe
     total_fee = round(total_commission + total_management, 2)
     return {
         "as_of": quant._market_now()["last_trading_day"],
-        "as_of": quant._market_now()["last_trading_day"],
         "position_count": len(rows),
         "total_market_value": round(total_market, 2),
         "total_principal": round(total_principal, 2),

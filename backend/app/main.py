@@ -1,4 +1,5 @@
 # 行情/大模型均为国内源：启动前清掉系统代理，避免本机代理故障拖垮 AKShare（东财）请求
+import logging
 import os
 
 for _k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
@@ -37,6 +38,8 @@ from app.core.config import get_settings
 
 settings = get_settings()
 
+logger = logging.getLogger("zhipei.startup")
+
 app = FastAPI(title=settings.app_name)
 
 # 前端开发端口跨域
@@ -72,11 +75,11 @@ def _ensure_stock_pool():
                 stock_count = db.query(Product).filter(Product.product_type == "stock").count()
                 if stock_count < 1000:
                     result = sync_stocks(db)
-                    print(f"[启动] A股全池同步: {result}")
+                    logger.info(f"A股全池同步: {result}")
             finally:
                 db.close()
         except Exception as exc:  # 同步失败不影响启动
-            print(f"[启动] A股全池同步跳过: {exc}")
+            logger.info(f"A股全池同步跳过: {exc}")
 
         # 预热：精选池日K缓存 + 全池价格刷新为实时价 + 行情页聚合首载
         try:
@@ -93,13 +96,13 @@ def _ensure_stock_pool():
                            .all())
                 for p in curated:
                     get_kline(p.code, p.product_type, "daily")
-                print(f"[启动] 价格刷新 {updated} 条 | 精选池日K预热 {len(curated)} 只")
+                logger.info(f"价格刷新 {updated} 条 | 精选池日K预热 {len(curated)} 只")
             finally:
                 db.close()
             market_tabs()  # 行情页聚合预热（并行拉取）
-            print("[启动] 行情页聚合预热完成")
+            logger.info("行情页聚合预热完成")
         except Exception as exc:
-            print(f"[启动] 预热跳过: {exc}")
+            logger.info(f"预热跳过: {exc}")
 
     threading.Thread(target=worker, daemon=True).start()
 
@@ -165,9 +168,9 @@ def _warmup_ai_readings():
                     _t.sleep(2)  # 节奏控制
                 except Exception:
                     continue
-            print(f"[启动] AI预热完成 {done}/{len(ids)} 只（用户点开秒回）")
+            logger.info(f"AI预热完成 {done}/{len(ids)} 只（用户点开秒回）")
         except Exception as exc:
-            print(f"[启动] AI预热跳过: {exc}")
+            logger.info(f"AI预热跳过: {exc}")
 
     import threading
     threading.Thread(target=worker, daemon=True).start()
