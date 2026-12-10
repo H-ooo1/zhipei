@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from app.api.deps import get_current_user
-from app.core.config import ACCOUNT_INITIAL_CASH
+from app.core.config import ACCOUNT_INITIAL_CASH, settings
 from app.core.database import get_db
 from app.models import (AdaptationCheck, AuditLog, Order, Position, PriceAlert, Product, WatchlistItem,
                         ReviewTask, RiskAssessment, Trade, User, risk_label, user_level_label)
@@ -205,8 +205,8 @@ def adaptation_check(
     if result.decision in ("allow", "warn"):
         trade_price = quant.live_price(product.code, product.product_type, product.latest_price)
         # A股真实费用模型：佣金（费率，最低5元）+ 过户费 0.001%（双边）
-        broker_fee = max(round(body_amount * product.commission_rate, 2), 5.0)
-        transfer_fee = round(body_amount * 0.00001, 2)
+        broker_fee = max(round(body_amount * product.commission_rate, 2), settings.BROKER_FEE_MIN)
+        transfer_fee = round(body_amount * settings.TRANSFER_FEE_RATE, 2)
         commission = round(broker_fee + transfer_fee, 2)  # Trade.commission = 交易总成本
         # 资金校验：现金余额须覆盖 本金+全部费用（不足 → 拒单，教育点：仓位管理）
         total_cost = round(body_amount + commission, 2)
@@ -555,6 +555,12 @@ class SellIn(BaseModel):
     note: str | None = Field(default=None, max_length=200, description="卖出备注")
 
     @model_validator(mode="after")
+    def _strip_note(self):
+        if self.note is not None:
+            self.note = self.note.strip() or None
+        return self
+
+    @model_validator(mode="after")
     def _check_round_lot(self):
         if self.shares % 100 != 0:
             raise ValueError("卖出股数必须为 100 的整倍数（整手规则）")
@@ -579,9 +585,9 @@ def sell(body: SellIn, user: User = Depends(get_current_user), db: Session = Dep
     sell_price = quant.live_price(product.code, product.product_type, product.latest_price)
     sell_amount = round(qty * sell_price, 2)
     # A股真实费用模型：佣金（最低5元）+ 印花税 0.05%（仅卖出）+ 过户费 0.001%
-    broker_fee = max(round(sell_amount * product.commission_rate, 2), 5.0)
-    stamp_tax = round(sell_amount * 0.0005, 2)
-    transfer_fee = round(sell_amount * 0.00001, 2)
+    broker_fee = max(round(sell_amount * product.commission_rate, 2), settings.BROKER_FEE_MIN)
+    stamp_tax = round(sell_amount * settings.STAMP_TAX_RATE, 2)
+    transfer_fee = round(sell_amount * settings.TRANSFER_FEE_RATE, 2)
     commission = round(broker_fee + stamp_tax + transfer_fee, 2)  # 交易总成本
     avg_cost = position.principal / position.quantity if position.quantity > 1e-9 else 0.0
     realized = round((sell_price - avg_cost) * qty - commission, 2)

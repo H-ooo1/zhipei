@@ -6,6 +6,11 @@ class Settings(BaseSettings):
     """配置：优先读环境变量，其次读 backend/.env"""
 
     app_name: str = "智配·投资者风险适配与模拟交易系统"
+    # 业务费率常量（全局唯一口径，调费率只改这里）
+    BROKER_FEE_MIN: float = 5.0        # 单笔佣金下限（元）
+    TRANSFER_FEE_RATE: float = 0.00001  # 过户费率（双边，0.001%）
+    STAMP_TAX_RATE: float = 0.0005      # 印花税率（仅卖出，0.05%）
+
     database_url: str = "mysql+pymysql://root:@localhost:3306/zhipei?charset=utf8mb4"
     llm_api_key: str = ""
     llm_base_url: str = "https://open.bigmodel.cn/api/paas/v4"
@@ -21,3 +26,6 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     return Settings()
 ACCOUNT_INITIAL_CASH = 1000000.0  # 模拟账户初始资金（全局唯一口径）
+
+
+settings = Settings()
