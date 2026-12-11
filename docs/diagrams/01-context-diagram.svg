@@ -51,7 +51,7 @@
 
   <rect x="790" y="265" width="170" height="80" rx="10" fill="#eef8f0" stroke="#3f9e63" stroke-width="1.5"/>
   <text x="875" y="298" text-anchor="middle" font-size="15" font-weight="bold" fill="#237a48">MySQL 8.4</text>
-  <text x="875" y="322" text-anchor="middle" font-size="12" fill="#5e6d82">9 张业务表（全部留痕）</text>
+  <text x="875" y="322" text-anchor="middle" font-size="12" fill="#5e6d82">12 张业务表（全部留痕）</text>
 
   <!-- arrows -->
   <line x1="210" y1="195" x2="322" y2="240" stroke="#5a6b8c" stroke-width="1.5" marker-end="url(#arr)" marker-start="url(#arr)"/>
