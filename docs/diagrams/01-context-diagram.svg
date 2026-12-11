@@ -5,7 +5,7 @@
     </marker>
   </defs>
   <rect width="1000" height="620" fill="#f7f9fc"/>
-  <text x="500" y="42" text-anchor="middle" font-size="22" font-weight="bold" fill="#1f2d3d">适配系统 · 上下文图（System Context Diagram）</text>
+  <text x="500" y="42" text-anchor="middle" font-size="22" font-weight="bold" fill="#1f2d3d">适投系统 · 上下文图（System Context Diagram）</text>
 
   <!-- actors -->
   <rect x="40" y="150" width="170" height="90" rx="10" fill="#eef2fb" stroke="#1a56db" stroke-width="1.5"/>
@@ -18,7 +18,7 @@
 
   <!-- system boundary -->
   <rect x="330" y="105" width="360" height="420" rx="14" fill="#ffffff" stroke="#1a56db" stroke-width="2" stroke-dasharray="6 4"/>
-  <text x="510" y="140" text-anchor="middle" font-size="16" font-weight="bold" fill="#1a56db">适配 · 投资者风险适配与模拟交易系统</text>
+  <text x="510" y="140" text-anchor="middle" font-size="16" font-weight="bold" fill="#1a56db">适投 · 投资者风险适配与模拟交易系统</text>
 
   <rect x="360" y="165" width="300" height="52" rx="8" fill="#f2f6ff" stroke="#93a8d9"/>
   <text x="510" y="188" text-anchor="middle" font-size="13" fill="#1f2d3d">风险测评（问卷计分 + AI 模型预测）</text>
