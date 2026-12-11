@@ -3,7 +3,7 @@
     <!-- Hero：左文案 + 右产品示意 -->
     <section class="hero">
       <div class="hero-left">
-        <p class="eyebrow"><i class="dot"></i>适投 · 投资者风险适配与模拟交易系统</p>
+        <p class="eyebrow"><i class="dot"></i>适配 · 投资者风险适配与模拟交易系统</p>
         <h1>先适配<span class="h1-sep">，</span><br/>再投资</h1>
         <p class="sub">
           风险测评定位你的承受能力，规则引擎逐笔判定，

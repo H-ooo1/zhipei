@@ -5,7 +5,7 @@
     </marker>
   </defs>
   <rect width="1080" height="760" fill="#f7f9fc"/>
-  <text x="540" y="40" text-anchor="middle" font-size="22" font-weight="bold" fill="#1f2d3d">智配系统 · 分层架构图（Architecture Diagram）</text>
+  <text x="540" y="40" text-anchor="middle" font-size="22" font-weight="bold" fill="#1f2d3d">适配系统 · 分层架构图（Architecture Diagram）</text>
 
   <!-- 前端层 -->
   <rect x="60" y="70" width="960" height="120" rx="12" fill="#eef2fb" stroke="#1a56db" stroke-width="1.5"/>

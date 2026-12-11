@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     """配置：优先读环境变量，其次读 backend/.env"""
 
-    app_name: str = "智配·投资者风险适配与模拟交易系统"
+    app_name: str = "适配·投资者风险适配与模拟交易系统"
     # 业务费率常量（全局唯一口径，调费率只改这里）
     BROKER_FEE_MIN: float = 5.0        # 单笔佣金下限（元）
     TRANSFER_FEE_RATE: float = 0.00001  # 过户费率（双边，0.001%）
