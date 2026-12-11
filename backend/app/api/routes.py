@@ -467,7 +467,7 @@ def order_history(user: User = Depends(get_current_user), db: Session = Depends(
               .limit(200)
               .all())
     trades = {t.order_id: t for t in db.query(Trade).filter(Trade.user_id == user.id).order_by(Trade.id.desc()).limit(500)}  # 上限防全量进内存
-    checks = {c.order_id: c for c in db.query(AdaptationCheck).filter(AdaptationCheck.user_id == user.id)}
+    checks = {c.order_id: c for c in db.query(AdaptationCheck).filter(AdaptationCheck.user_id == user.id).order_by(AdaptationCheck.id.desc()).limit(500)}  # 与trades同款上限
     out = []
     for o, p in orders:
         t = trades.get(o.id)

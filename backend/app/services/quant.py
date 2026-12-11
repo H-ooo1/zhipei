@@ -480,7 +480,7 @@ def get_kline(code: str, product_type: str, period: str = "daily", adjust: str =
         if bars is None:
             bars = _synthetic_kline(code, 240, kind="minute")
             source = "offline_sim（行情源不可用，降级为模拟K线）"
-        _kline_cache[key] = (now, bars)
+        _cache_put(_kline_cache, key, (now, bars))
         return {"bars": bars, "data_source": source,
         "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
 
@@ -491,7 +491,7 @@ def get_kline(code: str, product_type: str, period: str = "daily", adjust: str =
     if db_bars and db_bars[-1]["date"] >= mk["last_trading_day"]:
         bars = db_bars if period == "daily" else _resample_kline(db_bars, period)
         src = "local（本地落库，零外部请求）" if period == "daily" else "local（本地日K聚合）"
-        _kline_cache[key] = (now, bars)
+        _cache_put(_kline_cache, key, (now, bars))
         return {"bars": bars, "data_source": src,
         "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
 
@@ -501,7 +501,7 @@ def get_kline(code: str, product_type: str, period: str = "daily", adjust: str =
     tx_bars = tx_kline_bars(code, kt, cnt, adjust=adjust if adjust in ("qfq",) else "qfq")
     if tx_bars:
         _kline_db_upsert(code, tx_bars)  # 落库：下次 0 请求
-        _kline_cache[key] = (now, tx_bars)
+        _cache_put(_kline_cache, key, (now, tx_bars))
         return {"bars": tx_bars, "data_source": "tencent（腾讯财经真实行情）",
         "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
 
@@ -509,12 +509,12 @@ def get_kline(code: str, product_type: str, period: str = "daily", adjust: str =
     sd = sina_daily_kline(code)
     if sd:
         _kline_db_upsert(code, sd)
-        _kline_cache[(code, "daily")] = (now, sd)
+        _cache_put(_kline_cache, (code, "daily"), (now, sd))
         bars = sd if period == "daily" else _resample_kline(sd, period)
         src = "sina（新浪财经真实日K）"
         if period != "daily":
             src = "sina（新浪日K聚合）"
-        _kline_cache[key] = (now, bars)
+        _cache_put(_kline_cache, key, (now, bars))
         return {"bars": bars, "data_source": src,
         "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
 
@@ -522,9 +522,9 @@ def get_kline(code: str, product_type: str, period: str = "daily", adjust: str =
     daily = _kline_daily(code, product_type)
     if daily:
         _kline_db_upsert(code, daily)
-        _kline_cache[(code, "daily")] = (now, daily)
+        _cache_put(_kline_cache, (code, "daily"), (now, daily))
         bars = daily if period == "daily" else _resample_kline(daily, period)
-        _kline_cache[key] = (now, bars)
+        _cache_put(_kline_cache, key, (now, bars))
         return {"bars": bars, "data_source": "akshare（东方财富真实行情）",
         "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
 
@@ -532,19 +532,19 @@ def get_kline(code: str, product_type: str, period: str = "daily", adjust: str =
     bs_bars = bs_daily_kline(code)
     if bs_bars:
         _kline_db_upsert(code, bs_bars)
-        _kline_cache[(code, "daily")] = (now, bs_bars)
+        _cache_put(_kline_cache, (code, "daily"), (now, bs_bars))
         bars = bs_bars if period == "daily" else _resample_kline(bs_bars, period)
         src = "baostock（官方协议真实日K）"
         if period != "daily":
             src = "baostock（官方日K聚合）"
-        _kline_cache[key] = (now, bars)
+        _cache_put(_kline_cache, key, (now, bars))
         return {"bars": bars, "data_source": src,
         "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
 
     # 5) 本地库有过历史（哪怕不是最新）→ 用旧库数据顶上，好过模拟
     if db_bars:
         bars = db_bars if period == "daily" else _resample_kline(db_bars, period)
-        _kline_cache[key] = (now, bars)
+        _cache_put(_kline_cache, key, (now, bars))
         stale = f"（数据截至 {db_bars[-1]['date']}，源恢复后自动更新）"
         return {"bars": bars, "data_source": f"local（本地落库）{stale}",
                 "as_of": (bars[-1]["date"] if bars else now.date().isoformat())}
@@ -598,7 +598,7 @@ def _refresh_spot_async(product_type: str) -> None:
         try:
             data = _pull_spot(product_type)
             if data:
-                _spot_cache[product_type] = (datetime.now(), data)
+                _cache_put(_spot_cache, product_type, (datetime.now(), data))
         finally:
             _spot_refreshing.discard(product_type)
 
@@ -623,7 +623,7 @@ def _fetch_spot(product_type: str) -> dict[str, dict] | None:
         return None
     data = _pull_spot(product_type)
     if data:
-        _spot_cache[product_type] = (now, data)
+        _cache_put(_spot_cache, product_type, (now, data))
         _spot_fail_until.pop(product_type, None)
         return data
     _spot_fail_until[product_type] = now + timedelta(seconds=60)
@@ -1350,7 +1350,7 @@ def fundamental_snapshot(code: str) -> dict:
     except Exception as exc:
         out = {"available": False, "err": str(exc)[:60]}
     # 登录复用：不再每标的 logout（进程级复用，结束统一释放）
-    _fund_cache[code] = (now, out)
+    _cache_put(_fund_cache, code, (now, out))
     return out
 
 
@@ -1370,7 +1370,7 @@ def news_snapshot(code: str, limit: int = 5) -> list:
                           "src": str(r.get("文章来源", ""))})
     except Exception:
         items = []
-    _news_cache[code] = (now, items)
+    _cache_put(_news_cache, code, (now, items))
     return items
 
 

@@ -20,10 +20,13 @@ class PredictIn(BaseModel):
 
 @router.post("/predict", summary="模型预测风险等级（问卷+行为特征）")
 def predict(body: PredictIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    # 行为特征后端自行统计（与 submit_assessment 同款口径）——不信任前端入参
-    _tc = db.query(Trade).filter(Trade.user_id == user.id).count()
+    # 行为特征后端自行统计（近30天口径，与字段说明一致）——不信任前端入参
+    from datetime import datetime as _dt, timedelta as _td
+    _since = _dt.now() - _td(days=30)
+    _tc = db.query(Trade).filter(Trade.user_id == user.id, Trade.traded_at >= _since).count()
     _oc = (db.query(AdaptationCheck)
-           .filter(AdaptationCheck.user_id == user.id, AdaptationCheck.decision != "allow")
+           .filter(AdaptationCheck.user_id == user.id, AdaptationCheck.decision != "allow",
+                   AdaptationCheck.created_at >= _since)
            .count())
     level = risk_model.predict_level(body.answers, _tc, _oc)
     if level is None:

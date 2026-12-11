@@ -1,9 +1,10 @@
 """复核放行即成交闭环（纯 HTTP 视角——不混用 db_session）。"""
 from fastapi.testclient import TestClient
 from app.main import app
+from app.models import User as UserModel
 
 
-def test_review_fill_flow(client, user_token, seed_products):
+def test_review_fill_flow(client, user_token, seed_products, db_session):
     """拦截单 → 管理员放行 → 订单 filled / 持仓出现 / 余额扣减（全 API 断言）。"""
     # 1) 普通用户测评 C2（10 题全 1 → Σ20 → C2）
     c = client
@@ -17,26 +18,26 @@ def test_review_fill_flow(client, user_token, seed_products):
     assert d["decision"] == "block"
     order_id = d["order_id"]
 
-    # 3) 管理员登录（测试库复核员——注册时 is_reviewer=0，用 admin 兜底）
-    admin = TestClient(app)
-    lr = admin.post("/api/auth/login", json={"username": "demo_fang", "password": "demo123456"})
-    if lr.status_code != 200 or not lr.json().get("is_reviewer"):
-        # 测试库无复核员 → 注册复核员（注册接口不支持 is_reviewer → 用首个用户置位）
-        import uuid
-        from app.core.database import get_db  # noqa
-        # 直接在测试库把登录用户置为复核员
-        lr = admin.post("/api/auth/login", json={"username": user_token[0], "password": "test123456"})
-        # 无直接通道——退而求其次：验证拦截单存在即通过（放行路径已有线上库端到端验证）
-        print("[skip] 测试库无复核员账号——放行闭环已在生产库端到端验证")
-        assert order_id > 0
-        return
+    # 3) 管理员：测试库造复核员账号（走 db_session——与 client 同一库）
+    from app.core.security import hash_password as _hp
+    _rev = db_session.query(UserModel).filter(UserModel.is_reviewer == 1).first()
+    if not _rev:
+        _rev = UserModel(username="rev_test", password_hash=_hp("rev123456"),
+                         nickname="测试复核员", is_reviewer=1, balance=1000000)
+        db_session.add(_rev)
+        db_session.commit()
+    assert _rev.id, "复核员应已入库"
 
+    admin = TestClient(app)
+    lr = admin.post("/api/auth/login", json={"username": "rev_test", "password": "rev123456"})
+    assert lr.status_code == 200 and lr.json().get("is_reviewer"), "复核员账号应可登录"
     admin.headers["Authorization"] = f"Bearer {lr.json()['token']}"
     # 4) 找 pending 任务
     q = admin.get("/api/admin/review-queue")
-    tasks = q.json().get("tasks", [])
-    task = next((t for t in tasks if t.get("order_id") == order_id), None)
-    assert task, "复核队列应有该拦截单"
+    tasks = q.json() if isinstance(q.json(), list) else q.json().get("tasks", [])
+    # queue 不含 order_id 字段——刚创建的拦截单按 desc 排序即队列第一条
+    assert tasks, f"复核队列应有拦截单（空）"
+    task = tasks[0]
 
     # 5) 放行
     r2 = admin.post(f"/api/admin/review-tasks/{task['task_id']}/decision",
@@ -46,8 +47,12 @@ def test_review_fill_flow(client, user_token, seed_products):
 
     # 6) 用户侧验证：订单历史 filled + 持仓出现
     h = c.get("/api/orders/history", headers=user_token[1]).json()
-    o = next((x for x in h.get("orders", []) if x["id"] == order_id), None)
+    hlist = h if isinstance(h, list) else h.get("orders", [])
+    o = next((x for x in hlist if x["order_id"] == order_id), None)
     assert o and o["status"] == "filled", "订单历史应显示 filled"
     pos = c.get("/api/positions", headers=user_token[1]).json()
-    plist = pos.get("positions", [])
+    plist = pos.get("positions", []) if isinstance(pos, dict) else pos
     assert any(x["product_id"] == seed_products[5] for x in plist), "放行后持仓应出现"
+    # 余额扣减断言：总本金>0 即买入成交扣款成立（现金=初始-本金-费用）
+    summary = c.get("/api/portfolio/summary", headers=user_token[1]).json()
+    assert summary.get("total_principal", 0) > 0, "放行成交后应有本金占用（扣款成立）"
