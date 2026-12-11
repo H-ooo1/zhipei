@@ -17,7 +17,7 @@
           <div><b>{{ curatedCount }}</b><span>精选标的</span></div>
           <div><b>5590</b><span>全A股可交易</span></div>
           <div><b>C1–C10</b><span>等级细分</span></div>
-          <div><b>52 条</b><span>自动化测试</span></div>
+          <div><b>67 条</b><span>自动化测试</span></div>
         </div>
       </div>
 
