@@ -43,4 +43,3 @@ backend/data/*.bak
 
 # 数据库备份（体积大，不入库）
 backend/data/backups/
-*.sql
