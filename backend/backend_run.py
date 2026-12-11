@@ -17,12 +17,17 @@ for k in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"):
     env.pop(k, None)
 env["PYTHONIOENCODING"] = "utf-8"
 
-# Python 解释器探测：环境变量 → 常见 conda 位置 → 当前解释器兜底（不再硬编码本机路径）
+# Python 解释器探测（优先级：环境变量 → 项目内 venv → conda fintech env → PATH → 当前解释器）
+# 注意 which("python") 会命中系统 Python（缺 uvicorn），所以 conda 位置必须先于 which 探测
 import shutil as _shutil, sys as _sys
-PY = (os.environ.get("ZHIPEI_PYTHON")
-      or _shutil.which("python")
-      or (r"C:/Users/huhan/.conda/envs/fintech/python.exe" if os.path.exists(r"C:/Users/huhan/.conda/envs/fintech/python.exe") else None)
-      or _sys.executable)
+_PY_CANDIDATES = [
+    os.environ.get("ZHIPEI_PYTHON"),
+    os.path.join(BASE, "venv", "Scripts", "python.exe"),
+    r"C:/Users/huhan/.conda/envs/fintech/python.exe",
+    _shutil.which("python"),
+    _sys.executable,
+]
+PY = next((p for p in _PY_CANDIDATES if p and os.path.exists(p)), _sys.executable)
 os.execve(PY,
           [PY, "-m", "uvicorn", "app.main:app", "--port", "8000"],
           env)
