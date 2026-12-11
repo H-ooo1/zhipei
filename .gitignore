@@ -27,3 +27,11 @@ backend/ml/artifacts/model.pkl
 # 文档生成中间产物
 output/
 docs/diagrams/png/
+
+# 环境变量备份（含真实密钥，禁止入库）
+.env.bak
+.env.*.bak
+
+# 本地数据备份（含账号/交易数据，禁止入库）
+backend/data/backup_*.json
+backend/data/*.bak
