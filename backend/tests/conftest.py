@@ -58,8 +58,24 @@ def test_engine():
     engine = create_engine(url, pool_pre_ping=True)
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    yield engine
-    engine.dispose()
+
+    # 全局切库：startup 迁移、后台任务、以及在 client fixture 外新建的 TestClient，
+    # 都必须在测试库上执行——否则会像历史事故那样把测试账号写进主库 zhipei。
+    import app.core.database as _dbmod
+    _orig_engine, _orig_session = _dbmod.engine, _dbmod.SessionLocal
+    _dbmod.engine = engine
+    _dbmod.SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    try:
+        from app.services import quant as _quant
+        if hasattr(_quant, "SessionLocal"):  # quant 顶部是 from-import 绑定，需一并替换
+            _quant.SessionLocal = _dbmod.SessionLocal
+    except Exception:
+        pass
+    try:
+        yield engine
+    finally:
+        _dbmod.engine, _dbmod.SessionLocal = _orig_engine, _orig_session
+        engine.dispose()
 
 
 @pytest.fixture

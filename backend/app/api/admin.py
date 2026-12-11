@@ -35,6 +35,8 @@ def review_queue(reviewer: User = Depends(require_reviewer), db: Session = Depen
     return [
         {
             "task_id": task.id,
+            "check_id": check.id,  # 适配记录 id（与 /checks、adaptation-check 响应同口径，便于精确对单）
+            "order_id": order.id,  # 关联订单 id
             "created_at": check.created_at.isoformat() if check.created_at else None,
             "username": user.username,
             "product": f"{product.code} {product.name}",
@@ -182,7 +184,15 @@ def class_overview(reviewer: User = Depends(require_reviewer), db: Session = Dep
     from app.models import AdaptationCheck, Position, Product, Trade
     from sqlalchemy import func
 
-    users = db.query(User).filter(User.is_reviewer == 0).all()
+    users = db.query(User).filter(User.is_reviewer == 0).order_by(User.id).limit(200).all()
+    # 只统计有行为数据的学员（有测评或有订单）：过滤压测/脚本批量注册的空账号，防止班级总览被撑爆
+    if users:
+        _cand_ids = [u.id for u in users]
+        _active = {x[0] for x in db.query(RiskAssessment.user_id)
+                   .filter(RiskAssessment.user_id.in_(_cand_ids)).distinct()}
+        _active |= {x[0] for x in db.query(Order.user_id)
+                    .filter(Order.user_id.in_(_cand_ids)).distinct()}
+        users = [u for u in users if u.id in _active]
     _uids = [u.id for u in users]
     # 批量预取（消除每学生 5 次查询的 N+1：40 人班从 200 查 → 4 查）
     _all_positions = (db.query(Position, Product)
@@ -195,7 +205,6 @@ def class_overview(reviewer: User = Depends(require_reviewer), db: Session = Dep
     for ra in (db.query(RiskAssessment).filter(RiskAssessment.user_id.in_(_uids))
                .order_by(RiskAssessment.assessed_at.desc()).all()):
         _assess_by_user.setdefault(ra.user_id, ra)  # 首条即最新（倒序）
-    from sqlalchemy import func
     _check_count = dict(db.query(AdaptationCheck.user_id, func.count(AdaptationCheck.id))
                         .filter(AdaptationCheck.user_id.in_(_uids))
                         .group_by(AdaptationCheck.user_id).all())

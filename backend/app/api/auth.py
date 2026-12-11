@@ -41,28 +41,22 @@ _LOGIN_MAX_FAILS, _LOGIN_LOCK_SECONDS = 5, 600
 
 @router.post("/login", summary="登录，返回 Token")
 def login(body: LoginIn, db: Session = Depends(get_db)):
+    import time as _t
+    _now = _t.time()
+    # 先判锁定：5 次失败 → 锁 10 分钟（在验密前拦截，防暴力破解刷密码）
+    _fails = [t for t in _login_failures.get(body.username, []) if _now - t < _LOGIN_LOCK_SECONDS]
+    if len(_fails) >= _LOGIN_MAX_FAILS:
+        _login_failures[body.username] = _fails
+        raise HTTPException(429, f"登录失败次数过多，请 {_LOGIN_LOCK_SECONDS // 60} 分钟后再试")
     # 支持昵称登录：用户名未命中时回退查昵称（如输入 "H." 直接登 demo_fang）
     user = db.query(User).filter(User.username == body.username).first()
     if not user:
         user = db.query(User).filter(User.nickname == body.username).first()
     if not user or not verify_password(body.password, user.password_hash):
+        _fails.append(_now)  # 仅密码校验失败才计数
+        _login_failures[body.username] = _fails
         raise HTTPException(401, "用户名或密码错误")
-    # 失败限流计数（教学级内存实现）
-    import time as _t
-    _now = _t.time()
-    _fails = [t for t in _login_failures.get(body.username, []) if _now - t < _LOGIN_LOCK_SECONDS]
-    _fails.append(_now)
-    _login_failures[body.username] = _fails
-    if len(_fails) >= _LOGIN_MAX_FAILS:
-        raise HTTPException(429, f"登录失败次数过多，请 {_LOGIN_LOCK_SECONDS // 60} 分钟后再试")
-    # 失败限流计数
-    import time as _t
-    _now = _t.time()
-    _fails = [t for t in _login_failures.get(body.username, []) if _now - t < _LOGIN_LOCK_SECONDS]
-    _fails.append(_now)
-    _login_failures[body.username] = _fails
-    if len(_fails) >= _LOGIN_MAX_FAILS:
-        raise HTTPException(429, f"登录失败次数过多，请 {_LOGIN_LOCK_SECONDS // 60} 分钟后再试")
+    _login_failures.pop(body.username, None)  # 登录成功清零，避免正常用户被误锁
     db.add(AuditLog(user_id=user.id, action="login", detail={"username": user.username}))
     db.commit()
     return {

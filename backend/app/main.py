@@ -134,6 +134,7 @@ def _ensure_stock_pool():
 @app.on_event("startup")
 def on_startup():
     _migrate_columns()
+    _migrate_money_to_double()
     _ensure_stock_pool()
     _warmup_ai_readings()
     from app.services.quant import start_price_refresher
@@ -209,6 +210,46 @@ def _warmup_ai_readings():
 
     import threading
     threading.Thread(target=worker, daemon=True).start()
+
+def _migrate_money_to_double() -> None:
+    """金额/价格列 FLOAT → DOUBLE（幂等）。
+
+    MySQL FLOAT 是单精度 4 字节，100 万量级下最小分辨率约 0.06 元：
+    5.05 元佣金会被存成 5.0 元，费用揭示和盈亏核算都会漂。改为 DOUBLE 后精确到分。
+    """
+    from sqlalchemy import text
+
+    from app.core.database import engine
+
+    specs = [
+        ("users", "balance"),
+        ("products", "latest_price"),
+        ("orders", "amount"),
+        ("trades", "price"), ("trades", "amount"),
+        ("trades", "commission"), ("trades", "realized_pnl"),
+        ("positions", "principal"), ("positions", "commission_paid"),
+        ("positions", "realized_pnl"),
+        ("price_alerts", "target_price"),
+    ]
+    try:
+        with engine.begin() as conn:
+            rows = conn.execute(text(
+                "SELECT TABLE_NAME, COLUMN_NAME, IS_NULLABLE FROM information_schema.COLUMNS "
+                "WHERE TABLE_SCHEMA = DATABASE() AND DATA_TYPE = 'float'"
+            )).fetchall()
+            floats = {(r[0], r[1]): r[2] for r in rows}
+            migrated = 0
+            for tbl, col in specs:
+                if (tbl, col) not in floats:
+                    continue
+                null_sql = "NULL" if floats[(tbl, col)] == "YES" else "NOT NULL"
+                conn.execute(text(f"ALTER TABLE `{tbl}` MODIFY COLUMN `{col}` DOUBLE {null_sql}"))
+                migrated += 1
+            if migrated:
+                logger.info(f"金额精度迁移完成：{migrated} 列 FLOAT → DOUBLE")
+    except Exception as exc:
+        logger.warning(f"金额精度迁移跳过: {exc}")
+
 
 def _migrate_columns() -> None:
     """轻量迁移：watchlist_items.group 列 + price_alerts 表（幂等，不阻塞启动）。"""

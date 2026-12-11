@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import UniqueConstraint, Boolean, Date, BigInteger, DateTime, Enum, Float, Integer, JSON, String, Text, func
+from sqlalchemy import UniqueConstraint, Boolean, Date, BigInteger, DateTime, Double, Enum, Float, Integer, JSON, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -33,7 +33,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(128))
     nickname: Mapped[str] = mapped_column(String(50), default="")
     is_reviewer: Mapped[int] = mapped_column(Integer, default=0)  # 1=管理端复核人员
-    balance: Mapped[float] = mapped_column(Float, default=1000000.0)  # 模拟账户现金（初始100万）
+    balance: Mapped[float] = mapped_column(Double, default=1000000.0)  # 模拟账户现金（初始100万）
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -63,7 +63,7 @@ class Product(Base):
     risk_level: Mapped[int] = mapped_column(Integer)  # 1-5
     commission_rate: Mapped[float] = mapped_column(Float, default=0.0003)  # 佣金费率
     management_fee_rate: Mapped[float] = mapped_column(Float, default=0.0)  # 年化管理费
-    latest_price: Mapped[float] = mapped_column(Float, default=1.0)
+    latest_price: Mapped[float] = mapped_column(Double, default=1.0)
     curated: Mapped[int] = mapped_column(Integer, default=0)  # 1=精选池（默认展示/量化画像），0=A股全池
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
@@ -77,7 +77,7 @@ class Order(Base):
     user_id: Mapped[int] = mapped_column(BigInteger, index=True)
     product_id: Mapped[int] = mapped_column(BigInteger, index=True)
     direction: Mapped[str] = mapped_column(Enum("buy", "sell"))
-    amount: Mapped[float] = mapped_column(Float)  # 申报金额
+    amount: Mapped[float] = mapped_column(Double)  # 申报金额
     status: Mapped[str] = mapped_column(
         Enum("blocked", "pending_review", "accepted", "rejected", "filled"),
         default="accepted",
@@ -115,10 +115,10 @@ class Trade(Base):
     product_id: Mapped[int] = mapped_column(BigInteger, index=True)
     direction: Mapped[str] = mapped_column(String(10), default="buy")  # buy / sell
     quantity: Mapped[float] = mapped_column(Float)  # 成交份额
-    price: Mapped[float] = mapped_column(Float)  # 成交单价
-    amount: Mapped[float] = mapped_column(Float)  # 本金（不含费，卖出时为卖出市值）
-    commission: Mapped[float] = mapped_column(Float)  # 本次佣金
-    realized_pnl: Mapped[float] = mapped_column(Float, default=0.0)  # 卖出实现的盈亏（含卖出佣金）
+    price: Mapped[float] = mapped_column(Double)  # 成交单价
+    amount: Mapped[float] = mapped_column(Double)  # 本金（不含费，卖出时为卖出市值）
+    commission: Mapped[float] = mapped_column(Double)  # 本次佣金
+    realized_pnl: Mapped[float] = mapped_column(Double, default=0.0)  # 卖出实现的盈亏（含卖出佣金）
     note: Mapped[str | None] = mapped_column(String(200), nullable=True)  # 交易备注（决策日志）
     traded_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
@@ -132,9 +132,9 @@ class Position(Base):
     user_id: Mapped[int] = mapped_column(BigInteger, index=True)
     product_id: Mapped[int] = mapped_column(BigInteger, index=True)
     quantity: Mapped[float] = mapped_column(Float, default=0)  # 累计份额
-    principal: Mapped[float] = mapped_column(Float, default=0)  # 累计本金（不含佣金）
-    commission_paid: Mapped[float] = mapped_column(Float, default=0)  # 累计佣金
-    realized_pnl: Mapped[float] = mapped_column(Float, default=0)  # 累计已实现盈亏（含卖出佣金）
+    principal: Mapped[float] = mapped_column(Double, default=0)  # 累计本金（不含佣金）
+    commission_paid: Mapped[float] = mapped_column(Double, default=0)  # 累计佣金
+    realized_pnl: Mapped[float] = mapped_column(Double, default=0)  # 累计已实现盈亏（含卖出佣金）
     first_bought_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # 首次买入时间（管理费按持有天数计提）
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
@@ -179,7 +179,7 @@ class PriceAlert(Base):
     user_id: Mapped[int] = mapped_column(BigInteger, index=True)
     product_id: Mapped[int] = mapped_column(BigInteger, index=True)
     direction: Mapped[str] = mapped_column(Enum("above", "below"))  # above=涨破目标 / below=跌破目标
-    target_price: Mapped[float] = mapped_column(Float)
+    target_price: Mapped[float] = mapped_column(Double)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     triggered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
