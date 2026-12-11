@@ -9,7 +9,7 @@
 
 - 后端：Python 3.12 + FastAPI + SQLAlchemy + MySQL 8
 - 前端：Vue 3 + Vite（用户端小程序后续基于同一套 API）
-- AI：智谱 GLM-4.7-Flash（永久免费额度）生成个性化适配说明；规则引擎负责决策，AI 不参与拦截判定
+- AI：智谱 glm-4-flash（免费额度）生成个性化适配说明；规则引擎负责决策，AI 不参与拦截判定
 - 分类模型：仓库不含模型二进制（model.pkl 被 gitignore）——clone 后先运行 `python ml/train.py` 重新生成（500 模拟样本，约 10 秒）
 
 ## 目录结构
@@ -23,7 +23,7 @@ zhipei/
 │   │   ├── services/ # 规则引擎★ / AI解释 / 分类模型 / 量化画像
 │   │   └── models.py # ORM 模型（12 张表）
 │   ├── ml/           # 风险分类模型（训练脚本 + 产物）
-│   ├── tests/        # pytest 测试套件（66 条，独立 zhipei_test 库）
+│   ├── tests/        # pytest 测试套件（67 条，独立 zhipei_test 库）
 │   ├── requirements.txt
 │   └── .env.example
 ├── db/
@@ -48,7 +48,7 @@ zhipei/
 - 审计日志（注册/登录/测评/买卖/复核全动作留痕，管理端可查）
 - 持仓页 + 产品风险画像（AKShare 真实行情：年化/波动/回撤/夏普 + 走势迷你图，降级模拟行情）
 - Web 管理端：人工复核队列、处置留痕、审计回放
-- 测试：pytest 66 条（规则矩阵/边界值/安全/异常路径/费用恒等式/复核成交闭环），`cd backend && python -m pytest tests/ -v`
+- 测试：pytest 67 条（规则矩阵/边界值/安全/异常路径/费用恒等式/复核成交闭环），`cd backend && python -m pytest tests/ -v`
 
 ## 环境搭建（首次）
 
@@ -80,16 +80,24 @@ npm run dev
 
 ## 团队信息
 
-- 成员：（队伍 1—3 人，按实际填写；技术文档 §1.4 有分工模板）
+- 成员与分工：【待填：姓名（负责模块）】，1—3 人；技术文档 §12.4 有分工表模板
 - 演示账号：`demo_hu`（复核员）、`demo_chen/liu/wang/zhao/sun/fang`，密码均 `demo123456`
 - 演示数据：`python db/seed_demo.py` 一键生成；`python db/reset_demo.py` 一键重置
 
 ## 技术文档与演示材料
 
-- 技术文档：`docs/技术文档-草稿.md`（7 项核心内容 + 四张 SVG 图）
+- 技术文档：`docs/技术文档（大作业）.pdf`（22 页；DOCX 源文件同目录，含 4 张设计图 + 10 张界面截图）
 - 演示脚本：`docs/demo-script.md`（5—8 分钟分镜，含异常/风险场景）
 - 测试用例：`docs/test-cases.md`；调研记录：`docs/survey.md`
-- 部署说明：`docs/deploy.md`；上线说明：`docs/线下演示说明.md`（现场演示账号与重置脚本见上）
+- 部署说明：`docs/deploy.md`；现场演示账号与重置脚本见上
+
+## 已知问题
+
+- 金额列历史上为 MySQL FLOAT（单精度），已通过启动迁移自动升级为 DOUBLE，旧库首次启动会自愈
+- AI 依赖外部服务，模型限流时自动降级为规则模板，界面标注来源，可点重试
+- 行情依赖 AKShare，网络不可用时降级为模拟行情（界面已标注）
+- 风险分类模型为 500 条模拟样本训练，准确率 57.6%，仅作教学演示，不构成投资建议
+- 前端为桌面优先布局，未做移动端窄屏适配
 
 ## 第三方来源与许可
 
