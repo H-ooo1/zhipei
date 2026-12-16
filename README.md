@@ -80,7 +80,7 @@ npm run dev
 
 ## 演示账号与数据
 
-- 演示账号：`demo_hu`（复核员）、`demo_chen/liu/wang/zhao/sun/fang`，密码均 `demo123456`
+- 演示账号：`demo_hu`（复核员）、`demo_chen/liu/wang/zhao/sun`，密码均 `demo123456`
 - 演示数据：`python db/seed_demo.py` 一键生成；`python db/reset_demo.py` 一键重置
 
 ## 技术文档与演示材料

@@ -31,7 +31,7 @@ DEMO_USERS = [
     ("demo_wang", "王同学（平衡型）", 0, 3, "balanced"),
     ("demo_zhao", "赵同学（成长型）", 0, 4, "growth"),
     ("demo_sun", "孙同学（激进型）", 0, 5, "aggressive"),
-    ("demo_fang", "方老师（复核员）", 1, 3, "balanced"),
+    ("demo_hu", "H.（复核员）", 1, 3, "balanced"),
 ]
 
 PASSWORD = "demo123456"
@@ -154,7 +154,7 @@ def main():
                           ("复核任务", ReviewTask), ("审计", AuditLog)]:
             stats[name] = db.query(col).count()
         print("完成。当前总量:", "，".join(f"{k} {v} 条" for k, v in stats.items()))
-        print(f"演示账号密码均为 {PASSWORD}；复核员：demo_fang")
+        print(f"演示账号密码均为 {PASSWORD}；复核员：demo_hu")
     finally:
         db.close()
 

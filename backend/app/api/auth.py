@@ -48,7 +48,7 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
     if len(_fails) >= _LOGIN_MAX_FAILS:
         _login_failures[body.username] = _fails
         raise HTTPException(429, f"登录失败次数过多，请 {_LOGIN_LOCK_SECONDS // 60} 分钟后再试")
-    # 支持昵称登录：用户名未命中时回退查昵称（如输入 "H." 直接登 demo_fang）
+    # 支持昵称登录：用户名未命中时回退查昵称（如输入 "H." 直接登 demo_hu）
     user = db.query(User).filter(User.username == body.username).first()
     if not user:
         user = db.query(User).filter(User.nickname == body.username).first()
