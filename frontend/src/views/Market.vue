@@ -217,9 +217,15 @@ const adWidth = computed(() => {
 
 function fmtYi(v) {
   if (v == null) return '—'
-  const yi = Math.abs(v) >= 1e8 ? v / 1e8 : v
-  const s = Math.abs(yi) >= 100 ? yi.toFixed(0) : yi.toFixed(2)
-  return s + '亿'
+  // 入参单位统一为「元」：≥1亿 → X.XX亿；≥1万 → X.X万；不足1万 → 原值
+  const a = Math.abs(v)
+  const sign = v < 0 ? '-' : ''
+  if (a >= 1e8) {
+    const yi = a / 1e8
+    return sign + (yi >= 100 ? yi.toFixed(0) : yi.toFixed(2)) + '亿'
+  }
+  if (a >= 1e4) return sign + (a / 1e4).toFixed(1) + '万'
+  return sign + a.toFixed(0)
 }
 
 async function load() {

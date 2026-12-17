@@ -497,7 +497,9 @@ function fmtVol(v) {
 
 function fmtYi(v) {
   if (v == null) return '—'
-  return v >= 1e8 ? (v / 1e8).toFixed(2) + '亿' : v >= 1e4 ? (v / 1e4).toFixed(1) + '万' : v.toFixed(0)
+  const a = Math.abs(v)
+  const sign = v < 0 ? '-' : ''
+  return sign + (a >= 1e8 ? (a / 1e8).toFixed(2) + '亿' : a >= 1e4 ? (a / 1e4).toFixed(1) + '万' : a.toFixed(0))
 }
 
 // 图表几何：无滚动铺满模式——滚轮缩放调整可见根数，图表始终占满容器
