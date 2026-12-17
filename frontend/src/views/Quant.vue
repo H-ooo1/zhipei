@@ -291,6 +291,7 @@ let pendingPeriod = localStorage.getItem('quant_period') || ''  // 打开详情�
 const aiPop = ref(null)
 
 async function openAiPop(p) {
+  if (!p || !p.id) return  // 无有效标的 id 不发请求（避免 /ai/kline-reading/undefined → 422）
   aiPop.value = { name: `${p.code} ${p.name}`, loading: true, text: '', source: '' }
   try {
     const { data } = await api.get(`/ai/kline-reading/${p.id}`, { timeout: 50000 })
@@ -671,7 +672,7 @@ function volH(v, bars) {
 }
 
 async function openDetail(p) {
-  detail.value = { product: p, period: pendingPeriod || 'daily', loading: true, bars: [], data_source: '', rt: null, depth: null, flow: null, code: p.code, name: p.name }
+  detail.value = { id: p.id, product: p, period: pendingPeriod || 'daily', loading: true, bars: [], data_source: '', as_of: '', rt: null, depth: null, flow: null, code: p.code, name: p.name }
   scrollTo(detailAnchor)
   await Promise.all([
     loadDetail(p.id, 'daily'),
@@ -731,6 +732,7 @@ async function loadDetail(pid, period) {
     const { data } = await api.get(`/quant/kline/${pid}`, { params: { period, adjust: adjust.value } })
     detail.value.bars = data.bars
     detail.value.data_source = data.data_source
+    detail.value.as_of = data.as_of || ''
     selIdx.value = -1
     scrollToRight()
   } catch {
